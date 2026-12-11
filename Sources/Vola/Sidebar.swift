@@ -1,0 +1,420 @@
+import SwiftUI
+import AppKit
+
+/// The sidebar column: the collection's outline (or the search results) in one List, the quick request and the
+/// collection picker above it, the environment, cookies and data folder below it.
+///
+/// A view of its own, so what redraws it is only what it reads. The outline is kept in `cache` and rebuilt only when
+/// the collection changes (`CollectionDoc.revision`) or a folder opens or closes: a new selection, an open tab or a
+/// send does not rebuild it. Each request row reads `model.sending` itself (`SidebarItemRow`), so a send starting
+/// or ending redraws that row only.
+struct SidebarList: View {
+    @Environment(AppModel.self) var model
+    @Binding var selection: Selection?
+    /// The search text (the `.searchable` field belongs to the split view, in `ContentView`).
+    let filter: String
+    @Binding var sheet: SheetKind?
+    @State private var showEnvironments = false
+    @State private var showCollections = false
+    @State private var cache = SidebarCache()
+
+    // MARK: environment (sidebar footer)
+
+    /// The environment the active tab sends with.
+    private var envDoc: CollectionDoc? {
+        switch model.selection {
+        case .quick?: return model.quickDoc
+        case .item(let id)?: return model.doc(containing: id)
+        case .collection(let id)?: return model.docs.first { $0.id == id }
+        default: return model.currentDoc
+        }
+    }
+
+    private func environmentButton(_ d: CollectionDoc) -> some View {
+        let active = model.activeSubEnvironment(for: d)
+        return Button { showEnvironments.toggle() } label: {
+            HStack(spacing: 6) {
+                Circle().fill(envColor(active)).frame(width: 9, height: 9)
+                Text(active?.name ?? L("Entorno base")).lineLimit(1).foregroundStyle(.primary)
+                Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .help("Entorno activo de «\(d.file.displayName)»")
+        .popover(isPresented: $showEnvironments, arrowEdge: .top) {
+            EnvironmentPicker(doc: d, close: { showEnvironments = false }, manage: {
+                showEnvironments = false; sheet = .environments(d.id)
+            })
+            .environment(model)
+        }
+    }
+
+
+    private var isSearching: Bool { !filter.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    /// The List is the root of the sidebar column (header and footer are attached as safe-area bars, not
+    /// stacked around it in a VStack), so NavigationSplitView can treat it as the sidebar's scroll view.
+    var body: some View {
+        let density = SidebarDensity(setting: model.settings.sidebarDensity)
+        return ScrollViewReader { proxy in
+        List(selection: $selection) {
+            if isSearching { searchResults } else { tree }
+        }
+        .sidebarDensity(density)
+        // A new list at each density: a list told a new row size redraws only some of its rows at it (see
+        // MECHANICS.md). What is open lives in the model and the selection in this view, so both stay.
+        .id(density)
+        .onChange(of: density) { _, _ in
+            guard case .item(let id)? = selection else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { MainActor.assumeIsolated { proxy.scrollTo(id) } }
+        }
+        // Left and right arrows fold and unfold, as in an outline: the list itself has no nesting to do it.
+        .onKeyPress(.rightArrow) { foldKey(open: true, proxy) }
+        .onKeyPress(.leftArrow) { foldKey(open: false, proxy) }
+        // One context menu for the whole List: its primaryAction is the List's own double-click (and Return),
+        // which keeps single-click selection untouched. Per-row .contextMenu modifiers were folded into it.
+        .contextMenu(forSelectionType: Selection.self) { items in
+            sidebarMenu(items)
+        } primaryAction: { items in
+            if let s = items.first { model.openPermanent(s) }
+        }
+        .safeAreaBar(edge: .top, spacing: 0) {
+            if !isSearching { collectionHeader }
+        }
+        .safeAreaBar(edge: .bottom, spacing: 0) { footer }
+        .environment(\.sidebarDensity, density)
+        }
+    }
+
+    /// The outline's rows as the list shows them now (no search).
+    /// From `cache`: rebuilt only when the collection or what is open changed, not on every redraw.
+    private var outlineRows: [SidebarOutlineRow] {
+        guard let d = model.currentDoc else { return [] }
+        return cache.rows(d, expanded: model.settings.expandedFolders)
+    }
+
+    private func foldKey(open: Bool, _ proxy: ScrollViewProxy) -> KeyPress.Result {
+        guard !isSearching, case .item(let current)? = selection else { return .ignored }
+        switch SidebarOutlineRow.key(open: open, selected: current, in: outlineRows) {
+        case .toggle(let id): model.setExpanded(id, open)
+        case .select(let id): selection = .item(id); proxy.scrollTo(id)
+        case .none: break
+        }
+        return .handled
+    }
+
+    @ViewBuilder
+    private var searchResults: some View {
+        let hits = cache.hits(model.docs, query: filter)
+        headerRow(Text(hits.isEmpty ? L("Sin resultados") : String(format: L("%d resultados"), hits.count)))
+        ForEach(hits) { h in
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    MethodLabel(method: h.method)
+                    Text(h.name).lineLimit(1)
+                }
+                Text(h.path).font(.caption).foregroundStyle(.secondary).lineLimit(1).padding(.leading, density.methodWidth + 6)
+            }
+            .sidebarIndent(level: 1, fixedHeight: false)
+            .sidebarDensityRow()
+            .tag(Selection.item(h.id))
+        }
+    }
+
+    private var density: SidebarDensity { SidebarDensity(setting: model.settings.sidebarDensity) }
+
+    /// The header ("Requests", the number of search results): a plain row of the list at level 0, not a section of
+    /// it. A sidebar list makes every section header an item it can fold by itself (still so with
+    /// `.collapsible(false)`; checked by the self-test), so there is none. Being a row, it is as tall as the rows
+    /// (Comfortable 32 pt, Cosy 24 pt; the system's section header was 19 pt): a sidebar list draws no row shorter
+    /// than its row size. Compact: 22 pt. Not selectable.
+    private func headerRow(_ text: Text) -> some View {
+        text.font(.system(size: density.headerFont, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: density.headerContentHeight)
+            .padding(.leading, density.plain ? 0 : 1)
+            .sidebarIndent(level: 0, chevron: density.headerChevronSlot, fixedHeight: false)
+            .accessibilityAddTraits(.isHeader)
+            .selectionDisabled()
+            .sidebarDensityRow()
+    }
+
+    @ViewBuilder
+    private var tree: some View {
+        if let d = model.currentDoc {
+            headerRow(Text("Peticiones"))
+            Group {
+                Label(d.file.displayName, systemImage: "shippingbox")
+                    .sidebarIndent(level: 1)
+                    .sidebarDensityRow()
+                    .tag(Selection.collection(d.id))
+                // The app's own outline: every folder and request is a plain row of the list at its level, with the
+                // app's chevron; what is open lives in the model (`expandedFolders`). No DisclosureGroup, OutlineGroup,
+                // Section(isExpanded:) or List(children:): see `SidebarDensity.indentStep` and MECHANICS.md.
+                ForEach(outlineRows) { r in
+                    SidebarItemRow(id: r.node.id, name: r.node.name, kind: r.node.kind)
+                        .sidebarIndent(level: r.level, disclosure: r.open.map { open in
+                            SidebarDisclosureState(open: open, toggle: { model.setExpanded(r.id, !open) })
+                        })
+                        .sidebarDensityRow()
+                        .tag(Selection.item(r.id))
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func sidebarMenu(_ items: Set<Selection>) -> some View {
+        if items.count == 1, let s = items.first {
+            switch s {
+            case .collection(let id):
+                if let d = model.docs.first(where: { $0.id == id }) { rootMenu(d) }
+            case .item(let id):
+                if let d = model.doc(containing: id), let it = (d.file.collection ?? []).find(id) {
+                    itemMenu(treeNode(it), doc: d)
+                }
+            case .quick:
+                EmptyView()
+            }
+        }
+    }
+
+    /// Above the collection: the quick request does not belong to it. Every press opens a new blank one.
+    private var quickButton: some View {
+        Button { model.newQuick() } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "bolt.fill").foregroundStyle(.orange)
+                Text("Petición rápida")
+                Spacer(minLength: 0)
+                Text("⌘T").font(.caption).foregroundStyle(.tertiary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .foregroundStyle(.primary)
+        .padding(.horizontal, 12).padding(.top, density.quickPadding.top).padding(.bottom, density.quickPadding.bottom)
+        .help("Abre una petición rápida nueva, en blanco")
+        .disabled(model.readOnly)
+    }
+
+    @ViewBuilder
+    private var collectionHeader: some View {
+        VStack(spacing: 0) {
+            quickButton
+            collectionPicker
+        }
+    }
+
+    private var collectionPicker: some View {
+        HStack(spacing: 6) {
+            // A popover with a search field instead of a menu: with many collections a menu is a long scroll.
+            Button { showCollections = true } label: {
+                HStack(spacing: 4) {
+                    Label(model.currentDoc?.file.displayName ?? L("Sin colecciones"), systemImage: "shippingbox").lineLimit(1)
+                    Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .help("Cambiar de colección")
+            // Test aid (`--ui-demo open:collections | open:environments`, read-only run): open it for a picture.
+            .task {
+                guard UIDemoOpen.target != nil else { return }
+                try? await Task.sleep(for: .milliseconds(700))
+                if UIDemoOpen.wants("collections") { showCollections = true }
+                if UIDemoOpen.wants("environments"), let id = model.currentDoc?.id { sheet = .environments(id) }
+            }
+            .popover(isPresented: $showCollections, arrowEdge: .bottom) {
+                CollectionPicker(close: { showCollections = false }) { action in
+                    showCollections = false
+                    guard let d = model.currentDoc else { if action == .new { sheet = .newCollection }; return }
+                    switch action {
+                    case .new: sheet = .newCollection
+                    case .rename: sheet = .rename(d.id, d.file.displayName)
+                    case .export: sheet = .export
+                    case .reveal: NSWorkspace.shared.activateFileViewerSelecting([d.url])
+                    case .delete: confirmDeleteCollection(d)
+                    }
+                }
+                .environment(model)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Menu {
+                Button("Nueva petición") { if let c = model.selectedCollectionID { model.addRequest(in: c, parent: model.currentFolderTarget()) } }
+                Button("Nueva carpeta") { if let c = model.selectedCollectionID { model.addFolder(in: c, parent: model.currentFolderTarget()) } }
+                Button("Petición rápida") { model.newQuick() }
+                Button("Nueva colección…") { sheet = .newCollection }
+                Divider()
+                Button("Importar colecciones…") { sheet = .importer }
+                Divider()
+                Button("Exportar colecciones…") { sheet = .export }
+            } label: { Image(systemName: "plus") }
+            .menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).fixedSize()
+            .help("Nuevo, importar y exportar")
+            .disabled(model.readOnly)
+        }
+        .padding(.horizontal, 12).padding(.vertical, density.barPadding)
+    }
+
+    /// Environment of the active tab's collection, its cookies, and the data folder.
+    private var footer: some View {
+        let path = model.dataFolderURL?.path.replacingOccurrences(of: NSHomeDirectory(), with: "~") ?? "—"
+        return HStack(spacing: 10) {
+            if let d = envDoc {
+                environmentButton(d)
+                Spacer(minLength: 0)
+                Button { sheet = .cookies(d.id) } label: {
+                    Label("Cookies", systemImage: "list.bullet.rectangle").labelStyle(.iconOnly)
+                }
+                .buttonStyle(.borderless)
+                .help("Cookies de la colección")
+            } else {
+                Spacer(minLength: 0)
+            }
+            Button { if let u = model.dataFolderURL { NSWorkspace.shared.open(u) } } label: {
+                Image(systemName: "folder")
+            }
+            .buttonStyle(.borderless)
+            .help(L("Abrir la carpeta de datos") + "\n" + path)
+        }
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 12).padding(.vertical, density.barPadding)
+    }
+
+    @ViewBuilder
+    private func rootMenu(_ d: CollectionDoc) -> some View {
+        Button("Nueva petición") { model.addRequest(in: d.id, parent: nil) }
+        Button("Nueva carpeta") { model.addFolder(in: d.id, parent: nil) }
+        Divider()
+        Button("Entornos…") { sheet = .environments(d.id) }
+        Button("Cookies…") { sheet = .cookies(d.id) }
+        Button("Renombrar…") { sheet = .rename(d.id, d.file.displayName) }
+        Button("Exportar colecciones…") { sheet = .export }
+    }
+
+    @ViewBuilder
+    private func itemMenu(_ node: TreeNode, doc d: CollectionDoc) -> some View {
+        if case .folder = node.kind {
+            Button("Nueva petición aquí") { model.addRequest(in: d.id, parent: node.id) }
+            Button("Nueva carpeta aquí") { model.addFolder(in: d.id, parent: node.id) }
+            Divider()
+        }
+        if case .request = node.kind {
+            Button("Enviar") { model.send(node.id) }
+            Button("Abrir en petición rápida") { model.openInQuick(node.id) }
+            Button("Copiar como cURL") {
+                Task { if let c = await model.curl(node.id) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(c, forType: .string) } }
+            }
+            Divider()
+        }
+        Button("Renombrar…") { sheet = .rename(node.id, node.name) }
+        Button("Duplicar") { model.duplicate(node.id) }
+        Menu("Mover a") {
+            Button("Raíz de la colección") { model.move(node.id, toFolder: nil) }
+            ForEach(allFolders(d.file.collection ?? [], prefix: ""), id: \.0) { f in
+                Button(f.1) { model.move(node.id, toFolder: f.0) }.disabled(f.0 == node.id)
+            }
+        }
+        Divider()
+        Button("Eliminar", role: .destructive) { model.delete(node.id) }
+    }
+
+    private func allFolders(_ items: [Item], prefix: String) -> [(String, String)] {
+        items.sortedForDisplay.flatMap { it -> [(String, String)] in
+            guard case .folder(let f) = it else { return [] }
+            return [(f.id, prefix + f.name)] + allFolders(f.children ?? [], prefix: prefix + f.name + " / ")
+        }
+    }
+
+    private func confirmDeleteCollection(_ d: CollectionDoc) {
+        let a = NSAlert()
+        a.messageText = String(format: L("¿Eliminar «%@»?"), d.file.displayName)
+        a.informativeText = String(format: L("El archivo %@ irá a la Papelera."), d.url.lastPathComponent)
+        a.addButton(withTitle: L("Eliminar")); a.addButton(withTitle: L("Cancelar"))
+        a.buttons.first?.hasDestructiveAction = true
+        if a.runModal() == .alertFirstButtonReturn { model.deleteCollection(d) }
+    }
+}
+
+/// One row of the outline: a request (method, name, and a spinner while it is being sent), a folder, or an item the
+/// app keeps but cannot send. Takes the node's own fields, not the node (a folder's node holds its whole subtree,
+/// which SwiftUI would compare on every redraw).
+struct SidebarItemRow: View {
+    @Environment(AppModel.self) private var model
+    let id: String
+    let name: String
+    let kind: TreeNode.Kind
+
+    var body: some View {
+        switch kind {
+        case .request(let m):
+            HStack(spacing: 6) {
+                MethodLabel(method: m)
+                Text(name).lineLimit(1)
+                Spacer(minLength: 0)
+                if model.sending.contains(id) { ProgressView().controlSize(.mini) }
+            }
+        case .folder:
+            Label(name, systemImage: "folder")
+        case .other:
+            Label(name, systemImage: "bolt.horizontal").foregroundStyle(.secondary)
+                .help("gRPC / WebSocket: se conserva en el archivo, no se puede enviar desde aquí")
+        }
+    }
+}
+
+/// The sidebar's outline and search results, kept between redraws. Not observed: reading or refilling it never
+/// redraws anything by itself.
+@MainActor
+final class SidebarCache {
+    /// Outlines built since launch (for the self-test: a redraw that is not a change must not add one).
+    static private(set) var treeBuilds = 0
+
+    private struct TreeKey: Equatable { let doc: ObjectIdentifier; let id: String; let revision: Int }
+    private var treeKey: TreeKey?
+    private var tree: [TreeNode] = []
+    private var rowsKey: (tree: TreeKey, expanded: [String])?
+    private var rowsValue: [SidebarOutlineRow] = []
+    private var hitsKey: (query: String, docs: [TreeKey])?
+    private var hitsValue: [SearchHit] = []
+
+    /// The outline of `doc` with the folders in `expanded` open. The tree is rebuilt when the collection changed
+    /// (`revision`, or another document); the rows when the tree or what is open changed.
+    func rows(_ doc: CollectionDoc, expanded: [String]) -> [SidebarOutlineRow] {
+        let key = TreeKey(doc: ObjectIdentifier(doc), id: doc.id, revision: doc.revision)
+        if key != treeKey {
+            tree = treeNodes(doc.file.collection ?? [])
+            treeKey = key
+            rowsKey = nil
+            Self.treeBuilds += 1
+        }
+        if let k = rowsKey, k.tree == key, k.expanded == expanded { return rowsValue }
+        let open = Set(expanded)
+        rowsValue = SidebarOutlineRow.rows(tree, isOpen: { open.contains($0) })
+        rowsKey = (key, expanded)
+        return rowsValue
+    }
+
+    /// The search over every collection, again only when the text or a collection changed.
+    func hits(_ docs: [CollectionDoc], query: String) -> [SearchHit] {
+        let keys = docs.map { TreeKey(doc: ObjectIdentifier($0), id: $0.id, revision: $0.revision) }
+        if let k = hitsKey, k.query == query, k.docs == keys { return hitsValue }
+        hitsValue = searchRequests(docs, query: query)
+        hitsKey = (query, keys)
+        return hitsValue
+    }
+}
+
+extension AppModel {
+    /// The folder new items go into: the selected folder, or the folder of the selected request.
+    func currentFolderTarget() -> String? {
+        if case .item(let id)? = selection {
+            if folder(id) != nil { return id }
+            if let d = doc(containing: id) { return (d.file.collection ?? []).ancestors(of: id)?.last?.id }
+        }
+        return nil
+    }
+}

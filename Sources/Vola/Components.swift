@@ -1,0 +1,363 @@
+import SwiftUI
+import AppKit
+
+/// QUERY (RFC 10008): safe and idempotent like GET, with a body.
+let httpMethods = ["GET", "QUERY", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"]
+
+/// Colour roles for methods (GET surprise, POST success, PUT warning, PATCH notice, DELETE danger, OPTIONS/HEAD info).
+func methodColor(_ m: String) -> Color {
+    switch m.uppercased() {
+    case "GET": return .purple
+    case "QUERY": return .indigo
+    case "GQL": return .pink
+    case "POST": return .green
+    case "PUT": return .orange
+    case "PATCH": return Color(nsColor: .systemYellow)
+    case "DELETE": return .red
+    case "OPTIONS", "HEAD": return .blue
+    default: return .secondary
+    }
+}
+
+func shortMethod(_ m: String) -> String {
+    switch m.uppercased() {
+    case "DELETE": return "DEL"
+    case "QUERY": return "QRY"
+    case "OPTIONS": return "OPT"
+    case "PATCH": return "PTCH"
+    default: return m.uppercased()
+    }
+}
+
+func statusColor(_ code: Int) -> Color {
+    switch code {
+    case 200..<300: return .green
+    case 300..<400: return .blue
+    case 400..<500: return .orange
+    case 500..<600: return .red
+    default: return .gray
+    }
+}
+
+/// Plain AppKit text view: monospaced, no smart quotes or autocorrect (they break JSON).
+/// `highlightTemplates` draws `{{ … }}` / `{% … %}` as pills (TextKit 1 stack, see TemplateField.swift);
+/// without it the view is exactly the default AppKit scrollable text view.
+/// The schema a GraphQL editor works against (nil: not loaded) and when it was loaded, to notice a reload.
+struct GQLEditing {
+    var schema: GQLSchema?
+    var stamp: Date?
+}
+
+struct CodeTextView: NSViewRepresentable {
+    @Binding var text: String
+    var editable: Bool = true
+    var wrap: Bool = true
+    var highlightTemplates: Bool = false
+    /// GraphQL document (needs `highlightTemplates`): colours, unknown names underlined and Control+Space from the schema.
+    var graphQL: GQLEditing? = nil
+    /// JSON text (needs `highlightTemplates`): names, texts, numbers and literals in the colours of the response viewer.
+    var json = false
+    @Environment(\.templateVariables) private var variables
+    @Environment(\.templateCompletionVariables) private var completionVariables
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    static func makeTemplateScrollView() -> NSScrollView {
+        let scroll = FillingScrollView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .noBorder
+        let size = scroll.contentSize
+        let (storage, container) = PillTextView.textKit1Stack(
+            containerSize: NSSize(width: size.width, height: CGFloat.greatestFiniteMagnitude), widthTracksTextView: true)
+        let tv = PillTextView(frame: NSRect(origin: .zero, size: size), textContainer: container)
+        tv.ownedStorage = storage
+        tv.minSize = NSSize(width: 0, height: size.height)
+        tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        tv.isVerticallyResizable = true
+        tv.isHorizontallyResizable = false
+        tv.autoresizingMask = [.width]
+        scroll.documentView = tv
+        return scroll
+    }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = highlightTemplates ? CodeTextView.makeTemplateScrollView() : NSTextView.scrollableTextView()
+        scroll.automaticallyAdjustsContentInsets = false   // see TemplateFieldView
+        let tv = scroll.documentView as! NSTextView
+        tv.isRichText = false
+        tv.font = MonoFont.ns(-1)
+        tv.isAutomaticQuoteSubstitutionEnabled = false
+        tv.isAutomaticDashSubstitutionEnabled = false
+        tv.isAutomaticTextReplacementEnabled = false
+        tv.isAutomaticSpellingCorrectionEnabled = false
+        tv.isContinuousSpellCheckingEnabled = false
+        tv.isGrammarCheckingEnabled = false
+        tv.smartInsertDeleteEnabled = false
+        tv.allowsUndo = true
+        tv.isEditable = editable
+        tv.isSelectable = true
+        tv.usesFindBar = true
+        tv.isIncrementalSearchingEnabled = true
+        tv.textContainerInset = NSSize(width: 4, height: 6)
+        tv.drawsBackground = true
+        tv.backgroundColor = .textBackgroundColor
+        tv.delegate = context.coordinator
+        if !wrap {
+            tv.isHorizontallyResizable = true
+            tv.textContainer?.widthTracksTextView = false
+            tv.textContainer?.containerSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+            scroll.hasHorizontalScroller = true
+        }
+        tv.string = text
+        if highlightTemplates {
+            tv.typingAttributes = [.font: tv.font as Any, .foregroundColor: NSColor.textColor]
+            context.coordinator.highlight(tv, variables: variables)
+            let c = context.coordinator
+            c.completionVariables = completionVariables
+            (tv as? PillTextView)?.enableTemplateCompletion { [weak c] in c?.variables ?? c?.completionVariables }
+            if graphQL != nil {
+                (tv as? PillTextView)?.setWordCompletion { [weak c] text, caret in
+                    guard let g = c?.parent.graphQL, let s = GQLLang.suggestions(text, caret: caret, schema: g.schema) else { return nil }
+                    return (s.range, s.items)
+                }
+            }
+        }
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        context.coordinator.parent = self
+        context.coordinator.completionVariables = completionVariables
+        guard let tv = scroll.documentView as? NSTextView else { return }
+        tv.isEditable = editable
+        if tv.string != text {
+            let sel = tv.selectedRanges
+            tv.string = text
+            if editable {
+                // An empty list makes AppKit raise, and an exception inside a SwiftUI update takes the app down:
+                // when the old selection no longer fits (the text got shorter), the caret goes to the end.
+                let length = (text as NSString).length
+                let kept = sel.filter { ($0.rangeValue.location + $0.rangeValue.length) <= length }
+                tv.selectedRanges = kept.isEmpty ? [NSValue(range: NSRange(location: length, length: 0))] : kept
+            }
+            if highlightTemplates { context.coordinator.highlight(tv, variables: variables) }
+        } else if highlightTemplates && (context.coordinator.variables !== variables || context.coordinator.schemaStamp != graphQL?.stamp) {
+            context.coordinator.highlight(tv, variables: variables)
+        }
+    }
+
+    @MainActor final class Coordinator: NSObject, NSTextViewDelegate {
+        var parent: CodeTextView
+        var variables: TemplateVariables?
+        var completionVariables: TemplateVariables?
+        /// Schema the colours were last computed with.
+        var schemaStamp: Date?
+        init(_ p: CodeTextView) { parent = p }
+        func textDidChange(_ n: Notification) {
+            guard let tv = n.object as? NSTextView else { return }
+            parent.text = tv.string
+            if parent.highlightTemplates { highlight(tv, variables: parent.variables) }
+        }
+        func highlight(_ tv: NSTextView, variables: TemplateVariables?) {
+            self.variables = variables
+            // No tooltips here: they are storage attributes, and changing them re-lays out the whole (possibly big) text.
+            TemplateHighlighter.apply(to: tv, variables: variables, toolTips: false)
+            if let g = parent.graphQL, let lm = tv.layoutManager as? PillLayoutManager {
+                schemaStamp = g.stamp
+                lm.pills += GQLLang.highlight(tv, schema: g.schema)
+            }
+            if parent.json { JSONColors.apply(to: tv) }
+        }
+    }
+}
+
+/// Colours for a JSON text that is being edited (so it may be broken at any moment: the scan never fails, it just
+/// colours what it recognises). Template tokens keep the colour their pill gave them.
+@MainActor
+enum JSONColors {
+    static func apply(to tv: NSTextView) {
+        guard let lm = tv.layoutManager, let storage = tv.textStorage, storage.length <= TemplateHighlighter.maxLength else { return }
+        let s = storage.string as NSString, n = s.length
+        let templates = TemplateToken.scan(storage.string).map(\.range)
+        func colour(_ c: NSColor, _ r: NSRange) {
+            // Around the tokens, never over them.
+            var from = r.location
+            for t in templates where NSIntersectionRange(t, r).length > 0 {
+                if t.location > from { lm.addTemporaryAttribute(.foregroundColor, value: c, forCharacterRange: NSRange(location: from, length: t.location - from)) }
+                from = max(from, NSMaxRange(t))
+            }
+            if NSMaxRange(r) > from { lm.addTemporaryAttribute(.foregroundColor, value: c, forCharacterRange: NSRange(location: from, length: NSMaxRange(r) - from)) }
+        }
+        func isWord(_ c: unichar) -> Bool { (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 45 || c == 43 || c == 46 }
+        var i = 0
+        while i < n {
+            let c = s.character(at: i)
+            if c == 34 { // "
+                var j = i + 1
+                while j < n {
+                    let d = s.character(at: j)
+                    if d == 92 { j += 2; continue }   // backslash
+                    if d == 34 || d == 10 { break }
+                    j += 1
+                }
+                let end = min(n, j < n && s.character(at: j) == 34 ? j + 1 : j)
+                var k = end
+                while k < n, s.character(at: k) == 32 || s.character(at: k) == 9 { k += 1 }
+                colour(k < n && s.character(at: k) == 58 ? CodeTheme.key : CodeTheme.string, NSRange(location: i, length: end - i))
+                i = max(end, i + 1)
+            } else if isWord(c) {
+                var j = i
+                while j < n, isWord(s.character(at: j)) { j += 1 }
+                let word = s.substring(with: NSRange(location: i, length: j - i))
+                if word == "true" || word == "false" || word == "null" { colour(CodeTheme.keyword, NSRange(location: i, length: j - i)) }
+                else if Double(word) != nil { colour(CodeTheme.number, NSRange(location: i, length: j - i)) }
+                i = j
+            } else { i += 1 }
+        }
+    }
+}
+
+/// Keeps its text view at least as tall as the visible area, so a click below the last line still focuses it.
+final class FillingScrollView: NSScrollView {
+    override func tile() {
+        super.tile()
+        guard let tv = documentView as? NSTextView, tv.isVerticallyResizable else { return }
+        let h = contentSize.height
+        if tv.minSize.height != h {
+            tv.minSize = NSSize(width: 0, height: h)
+            tv.sizeToFit()
+        }
+    }
+}
+
+/// Editable name/value table (query, headers, form fields) with an optional bulk text mode.
+struct KeyValueEditor: View {
+    @Binding var pairs: [KV]
+    var namePlaceholder = L("nombre")
+    var valuePlaceholder = L("valor")
+    var allowFiles = false
+    /// Values wrap and accept line breaks (removed on send): query parameters and headers.
+    var multilineValues = false
+    @State private var bulk = false
+    @State private var bulkText = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Button { pairs.append(KV()) } label: { Label("Añadir", systemImage: "plus") }
+                Spacer()
+                if !pairs.isEmpty {
+                    Button("Desactivar todo") { for i in pairs.indices { pairs[i].disabled = true } }.buttonStyle(.link)
+                    Button("Borrar todo", role: .destructive) { pairs.removeAll() }.buttonStyle(.link)
+                }
+                Toggle("Edición en bloque", isOn: Binding(get: { bulk }, set: { v in
+                    if v { bulkText = pairs.map { ($0.enabled ? "" : "//") + "\($0.name): \(QueryFormat.compact($0.value))" }.joined(separator: "\n") }
+                    bulk = v
+                })).toggleStyle(.checkbox)
+            }
+            .controlSize(.small)
+            if bulk {
+                CodeTextView(text: Binding(get: { bulkText }, set: { t in
+                    bulkText = t
+                    pairs = t.split(separator: "\n", omittingEmptySubsequences: true).map { line in
+                        var l = String(line)
+                        let disabled = l.hasPrefix("//")
+                        if disabled { l = String(l.dropFirst(2)) }
+                        let parts = l.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+                        return KV(name: parts[0].trimmingCharacters(in: .whitespaces),
+                                  value: parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : "",
+                                  disabled: disabled ? true : nil)
+                    }
+                }))
+                .frame(minHeight: 120)
+                Text("Una línea por elemento: «nombre: valor». Empieza con // para desactivar.").font(.caption).foregroundStyle(.secondary)
+            } else {
+                ScrollView {
+                    VStack(spacing: 4) {
+                        ForEach($pairs) { $kv in
+                            row($kv)
+                        }
+                        if pairs.isEmpty {
+                            Text("Nada todavía").foregroundStyle(.tertiary).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func row(_ kv: Binding<KV>) -> some View {
+        HStack(alignment: .top, spacing: 6) {
+            Toggle("", isOn: Binding(get: { kv.wrappedValue.enabled }, set: { kv.wrappedValue.disabled = $0 ? nil : true }))
+                .toggleStyle(.checkbox).labelsHidden()
+                .help("Activar o desactivar")
+                .frame(height: TemplateField.height)
+            TemplateField(namePlaceholder, text: kv.name)
+                .frame(minWidth: 120)
+            if allowFiles && kv.wrappedValue.type == "file" {
+                HStack {
+                    Text(kv.wrappedValue.fileName.map { ($0 as NSString).lastPathComponent } ?? L("Ningún archivo"))
+                        .lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Elegir…") {
+                        let p = NSOpenPanel(); p.canChooseFiles = true; p.canChooseDirectories = false
+                        if p.runModal() == .OK, let u = p.url { kv.wrappedValue.fileName = u.path; FileTrust.picked(u.path) }
+                    }
+                }
+            } else {
+                TemplateField(valuePlaceholder, text: kv.value, multiline: multilineValues)
+            }
+            if allowFiles {
+                Picker("", selection: Binding(get: { kv.wrappedValue.type == "file" ? "file" : "text" }, set: { kv.wrappedValue.type = $0 == "file" ? "file" : nil })) {
+                    Text("Texto").tag("text"); Text("Archivo").tag("file")
+                }
+                .labelsHidden().frame(width: 90)
+            }
+            Button { pairs.removeAll { $0.id == kv.wrappedValue.id } } label: { Image(systemName: "minus.circle") }
+                .buttonStyle(.borderless)
+                .help("Quitar")
+                .frame(height: TemplateField.height)
+        }
+        .opacity(kv.wrappedValue.enabled ? 1 : 0.5)
+    }
+}
+
+/// Optional [KV] as a non-optional binding.
+func nonOptional(_ b: Binding<[KV]?>) -> Binding<[KV]> {
+    Binding(get: { b.wrappedValue ?? [] }, set: { b.wrappedValue = $0.isEmpty ? nil : $0 })
+}
+
+/// A request's method badge in the sidebar, sized by the sidebar's density (`SidebarDensity.methodFont`).
+struct MethodLabel: View {
+    let method: String
+    @Environment(\.sidebarDensity) private var density
+    var body: some View {
+        Text(shortMethod(method))
+            .font(.system(size: density.methodFont, weight: .bold, design: .monospaced))
+            .foregroundStyle(methodColor(method))
+            .frame(width: density.methodWidth, alignment: .trailing)
+    }
+}
+
+/// Text prompt sheet (rename, new collection…)
+struct NamePrompt: View {
+    let title: String
+    @State var text: String
+
+    let onDone: (String?) -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(.headline)
+            TextField("Nombre", text: $text).textFieldStyle(.roundedBorder).frame(width: 320)
+                .onSubmit { if !text.trimmingCharacters(in: .whitespaces).isEmpty { onDone(text) } }
+            HStack {
+                Spacer()
+                Button("Cancelar") { onDone(nil) }.keyboardShortcut(.cancelAction)
+                Button("Aceptar") { onDone(text) }.keyboardShortcut(.defaultAction)
+                    .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+        .padding(20)
+    }
+}

@@ -1,0 +1,951 @@
+import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
+
+struct TreeNode: Identifiable, Hashable {
+    enum Kind: Hashable { case request(String), folder, other }
+    let id: String
+    let name: String
+    let kind: Kind
+    var children: [TreeNode]?
+}
+
+func treeNodes(_ items: [Item]) -> [TreeNode] {
+    items.sortedForDisplay.map(treeNode)
+}
+
+func treeNode(_ it: Item) -> TreeNode {
+    switch it {
+    case .request(let r): return TreeNode(id: r.id, name: r.name, kind: .request(GraphQL.displayMethod(r)), children: nil)
+    case .folder(let f): return TreeNode(id: f.id, name: f.name, kind: .folder, children: treeNodes(f.children ?? []))
+    case .other(let v): return TreeNode(id: it.id, name: v["name"]?.string ?? L("(otro)"), kind: .other, children: nil)
+    }
+}
+
+/// One hit of the sidebar search: a request anywhere in any collection.
+struct SearchHit: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let method: String
+    let url: String
+    let path: String        // "Collection › Folder › Sub"
+}
+
+/// Searches every collection by request name, URL, method and folder names. All words must match.
+func searchRequests(_ docs: [CollectionDoc], query: String) -> [SearchHit] {
+    let words = query.lowercased().split(separator: " ").map(String.init).filter { !$0.isEmpty }
+    guard !words.isEmpty else { return [] }
+    var out: [SearchHit] = []
+    func walk(_ items: [Item], path: [String]) {
+        for it in items.sortedForDisplay {
+            switch it {
+            case .request(let r):
+                let hay = ([r.name, r.url, r.method] + path).joined(separator: " ").lowercased()
+                if words.allSatisfy({ hay.contains($0) }) {
+                    out.append(SearchHit(id: r.id, name: r.name, method: GraphQL.displayMethod(r), url: r.url, path: path.joined(separator: " › ")))
+                }
+            case .folder(let f): walk(f.children ?? [], path: path + [f.name])
+            case .other: break
+            }
+        }
+    }
+    for d in docs { walk(d.file.collection ?? [], path: [d.file.displayName]) }
+    return out
+}
+
+enum SheetKind: Identifiable {
+    var isEnvironments: Bool { if case .environments = self { return true }; return false }
+    case rename(String, String)
+    case newCollection
+    case environments(String)
+    case cookies(String)
+    case export
+    case importer
+    var id: String {
+        switch self {
+        case .rename(let i, _): return "rename-\(i)"
+        case .newCollection: return "new"
+        case .environments(let i): return "env-\(i)"
+        case .cookies(let i): return "cookies-\(i)"
+        case .export: return "export"
+        case .importer: return "import"
+        }
+    }
+}
+
+struct ContentView: View {
+    @Environment(AppModel.self) var model
+    @State private var sheet: SheetKind?
+    @State private var filter = ""
+    /// The List owns its own selection state. Writing the model from inside the List's selection callback
+    /// (which also rebuilds the tree and the tabs) made NSOutlineView drop the click, so the model is
+    /// updated on the next run-loop turn and mirrored back here.
+    @State private var sidebarSelection: Selection?
+    /// Left edge of the detail in the window; near zero when the sidebar is closed.
+    @State private var detailMinX: CGFloat = 400
+    /// Width of the vertical tab column, set by dragging its right edge.
+    @AppStorage("verticalTabsWidth") private var tabColumnWidth = TabColumnDivider.standard
+
+    var body: some View {
+        Group {
+            if model.needsSetup {
+                WelcomeView()
+            } else {
+                NavigationSplitView {
+                    SidebarList(selection: $sidebarSelection, filter: filter, sheet: $sheet)
+                        .modifier(SidebarTranslucency(enabled: model.settings.translucentSidebar))
+                        .navigationSplitViewColumnWidth(min: 230, ideal: 290, max: 440)
+                } detail: {
+                    // No system toolbar (see VolaApp): the detail runs to the top of the window and the tabs
+                    // are its first row (horizontal) or a column (vertical). A toolbar item is laid out at its
+                    // ideal size, so the strip needed a measured width; the toolbar then animated every resize,
+                    // stopped it short of the edge and moved it to the overflow menu at some widths.
+                    let hasTabs = model.openTabs.contains(where: { model.exists($0) })
+                    // With the sidebar closed the traffic lights and the sidebar button sit over the detail.
+                    let underChrome = detailMinX < 140
+                    Group {
+                        if model.settings.verticalTabs {
+                            // A plain HStack rather than a third NavigationSplitView column: a fixed column
+                            // with no collapse behaviour of its own.
+                            HStack(spacing: 0) {
+                                if hasTabs {
+                                    VerticalTabList().padding(.top, underChrome ? 44 : 0).frame(width: CGFloat(tabColumnWidth))
+                                    TabColumnDivider(width: $tabColumnWidth)
+                                }
+                                detail
+                            }
+                        } else {
+                            VStack(spacing: 0) {
+                                if hasTabs {
+                                    TabStrip().padding(.leading, underChrome ? 136 - detailMinX : 0).frame(height: 46)
+                                    Divider()
+                                }
+                                // Backgrounds below reach up into the band; the strip must stay above them.
+                                detail.zIndex(-1)
+                            }
+                        }
+                    }
+                    .ignoresSafeArea(.container, edges: .top)
+                    .background {
+                        GeometryReader { g in
+                            Color.clear.onChange(of: g.frame(in: .global).minX, initial: true) { _, x in detailMinX = x }
+                        }
+                    }
+                }
+                .searchable(text: $filter, placement: .sidebar, prompt: Text("Buscar peticiones"))
+                .task {
+                    // `--hide-sidebar YES` (website pictures, `--ui-demo`): the sidebar closed, as its button does.
+                    // The action toggles and the collapsed state can outlive a run, so only an open sidebar is closed.
+                    guard uiDemo != nil, CommandLine.arguments.contains("--hide-sidebar") else { return }
+                    try? await Task.sleep(for: .milliseconds(300))
+                    if detailMinX >= 140 { NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil) }
+                }
+                .onChange(of: sidebarSelection) { _, new in
+                    guard let new, new != model.selection else { return }
+                    DispatchQueue.main.async {
+                        // A single click or an arrow key only previews; a double-click (primaryAction below)
+                        // makes the tab permanent.
+                        model.openPreview(new)
+                        if case .item(let id) = new, model.request(id) != nil { model.settings.lastSelectedRequest = id }
+                    }
+                }
+                .onChange(of: model.selection, initial: true) { _, new in
+                    if case .item(let id)? = new { model.reveal(id) }
+                    // Quick tabs have no row in the tree.
+                    let row = (new?.isQuick ?? false) ? nil : new
+                    if sidebarSelection != row { sidebarSelection = row }
+                }
+            }
+        }
+        // The window title is kept for the Window menu and Mission Control, but not drawn.
+        .navigationTitle(navTitle)
+        .toolbar(removing: .title)
+        .toolbar(removing: .sidebarToggle)
+        // Environments open in a sheet resizable by its edges (`ResizableSheet`); the rest are plain SwiftUI sheets.
+        .sheet(item: Binding(get: { sheet.flatMap { $0.isEnvironments ? nil : $0 } }, set: { sheet = $0 })) { s in sheetView(s) }
+        .background(ResizableSheet(isPresented: sheet?.isEnvironments == true, sizeKey: "envSheetSize") {
+            if case .environments(let id)? = sheet { EnvironmentEditor(collectionID: id) { sheet = nil }.environment(model) }
+        })
+        .sheet(item: Binding(get: { sheet == nil ? model.secretImports.first : nil },
+                             set: { if $0 == nil, let p = model.secretImports.first { model.cancelSecretImport(p) } })) { p in
+            SecretImportPrompt(pending: p).environment(model)
+        }
+        .overlay(alignment: .bottom) { bannerView }
+        .alert(L("¿Permitir que la petición lea este archivo?"),
+               isPresented: Binding(get: { model.fileApproval != nil }, set: { if !$0 { model.fileApproval = nil } }),
+               presenting: model.fileApproval) { a in
+            Button(L("Permitir y enviar")) { model.approveFile(a) }
+            Button(L("Cancelar"), role: .cancel) { model.fileApproval = nil }
+        } message: { a in
+            Text(String(format: L("La petición lee %@ y envía su contenido al servidor. Si la colección viene de otra persona, comprueba antes a dónde se envía."), a.path))
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .volaNewRequest)) { _ in
+            if let c = model.selectedCollectionID { model.addRequest(in: c, parent: model.currentFolderTarget()) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .volaNewFolder)) { _ in
+            if let c = model.selectedCollectionID { model.addFolder(in: c, parent: model.currentFolderTarget()) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .volaNewCollection)) { _ in sheet = .newCollection }
+        .onReceive(NotificationCenter.default.publisher(for: .volaSendRequest)) { _ in
+            if let r = model.selectedRequestID { model.send(r) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .volaImportFile)) { _ in sheet = .importer }
+        .onAppear {
+            offerImport()
+            // With the sidebar hidden the request name is the window's first key view and would open selected.
+            DispatchQueue.main.async { NSApp.windows.first { $0.canBecomeMain }?.makeFirstResponder(nil) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .volaExportAll)) { _ in sheet = .export }
+    }
+
+    private var navTitle: String {
+        guard let s = model.selection else { return "Vola" }
+        return model.tabTitle(s)
+    }
+
+    @ViewBuilder
+    private var bannerView: some View {
+        if let b = model.banner {
+            HStack(alignment: .top) {
+                Image(systemName: "info.circle")
+                Text(b).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                Button { model.banner = nil } label: { Image(systemName: "xmark") }.buttonStyle(.borderless)
+            }
+            .padding(12)
+            .glassCard(cornerRadius: 14)
+            .padding(14)
+            .frame(maxWidth: 640)
+        }
+    }
+
+    /// The format is read from each file, whichever source's button opened the panel.
+    private func importFile(_ source: ImportSource? = nil) {
+        let p = NSOpenPanel()
+        p.allowedContentTypes = source?.fileTypes ?? ImportSource.allCases.flatMap { $0.fileTypes }
+        p.allowsMultipleSelection = true
+        if let source { p.message = L(source.fileHint) }
+        if p.runModal() == .OK { for u in p.urls { model.importFile(u) } }
+    }
+
+    /// Once, the first time the window opens with another API client on this Mac.
+    private func offerImport() {
+        let key = "importOffered"
+        guard screenshotPath == nil, !model.readOnly, !UserDefaults.standard.bool(forKey: key), ImportSource.allCases.contains(where: { $0.detected }) else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { if sheet == nil { sheet = .importer } }
+    }
+
+    private func exportOne(_ d: CollectionDoc, _ format: AppModel.ExportFormat, _ password: String?) {
+        let p = NSSavePanel()
+        p.allowedContentTypes = [format == .postman ? .json : .yaml]
+        p.nameFieldStringValue = FolderStore.slug(d.file.displayName) + (format == .postman ? ".postman_collection.json" : ".yaml")
+        switch format {
+        case .vola: p.message = L("Colección de Vola: se importa en otro Vola desde Importar.")
+        case .insomnia: p.message = L("Archivo Insomnia v5: en Insomnia, Importar → desde archivo.")
+        case .postman: p.message = L("Colección Postman v2.1: se importa tal cual en Postman y en RapidAPI. Los entornos se escriben al lado.")
+        }
+        if p.runModal() == .OK, let u = p.url { model.export(d.id, toFile: u, format: format, password: password) }
+    }
+
+    /// One collection goes to a file the person names; several go to a folder, one file each.
+    private func export(_ ids: [String], _ format: AppModel.ExportFormat, _ password: String?) {
+        if ids.count == 1, let d = model.docs.first(where: { $0.id == ids[0] }) { exportOne(d, format, password); return }
+        guard !ids.isEmpty else { return }
+        let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true
+        p.prompt = L("Exportar aquí")
+        switch format {
+        case .vola: p.message = L("Se escribe un archivo de Vola por colección.")
+        case .insomnia: p.message = L("Se escribe un archivo Insomnia v5 por colección.")
+        case .postman: p.message = L("Se escribe un archivo Postman v2.1 por colección.")
+        }
+        if p.runModal() == .OK, let u = p.url {
+            let n = model.export(ids, to: u, format: format, password: password)
+            model.banner = String(format: L("%d colecciones exportadas a %@."), n, u.lastPathComponent) + model.exportedNote
+        }
+    }
+
+    // MARK: detail
+
+    @ViewBuilder
+    private var detail: some View {
+        switch model.selection {
+        case .quick(let id)? where model.quickDrafts[id] != nil:
+            requestSplit(AppModel.quickRequestID(id))
+        case .item(let id)? where model.request(id) != nil:
+            requestSplit(id)
+        case .item(let id)? where model.folder(id) != nil:
+            FolderEditor(folderID: id)
+        case .collection(let id)? where model.docs.contains { $0.id == id }:
+            CollectionEditor(collectionID: id, openEnvironments: { sheet = .environments(id) })
+        default:
+            VStack(spacing: 10) {
+                Image(systemName: "paperplane").font(.system(size: 40)).foregroundStyle(.tertiary)
+                Text("Elige o crea una petición").foregroundStyle(.secondary)
+                Text("⌘N nueva petición · ⌘T petición rápida · ⌘↩ enviar").font(.caption).foregroundStyle(.tertiary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func requestSplit(_ id: String) -> some View {
+        RequestSplit {
+            RequestEditor(requestID: id).frame(maxWidth: .infinity, maxHeight: .infinity)
+        } right: {
+            ResponseViewer(requestID: id).frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .id(id)
+    }
+
+    @ViewBuilder
+    private func sheetView(_ s: SheetKind) -> some View {
+        switch s {
+        case .rename(let id, let name):
+            NamePrompt(title: L("Renombrar"), text: name) { new in
+                if let n = new { model.rename(id, to: n) }
+                sheet = nil
+            }
+        case .newCollection:
+            NamePrompt(title: L("Nueva colección"), text: "") { new in
+                if let n = new { model.newCollection(name: n) }
+                sheet = nil
+            }
+        case .environments(let id):
+            EnvironmentEditor(collectionID: id) { sheet = nil }.environment(model)
+        case .cookies(let id):
+            CookieEditor(collectionID: id) { sheet = nil }.environment(model)
+        case .importer:
+            ImportAssistant { action in
+                sheet = nil
+                // After the sheet is gone: a panel opened from inside a closing sheet does not show.
+                DispatchQueue.main.async {
+                    switch action {
+                    case .installedInsomnia: model.importFromInstalledInsomnia()
+                    case .file(let source): importFile(source)
+                    case nil: break
+                    }
+                }
+            }
+        case .export:
+            ExportPicker(preselected: model.selectedCollectionID) { ids, format, password in
+                sheet = nil
+                // After the sheet is gone: a panel opened from inside a closing sheet does not show.
+                if let ids { DispatchQueue.main.async { export(ids, format, password) } }
+            }
+            .environment(model)
+        }
+    }
+}
+
+func envColor(_ e: SubEnvironment?) -> Color {
+    e?.color.flatMap { Color(hex: $0) } ?? Color.secondary.opacity(0.45)
+}
+
+// MARK: - Collection picker (searchable)
+
+/// The collections with a search field on top (Return opens the first match) and the collection commands below.
+struct CollectionPicker: View {
+    enum Action { case new, rename, export, reveal, delete }
+    @Environment(AppModel.self) var model
+    let close: () -> Void
+    let run: (Action) -> Void
+    @State private var query = ""
+    @FocusState private var searching: Bool
+
+    var body: some View {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        let shown = q.isEmpty ? model.docs : model.docs.filter { $0.file.displayName.localizedCaseInsensitiveContains(q) }
+        VStack(alignment: .leading, spacing: 8) {
+            TextField("Buscar colección", text: $query)
+                .textFieldStyle(.roundedBorder)
+                .focused($searching)
+                .onSubmit { if let first = shown.first { pick(first.id) } }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(shown) { d in
+                        let selected = d.id == model.selectedCollectionID
+                        Button { pick(d.id) } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "shippingbox").foregroundStyle(.secondary)
+                                Text(d.file.displayName).lineLimit(1)
+                                Spacer()
+                                if selected { Image(systemName: "checkmark").foregroundStyle(Color.brandText) }
+                            }
+                            .padding(.horizontal, 6).padding(.vertical, 5)
+                            .contentShape(Rectangle())
+                            .background(selected ? Color.brand.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if shown.isEmpty { Text("Ninguna colección coincide").foregroundStyle(.secondary).padding(6) }
+                }
+            }
+            .frame(maxHeight: 340)
+            Divider()
+            VStack(alignment: .leading, spacing: 6) {
+                command("Nueva colección…", "plus", .new)
+                if model.currentDoc != nil {
+                    command("Renombrar colección…", "pencil", .rename)
+                    command("Exportar colecciones…", "square.and.arrow.up", .export)
+                    command("Mostrar archivo en Finder", "folder", .reveal)
+                    command("Eliminar colección…", "trash", .delete).foregroundStyle(.red)
+                }
+            }
+            // A read-only model cannot run them; the website's pictures (`--ui-demo`, which quits by itself) show them as in use.
+            .disabled(model.readOnly && uiDemo == nil)
+        }
+        .padding(12)
+        .frame(width: 320)
+        .onAppear { searching = true }
+    }
+
+    private func pick(_ id: String) { model.switchCollection(id); close() }
+
+    private func command(_ title: String, _ icon: String, _ action: Action) -> some View {
+        Button { run(action) } label: { Label(L(title), systemImage: icon) }.buttonStyle(.borderless)
+    }
+}
+
+// MARK: - Environment picker (searchable)
+
+struct EnvironmentPicker: View {
+    @Environment(AppModel.self) var model
+    let doc: CollectionDoc
+    let close: () -> Void
+    let manage: () -> Void
+    @State private var query = ""
+
+    var body: some View {
+        let subs = doc.file.environments?.subEnvironments ?? []
+        let active = model.activeSubEnvironment(for: doc)?.meta?.id
+        let shown = query.isEmpty ? subs : subs.filter { $0.name.localizedCaseInsensitiveContains(query) }
+        VStack(alignment: .leading, spacing: 8) {
+            TextField("Buscar entorno", text: $query)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit { if let first = shown.first { pick(first.meta?.id ?? first.name) } }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 2) {
+                    if query.isEmpty {
+                        envRow(name: L("Solo entorno base"), color: Color.secondary.opacity(0.45), selected: active == nil) { pick(nil) }
+                        Divider().padding(.vertical, 2)
+                    }
+                    ForEach(EnvRow.rows(shown)) { row in
+                        let e = row.env
+                        envRow(name: e.name, color: envColor(e), selected: e.meta?.id == active) {
+                            pick(e.meta?.id ?? e.name)
+                        }
+                    }
+                    if shown.isEmpty && !query.isEmpty {
+                        Text("Ningún entorno coincide").foregroundStyle(.secondary).padding(6)
+                    }
+                }
+            }
+            .frame(maxHeight: 320)
+            Divider()
+            Button { manage() } label: { Label("Gestionar entornos…", systemImage: "slider.horizontal.3") }
+                .buttonStyle(.borderless)
+        }
+        .padding(12)
+        .frame(width: 300)
+    }
+
+    private func pick(_ id: String?) { model.setActiveEnvironment(id, for: doc); close() }
+
+    private func envRow(name: String, color: Color, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Circle().fill(color).frame(width: 9, height: 9)
+                Text(name).lineLimit(1)
+                Spacer()
+                if selected { Image(systemName: "checkmark").foregroundStyle(Color.brandText) }
+            }
+            .padding(.horizontal, 6).padding(.vertical, 5)
+            .contentShape(Rectangle())
+            .background(selected ? Color.brand.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Liquid Glass (macOS 26+), with a material fallback
+
+extension View {
+    @ViewBuilder
+    func glassCard(cornerRadius: CGFloat) -> some View {
+        if #available(macOS 26.0, *) {
+            self.glassEffect(.regular, in: RoundedRectangle(cornerRadius: cornerRadius))
+        } else {
+            self.background(.regularMaterial, in: RoundedRectangle(cornerRadius: cornerRadius))
+        }
+    }
+
+    @ViewBuilder
+    func tabChip(active: Bool) -> some View {
+        if #available(macOS 26.0, *) {
+            if active { self.glassEffect(.regular.interactive(), in: Capsule()) }
+            else { self.background(Color.primary.opacity(0.04), in: Capsule()) }
+        } else {
+            self.background(active ? AnyShapeStyle(.regularMaterial) : AnyShapeStyle(Color.primary.opacity(0.04)), in: Capsule())
+        }
+    }
+
+    @ViewBuilder
+    func prominentGlassButton() -> some View {
+        if #available(macOS 26.0, *) { self.buttonStyle(.glassProminent) } else { self.buttonStyle(.borderedProminent) }
+    }
+}
+
+struct WelcomeView: View {
+    @Environment(AppModel.self) var model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Vola").font(.largeTitle.bold())
+            Text("Cliente de APIs local. Todo se guarda como archivos YAML en una carpeta tuya, lista para git o Drive. Sin cuentas, sin nube, sin telemetría.")
+                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button("Usar \(Paths.defaultDataFolder.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))") {
+                    model.chooseFolder(Paths.defaultDataFolder, importInsomnia: false)
+                }
+                .prominentGlassButton()
+                Button("Elegir otra carpeta…") {
+                    let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true
+                    p.prompt = L("Usar esta carpeta")
+                    if p.runModal() == .OK, let u = p.url { model.chooseFolder(u, importInsomnia: false) }
+                }
+            }
+        }
+        .padding(40)
+        .frame(maxWidth: 560)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+extension Notification.Name {
+    static let volaNewRequest = Notification.Name("vola.newRequest")
+    static let volaNewFolder = Notification.Name("vola.newFolder")
+    static let volaNewCollection = Notification.Name("vola.newCollection")
+    static let volaSendRequest = Notification.Name("vola.sendRequest")
+    static let volaImportFile = Notification.Name("vola.importFile")
+    static let volaExportAll = Notification.Name("vola.exportAll")
+}
+
+/// Where collections can come from. Only Insomnia keeps its data where another app can read it:
+/// Rows for a list of sub-environments, identified by the environment's own id: deleting or reordering one keeps
+/// each row's state with its environment. Falls back to the position when ids are missing or repeated in the file.
+struct EnvRow: Identifiable {
+    let id: String
+    let index: Int
+    let env: SubEnvironment
+
+    static func rows(_ envs: [SubEnvironment]) -> [EnvRow] {
+        let ids = envs.map { $0.meta?.id ?? "" }
+        let unique = !ids.contains("") && Set(ids).count == ids.count
+        return envs.enumerated().map { EnvRow(id: unique ? ids[$0.offset] : "#\($0.offset)", index: $0.offset, env: $0.element) }
+    }
+}
+
+/// Postman keeps collections in its account (they come as exported files) and RapidAPI in documents the person saves.
+enum ImportSource: String, CaseIterable, Identifiable {
+    case vola = "Vola", insomnia = "Insomnia", postman = "Postman", rapidapi = "RapidAPI"
+    var id: String { rawValue }
+
+    var detected: Bool {
+        switch self {
+        case .vola: return false
+        case .insomnia: return FileManager.default.fileExists(atPath: Importer.insomniaDataFolder.path)
+        case .postman: return NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.postmanlabs.mac") != nil
+        case .rapidapi: return NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.luckymarmot.Paw") != nil
+        }
+    }
+    var detail: String {
+        switch self {
+        case .vola: return "Colecciones exportadas desde Vola (.yaml). Si el archivo trae secretos cifrados, se pide la contraseña; también se puede importar sin ellos."
+        case .insomnia: return "Lee las colecciones de la instalación de este Mac, sin modificarla. También acepta sus exportaciones (JSON v4 o YAML v5)."
+        case .postman: return "Postman guarda las colecciones en su cuenta: expórtalas allí (⋯ › Export › Collection v2.1) y elige el archivo. También acepta entornos."
+        case .rapidapi: return "Elige el documento .paw (la app se llamaba Paw). Se leen peticiones, carpetas, cabeceras, parámetros y entornos."
+        }
+    }
+    var fileHint: String {
+        switch self {
+        case .vola: return "Colección exportada de Vola (.yaml)."
+        case .insomnia: return "Exportación de Insomnia (JSON v4 o YAML v5)."
+        case .postman: return "Colección o entorno exportado de Postman (.json)."
+        case .rapidapi: return "Documento de RapidAPI (.paw)."
+        }
+    }
+    var fileTypes: [UTType] {
+        switch self {
+        case .vola: return [.yaml, UTType(filenameExtension: "yml") ?? .yaml]
+        case .insomnia: return [.json, .yaml, UTType(filenameExtension: "yml") ?? .yaml]
+        case .postman: return [.json]
+        case .rapidapi: return [UTType(filenameExtension: "paw") ?? .data]
+        }
+    }
+}
+
+/// One place to import from, whatever the source: the counterpart of the export sheet.
+struct ImportAssistant: View {
+    enum Action { case installedInsomnia, file(ImportSource) }
+    let done: (Action?) -> Void
+    /// Looked up once when the sheet opens (it asks the disk and Launch Services), not on every redraw.
+    @State private var installed: Set<ImportSource> = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Importar colecciones").font(.headline)
+            Text("Lo importado se copia a tu carpeta de datos; la otra aplicación no se toca.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: 0) {
+                ForEach(Array(ImportSource.allCases.enumerated()), id: \.element) { i, source in
+                    if i > 0 { Divider() }
+                    HStack(alignment: .top, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 6) {
+                                Text(source.rawValue).fontWeight(.medium)
+                                if installed.contains(source) {
+                                    Text("Instalada").font(.caption2).padding(.horizontal, 6).padding(.vertical, 1)
+                                        .background(Color.brand.opacity(0.18), in: Capsule()).foregroundStyle(Color.brandText)
+                                }
+                            }
+                            Text(L(source.detail)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 8)
+                        VStack(alignment: .trailing, spacing: 6) {
+                            if source == .insomnia && installed.contains(source) {
+                                Button("Importar todo") { done(.installedInsomnia) }
+                            }
+                            Button("Elegir archivo…") { done(.file(source)) }
+                        }
+                    }
+                    .padding(.vertical, 10).padding(.horizontal, 12)
+                }
+            }
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.primary.opacity(0.12)))
+            HStack {
+                Spacer()
+                Button("Cerrar") { done(nil) }.keyboardShortcut(.cancelAction)
+            }
+        }
+        .padding(18)
+        .frame(width: 520)        .onAppear { installed = Set(ImportSource.allCases.filter(\.detected)) }
+    }
+}
+
+/// Choose which collections to export and in which format (Vola's own, Insomnia v5 YAML or Postman v2.1 JSON).
+struct ExportPicker: View {
+    @Environment(AppModel.self) var model
+    let done: ([String]?, AppModel.ExportFormat, String?) -> Void
+    @State private var chosen: Set<String>
+    @State private var filter = ""
+    @AppStorage("exportFormat") private var format = AppModel.ExportFormat.vola
+    @State private var withSecrets = false
+    @State private var password = ""
+    @State private var repeated = ""
+
+    /// Long enough that guessing it against the file is not practical.
+    static let minimumPassword = 10
+    private var sealing: Bool { format == .vola && withSecrets }
+    private var passwordProblem: String? {
+        guard sealing else { return nil }
+        if password.count < Self.minimumPassword { return String(format: L("La contraseña debe tener al menos %d caracteres."), Self.minimumPassword) }
+        if password != repeated { return L("Las dos contraseñas no coinciden.") }
+        return nil
+    }
+
+    init(preselected: String?, done: @escaping ([String]?, AppModel.ExportFormat, String?) -> Void) {
+        self.done = done
+        _chosen = State(initialValue: preselected.map { [$0] } ?? [])
+    }
+
+    private var shown: [CollectionDoc] {
+        let q = filter.trimmingCharacters(in: .whitespaces).lowercased()
+        return q.isEmpty ? model.docs : model.docs.filter { $0.file.displayName.lowercased().contains(q) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Exportar colecciones").font(.headline)
+            Picker("Formato", selection: $format) {
+                Text("Vola").tag(AppModel.ExportFormat.vola)
+                Text("Insomnia v5").tag(AppModel.ExportFormat.insomnia)
+                Text("Postman v2.1 · RapidAPI").tag(AppModel.ExportFormat.postman)
+            }
+            .pickerStyle(.segmented).labelsHidden()
+            Text(caption).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if format == .vola {
+                Toggle("Incluir los secretos, cifrados con una contraseña", isOn: $withSecrets)
+                if withSecrets {
+                    HStack {
+                        SecureField("Contraseña", text: $password).textFieldStyle(.roundedBorder)
+                        SecureField("Repetir contraseña", text: $repeated).textFieldStyle(.roundedBorder)
+                    }
+                    Text(passwordProblem ?? L("Quien importe el archivo tendrá que escribir esta contraseña. Pásala por otro canal, nunca junto al archivo."))
+                        .font(.caption).foregroundStyle(passwordProblem == nil ? Color.secondary : Color.red).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            TextField("Filtrar", text: $filter).textFieldStyle(.roundedBorder)
+            List(shown) { d in
+                Toggle(isOn: Binding(get: { chosen.contains(d.id) },
+                                     set: { if $0 { chosen.insert(d.id) } else { chosen.remove(d.id) } })) {
+                    HStack {
+                        Text(d.file.displayName).lineLimit(1)
+                        Spacer()
+                        Text("\((d.file.collection ?? []).allRequests.count)").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .listStyle(.bordered)
+            .frame(minHeight: 280)
+            HStack {
+                Button("Todas") { chosen.formUnion(shown.map { $0.id }) }
+                Button("Ninguna") { chosen.subtract(shown.map { $0.id }) }
+                Spacer()
+                Text(String(format: L("%d seleccionadas"), chosen.count)).font(.caption).foregroundStyle(.secondary)
+                Button("Cancelar") { done(nil, format, nil) }.keyboardShortcut(.cancelAction)
+                Button("Exportar…") { done(model.docs.map { $0.id }.filter { chosen.contains($0) }, format, sealing ? password : nil) }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(chosen.isEmpty || passwordProblem != nil)
+            }
+        }
+        .padding(18)
+        .frame(width: 540, height: 540)
+    }
+
+    private var caption: String {
+        switch format {
+        case .vola: return L("Cada colección se escribe como un archivo de Vola (.yaml), para importarlo en otro Vola. Los secretos no van nunca en claro: o cifrados con contraseña, o fuera del archivo.")
+        case .insomnia: return L("Cada colección se escribe como un archivo Insomnia v5 (.yaml). En Insomnia: Importar → desde archivo. Los secretos van en claro.")
+        case .postman: return L("Cada colección se escribe como un archivo Postman v2.1 (.json), el formato que importan Postman y RapidAPI. Los entornos van en archivos aparte. Los secretos van en claro.")
+        }
+    }
+}
+
+/// An imported Vola file brings encrypted secrets: type the password, or import without them.
+struct SecretImportPrompt: View {
+    @Environment(AppModel.self) var model
+    let pending: AppModel.SecretImport
+    @State private var password = ""
+    @State private var error: String?
+    @State private var working = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Este archivo trae secretos cifrados").font(.headline)
+            Text(String(format: L("«%@» incluye contraseñas y tokens cifrados con una contraseña. Escríbela para importarlos, o importa la colección sin ellos."), pending.source))
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            SecureField("Contraseña", text: $password).textFieldStyle(.roundedBorder).onSubmit(unlock)
+            if let error { Text(error).font(.caption).foregroundStyle(.red) }
+            HStack {
+                Button("Cancelar") { model.cancelSecretImport(pending) }.keyboardShortcut(.cancelAction)
+                Spacer()
+                if working { ProgressView().controlSize(.small) }
+                Button("Importar sin secretos") { model.finishSecretImport(pending, password: nil) }
+                Button("Importar", action: unlock).keyboardShortcut(.defaultAction).disabled(password.isEmpty || working)
+            }
+        }
+        .padding(18)
+        .frame(width: 460)
+    }
+
+    /// Deriving the key takes a moment on purpose: let the button show it before the work starts.
+    private func unlock() {
+        guard !password.isEmpty, !working else { return }
+        working = true; error = nil
+        DispatchQueue.main.async {
+            error = model.finishSecretImport(pending, password: password)
+            working = false
+        }
+    }
+}
+
+/// The variables of an environment that are secrets: they leave the collection file with the other secrets and
+/// are never listed in suggestions. One chip per top-level variable; a click marks or unmarks it.
+struct SecretKeysBar: View {
+    let keys: [String]
+    @Binding var marked: [String]?
+
+    var body: some View {
+        if !keys.isEmpty {
+            HStack(alignment: .top, spacing: 6) {
+                Text("Secretas:").font(.caption).foregroundStyle(.secondary).padding(.top, 3)
+                    .help(L("Las variables marcadas se tratan como secretos: se guardan cifradas y no se exportan en claro."))
+                // The names wrap onto as many lines as they need (a mouse cannot scroll sideways); with a great many
+                // of them the block scrolls instead of pushing the editor away.
+                ScrollView(.vertical) {
+                    FlowLayout(spacing: 4) {
+                        ForEach(keys, id: \.self) { k in
+                            let on = (marked ?? []).contains(k)
+                            Button {
+                                var m = (marked ?? []).filter { keys.contains($0) }
+                                if on { m.removeAll { $0 == k } } else { m.append(k) }
+                                marked = m.isEmpty ? nil : m
+                            } label: {
+                                Label(k, systemImage: on ? "lock.fill" : "lock.open")
+                                    .font(.caption).padding(.horizontal, 7).padding(.vertical, 2)
+                                    .background(on ? Color.brand.opacity(0.22) : Color.primary.opacity(0.06), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(k).accessibilityValue(on ? L("Secreta") : L("No secreta"))
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(maxHeight: 74)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+/// Left to right, onto a new line when the next item does not fit.
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 4
+
+    private func place(_ subviews: Subviews, width: CGFloat) -> (size: CGSize, points: [CGPoint]) {
+        var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, widest: CGFloat = 0
+        var points: [CGPoint] = []
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x > 0, x + s.width > width { x = 0; y += line + spacing; line = 0 }
+            points.append(CGPoint(x: x, y: y))
+            x += s.width + spacing
+            line = max(line, s.height); widest = max(widest, x - spacing)
+        }
+        return (CGSize(width: widest, height: y + line), points)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        place(subviews, width: proposal.width ?? .greatestFiniteMagnitude).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let points = place(subviews, width: bounds.width).points
+        for (v, p) in zip(subviews, points) { v.place(at: CGPoint(x: bounds.minX + p.x, y: bounds.minY + p.y), proposal: .unspecified) }
+    }
+}
+
+extension JSONValue {
+    /// Names of the top-level variables of an environment.
+    var topLevelKeys: [String] { if case .object(let o) = self { return o.map(\.key) }; return [] }
+}
+
+
+/// Request on the left, response on the right, with a divider that can be dragged (double-click: half and half).
+/// Drawn here rather than with HSplitView: NSSplitView paints its divider over the whole height of the window,
+/// through the toolbar band, and a SwiftUI stack stays inside the safe area.
+struct RequestSplit<Left: View, Right: View>: View {
+    @AppStorage("requestSplitFraction") private var fraction = 0.5
+    @State private var dragStart: CGFloat?
+    @State private var hovering = false
+    @ViewBuilder var left: Left
+    @ViewBuilder var right: Right
+
+    private static var minLeft: CGFloat { 400 }
+    private static var minRight: CGFloat { 340 }
+
+    private func clamp(_ w: CGFloat, total: CGFloat) -> CGFloat {
+        let hi = max(120, total - Self.minRight)
+        return min(max(w, min(Self.minLeft, hi)), hi)
+    }
+
+    var body: some View {
+        GeometryReader { g in
+            let total = g.size.width
+            let width = clamp(total * fraction, total: total)
+            HStack(spacing: 0) {
+                // In a pane narrower than the editor's own minimum, cut it at the divider rather than letting
+                // it spill to both sides (the left half went under the sidebar).
+                left.frame(width: width, alignment: .leading).clipped()
+                Rectangle()
+                    .fill(Color(nsColor: .separatorColor))
+                    .frame(width: 1)
+                    .overlay {
+                        // A wider strip than the line itself to grab.
+                        Color.clear.frame(width: 9).contentShape(Rectangle())
+                            .onHover { inside in
+                                guard inside != hovering else { return }
+                                hovering = inside
+                                if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+                            }
+                            .gesture(
+                                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                                    .onChanged { v in
+                                        let start = dragStart ?? width
+                                        dragStart = start
+                                        if total > 0 { fraction = Double(clamp(start + v.translation.width, total: total) / total) }
+                                    }
+                                    .onEnded { _ in dragStart = nil }
+                            )
+                            .onTapGesture(count: 2) { fraction = 0.5 }
+                    }
+                    .zIndex(1)
+                right.frame(maxWidth: .infinity)
+            }
+        }
+        .onDisappear { if hovering { NSCursor.pop(); hovering = false } }
+    }
+}
+
+/// The optional see-through sidebar: the desktop behind the window, blurred, as in Finder.
+/// It is the system's behind-window material, which the window server composites: the app draws nothing
+/// extra and no per-frame work happens in its process. It follows the window's active state, so a window in
+/// the background is opaque and costs nothing, and macOS turns it opaque under "Reduce transparency".
+/// With the setting off the view is not in the hierarchy at all.
+struct SidebarTranslucency: ViewModifier {
+    let enabled: Bool
+    func body(content: Content) -> some View {
+        if enabled {
+            content.scrollContentBackground(.hidden).background { BehindWindowMaterial().ignoresSafeArea() }
+        } else {
+            content
+        }
+    }
+
+    private struct BehindWindowMaterial: NSViewRepresentable {
+        func makeNSView(context: Context) -> NSVisualEffectView {
+            let v = NSVisualEffectView()
+            v.material = .sidebar
+            v.blendingMode = .behindWindow
+            v.state = .followsWindowActiveState
+            return v
+        }
+        func updateNSView(_ v: NSVisualEffectView, context: Context) {}
+    }
+}
+
+/// The right edge of the vertical tab column: drag it to make the column wider or narrower (double-click: the
+/// standard width). Same hand-made divider as `RequestSplit`, for the same reason.
+struct TabColumnDivider: View {
+    static let standard = 200.0
+    static let range = 140.0...480.0
+    @Binding var width: Double
+    @State private var dragStart: Double?
+    @State private var hovering = false
+
+    var body: some View {
+        Rectangle()
+            .fill(Color(nsColor: .separatorColor))
+            .frame(width: 1)
+            .overlay {
+                Color.clear.frame(width: 9).contentShape(Rectangle())
+                    .onHover { inside in
+                        guard inside != hovering else { return }
+                        hovering = inside
+                        if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+                    }
+                    .gesture(
+                        DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                            .onChanged { v in
+                                let start = dragStart ?? width
+                                dragStart = start
+                                width = min(max(start + Double(v.translation.width), Self.range.lowerBound), Self.range.upperBound)
+                            }
+                            .onEnded { _ in dragStart = nil }
+                    )
+                    .onTapGesture(count: 2) { width = Self.standard }
+            }
+            .zIndex(1)
+            .onDisappear { if hovering { NSCursor.pop(); hovering = false } }
+    }
+}
