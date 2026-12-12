@@ -1,0 +1,75 @@
+type: collection.vola
+schema_version: '1.0'
+name: httpbin
+meta:
+  id: wrk_demo0051
+collection:
+- url: '{{ _.base_url }}/anything'
+  name: Echo JSON
+  meta:
+    id: req_demo0043
+    sortKey: 26
+  method: POST
+  body:
+    mimeType: application/json
+    text: "{\n  \"sentAt\": \"{% now 'iso-8601' %}\",\n  \"client\": \"Vola\"\n}"
+  headers:
+  - name: Content-Type
+    value: application/json
+  - name: X-Request-Id
+    value: '{% uuid ''v4'' %}'
+- url: '{{ _.base_url }}/basic-auth/demo/demo'
+  name: Basic auth
+  meta:
+    id: req_demo0044
+    sortKey: 27
+  method: GET
+  authentication:
+    type: basic
+    username: demo
+    password: demo
+- url: '{{ _.base_url }}/bearer'
+  name: Bearer token
+  meta:
+    id: req_demo0045
+    sortKey: 28
+  method: GET
+  authentication:
+    type: bearer
+    token: '{{ _.demo_token }}'
+- url: '{{ _.base_url }}/post'
+  name: Form upload
+  meta:
+    id: req_demo0046
+    sortKey: 29
+  method: POST
+  body:
+    mimeType: application/x-www-form-urlencoded
+    params:
+    - name: name
+      value: Ada
+    - name: role
+      value: engineer
+- url: '{{ _.base_url }}/xml'
+  name: XML sample
+  meta:
+    id: req_demo0047
+    sortKey: 30
+  method: GET
+- url: '{{ _.base_url }}/image/png'
+  name: Image
+  meta:
+    id: req_demo0048
+    sortKey: 31
+  method: GET
+- url: '{{ _.base_url }}/status/418'
+  name: Status 418
+  meta:
+    id: req_demo0049
+    sortKey: 32
+  method: GET
+environments:
+  data:
+    base_url: https://httpbin.org
+    demo_token: demo-token-not-a-secret
+  subEnvironments: []

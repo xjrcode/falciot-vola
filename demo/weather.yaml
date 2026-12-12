@@ -1,0 +1,85 @@
+type: collection.vola
+schema_version: '1.0'
+name: Open-Meteo
+meta:
+  id: wrk_demo0028
+collection:
+- url: '{{ _.base_url }}/v1/forecast'
+  name: Current weather
+  meta:
+    id: req_demo0021
+    sortKey: 13
+  method: GET
+  parameters:
+  - name: latitude
+    value: '{{ _.lat }}'
+    disabled: false
+  - name: longitude
+    value: '{{ _.lon }}'
+    disabled: false
+  - name: current
+    value: temperature_2m,wind_speed_10m,relative_humidity_2m
+    disabled: false
+  - name: timezone
+    value: auto
+    disabled: false
+- url: '{{ _.base_url }}/v1/forecast'
+  name: 7-day forecast
+  meta:
+    id: req_demo0022
+    sortKey: 14
+  method: GET
+  parameters:
+  - name: latitude
+    value: '{{ _.lat }}'
+    disabled: false
+  - name: longitude
+    value: '{{ _.lon }}'
+    disabled: false
+  - name: daily
+    value: temperature_2m_max,temperature_2m_min,precipitation_sum
+    disabled: false
+  - name: timezone
+    value: auto
+    disabled: false
+- url: https://geocoding-api.open-meteo.com/v1/search
+  name: Find a city
+  meta:
+    id: req_demo0023
+    sortKey: 15
+  method: GET
+  parameters:
+  - name: name
+    value: Barcelona
+    disabled: false
+  - name: count
+    value: '3'
+    disabled: false
+  - name: language
+    value: en
+    disabled: false
+environments:
+  data:
+    base_url: https://api.open-meteo.com
+  subEnvironments:
+  - name: Barcelona
+    meta:
+      id: env_demo0025
+    data:
+      lat: '41.39'
+      lon: '2.17'
+    color: '#E5A50A'
+  - name: Reykjavík
+    meta:
+      id: env_demo0026
+    data:
+      lat: '64.15'
+      lon: '-21.94'
+    color: '#2F81F7'
+  - name: Tokyo
+    meta:
+      id: env_demo0027
+    data:
+      lat: '35.68'
+      lon: '139.69'
+    color: '#D6336C'

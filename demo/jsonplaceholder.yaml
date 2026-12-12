@@ -1,0 +1,94 @@
+type: collection.vola
+schema_version: '1.0'
+name: JSONPlaceholder
+meta:
+  id: wrk_demo0041
+collection:
+- name: Posts
+  meta:
+    id: fld_demo0036
+    sortKey: 22
+  children:
+  - url: '{{ _.base_url }}/posts'
+    name: List posts
+    meta:
+      id: req_demo0030
+      sortKey: 16
+    method: GET
+    parameters:
+    - name: _limit
+      value: '5'
+      disabled: false
+  - url: '{{ _.base_url }}/posts/1'
+    name: Get a post
+    meta:
+      id: req_demo0031
+      sortKey: 17
+    method: GET
+  - url: '{{ _.base_url }}/posts'
+    name: Create a post
+    meta:
+      id: req_demo0032
+      sortKey: 18
+    method: POST
+    body:
+      mimeType: application/json
+      text: "{\n  \"title\": \"Hello from Vola\",\n  \"body\": \"A calm API client for macOS.\",\n  \"userId\": 1\n}"
+    headers:
+    - name: Content-Type
+      value: application/json
+  - url: '{{ _.base_url }}/posts/1'
+    name: Update a post
+    meta:
+      id: req_demo0033
+      sortKey: 19
+    method: PUT
+    body:
+      mimeType: application/json
+      text: "{\n  \"id\": 1,\n  \"title\": \"Updated title\",\n  \"body\": \"Edited body.\",\n  \"userId\": 1\n}"
+    headers:
+    - name: Content-Type
+      value: application/json
+  - url: '{{ _.base_url }}/posts/1'
+    name: Patch a post
+    meta:
+      id: req_demo0034
+      sortKey: 20
+    method: PATCH
+    body:
+      mimeType: application/json
+      text: "{\n  \"title\": \"Only the title\"\n}"
+    headers:
+    - name: Content-Type
+      value: application/json
+  - url: '{{ _.base_url }}/posts/1'
+    name: Delete a post
+    meta:
+      id: req_demo0035
+      sortKey: 21
+    method: DELETE
+- name: Users
+  meta:
+    id: fld_demo0039
+    sortKey: 25
+  children:
+  - url: '{{ _.base_url }}/users'
+    name: List users
+    meta:
+      id: req_demo0037
+      sortKey: 23
+    method: GET
+  - url: '{{ _.base_url }}/users/1/todos'
+    name: Todos of a user
+    meta:
+      id: req_demo0038
+      sortKey: 24
+    method: GET
+    parameters:
+    - name: completed
+      value: 'false'
+      disabled: false
+environments:
+  data:
+    base_url: https://jsonplaceholder.typicode.com
+  subEnvironments: []

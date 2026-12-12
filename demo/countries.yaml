@@ -1,0 +1,46 @@
+type: collection.vola
+schema_version: '1.0'
+name: Countries (GraphQL)
+meta:
+  id: wrk_demo0019
+collection:
+- url: '{{ _.graphql_url }}'
+  name: Countries of a continent
+  meta:
+    id: req_demo0015
+    sortKey: 10
+  method: POST
+  body:
+    mimeType: application/graphql
+    text: '{"query": "query Continent($code: ID!) {\n  continent(code: $code) {\n    name\n    countries {\n      code\n      name\n      capital\n      emoji\n      currency\n      languages {\n        name\n      }\n    }\n  }\n}", "variables": {"code": "EU"}}'
+  headers:
+  - name: Content-Type
+    value: application/json
+- url: '{{ _.graphql_url }}'
+  name: Country by code
+  meta:
+    id: req_demo0016
+    sortKey: 11
+  method: POST
+  body:
+    mimeType: application/graphql
+    text: '{"query": "query Country($code: ID!) {\n  country(code: $code) {\n    name\n    native\n    capital\n    currency\n    continent {\n      name\n    }\n    languages {\n      code\n      name\n    }\n    states {\n      name\n    }\n  }\n}", "variables": {"code": "ES"}}'
+  headers:
+  - name: Content-Type
+    value: application/json
+- url: '{{ _.graphql_url }}'
+  name: Languages
+  meta:
+    id: req_demo0017
+    sortKey: 12
+  method: POST
+  body:
+    mimeType: application/graphql
+    text: '{"query": "query {\n  languages {\n    code\n    name\n    native\n    rtl\n  }\n}", "variables": {}}'
+  headers:
+  - name: Content-Type
+    value: application/json
+environments:
+  data:
+    graphql_url: https://countries.trevorblades.com/
+  subEnvironments: []

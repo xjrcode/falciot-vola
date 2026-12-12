@@ -1,0 +1,139 @@
+type: collection.vola
+schema_version: '1.0'
+name: GitHub
+meta:
+  id: wrk_demo0013
+collection:
+- name: Repositories
+  meta:
+    id: fld_demo0005
+    sortKey: 5
+  children:
+  - url: '{{ _.base_url }}/repos/{{ _.owner }}/{{ _.repo }}'
+    name: Get a repository
+    meta:
+      id: req_demo0001
+      description: Public metadata of one repository.
+      sortKey: 1
+    method: GET
+    headers:
+    - name: Accept
+      value: application/vnd.github+json
+    - name: X-GitHub-Api-Version
+      value: '2022-11-28'
+  - url: '{{ _.base_url }}/repos/{{ _.owner }}/{{ _.repo }}/releases'
+    name: List releases
+    meta:
+      id: req_demo0002
+      sortKey: 2
+    method: GET
+    parameters:
+    - name: per_page
+      value: '5'
+      disabled: false
+    headers:
+    - name: Accept
+      value: application/vnd.github+json
+    - name: X-GitHub-Api-Version
+      value: '2022-11-28'
+  - url: '{{ _.base_url }}/repos/{{ _.owner }}/{{ _.repo }}/contributors'
+    name: List contributors
+    meta:
+      id: req_demo0003
+      sortKey: 3
+    method: GET
+    parameters:
+    - name: per_page
+      value: '10'
+      disabled: false
+    headers:
+    - name: Accept
+      value: application/vnd.github+json
+    - name: X-GitHub-Api-Version
+      value: '2022-11-28'
+  - url: '{{ _.base_url }}/search/repositories'
+    name: Search repositories
+    meta:
+      id: req_demo0004
+      sortKey: 4
+    method: GET
+    parameters:
+    - name: q
+      value: language:swift stars:>20000
+      disabled: false
+    - name: sort
+      value: stars
+      disabled: false
+    - name: per_page
+      value: '5'
+      disabled: false
+    headers:
+    - name: Accept
+      value: application/vnd.github+json
+    - name: X-GitHub-Api-Version
+      value: '2022-11-28'
+- name: Users
+  meta:
+    id: fld_demo0008
+    sortKey: 8
+  children:
+  - url: '{{ _.base_url }}/users/{{ _.owner }}'
+    name: Get a user
+    meta:
+      id: req_demo0006
+      sortKey: 6
+    method: GET
+    headers:
+    - name: Accept
+      value: application/vnd.github+json
+    - name: X-GitHub-Api-Version
+      value: '2022-11-28'
+  - url: '{{ _.base_url }}/orgs/{{ _.owner }}/repos'
+    name: List organization repos
+    meta:
+      id: req_demo0007
+      sortKey: 7
+    method: GET
+    parameters:
+    - name: type
+      value: public
+      disabled: false
+    - name: per_page
+      value: '5'
+      disabled: false
+    headers:
+    - name: Accept
+      value: application/vnd.github+json
+    - name: X-GitHub-Api-Version
+      value: '2022-11-28'
+- url: '{{ _.base_url }}/rate_limit'
+  name: Rate limit
+  meta:
+    id: req_demo0009
+    sortKey: 9
+  method: GET
+  headers:
+  - name: Accept
+    value: application/vnd.github+json
+  - name: X-GitHub-Api-Version
+    value: '2022-11-28'
+environments:
+  data:
+    base_url: https://api.github.com
+    owner: apple
+    repo: swift
+  subEnvironments:
+  - name: swift
+    meta:
+      id: env_demo0011
+    data:
+      owner: apple
+      repo: swift
+    color: '#F05138'
+  - name: swift-nio
+    meta:
+      id: env_demo0012
+    data:
+      owner: apple
+      repo: swift-nio
+    color: '#2F81F7'

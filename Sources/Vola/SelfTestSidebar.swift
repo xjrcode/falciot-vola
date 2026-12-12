@@ -1,0 +1,220 @@
+import SwiftUI
+import AppKit
+
+/// The sidebar's density and its own outline (`SidebarDensity`, `SidebarOutlineRow`). Offline: the setting is saved
+/// and read back; the outline's rows and arrow keys; then the real window (`ContentView` on a read-only model holding
+/// only demo data, in a window that is never shown) measured at each density, switched live in the same window.
+enum SelfTestSidebar {
+    struct Result: Sendable { let ok: Bool; let what: String }
+
+    static func run() async -> (results: [Result], info: [String]) {
+        var results: [Result] = [], info: [String] = []
+        func check(_ ok: Bool, _ what: String) { results.append(Result(ok: ok, what: what)) }
+
+        // The setting: saved and read back; missing or unknown is Comfortable; a wrong type keeps the other settings.
+        do {
+            var s = AppSettings(); s.sidebarDensity = "compact"
+            let back = (try? JSONEncoder().encode(s)).flatMap { try? JSONDecoder().decode(AppSettings.self, from: $0) }
+            let old = try? JSONDecoder().decode(AppSettings.self, from: Data(#"{"timeoutMs":5000}"#.utf8))
+            let wrong = try? JSONDecoder().decode(AppSettings.self, from: Data(#"{"sidebarDensity":3,"timeoutMs":5000}"#.utf8))
+            check(back?.sidebarDensity == "compact" && SidebarDensity(setting: back?.sidebarDensity ?? "") == .compact
+                  && old?.sidebarDensity == "comfortable" && SidebarDensity(setting: "huge") == .comfortable
+                  && wrong?.sidebarDensity == "comfortable" && wrong?.timeoutMs == 5000,
+                  "densidad de la barra lateral: se guarda y se lee; sin valor o desconocida, Amplia; un tipo erróneo no estropea el resto")
+            // Through the settings file, only in a run with its own profile (never the person's settings).
+            if Paths.profile != nil {
+                let before = SettingsStore.load()
+                var t = before; t.sidebarDensity = "cosy"
+                SettingsStore.save(t)
+                let read = SettingsStore.load().sidebarDensity
+                SettingsStore.save(before)
+                check(read == "cosy", "densidad de la barra lateral: persiste en settings.json (\(read))")
+            } else {
+                info.append("SKIP densidad de la barra lateral: settings.json solo con --profile")
+            }
+            check(SidebarDensity.allCases.map(\.rawValue) == ["comfortable", "cosy", "compact"]
+                  && SidebarDensity.comfortable.fontSize(systemRowSize: .medium) == nil
+                  && SidebarDensity.cosy.fontSize(systemRowSize: .medium) == 13 && SidebarDensity.compact.fontSize(systemRowSize: .large) == 13
+                  && SidebarDensity.cosy.rowSize == .small && SidebarDensity.compact.minRowHeight == 20 && SidebarDensity.compact.minHeaderHeight == 22
+                  && SidebarDensity.allCases.map(\.methodFont) == [10, 9, 9] && SidebarDensity.allCases.map(\.indentStep) == [12.5, 12.5, 10],
+                  "densidad de la barra lateral: orden, letra, filas, sangría y etiquetas de método")
+        }
+
+        // The outline: a folder's rows only while it is open; arrows as in an outline.
+        do {
+            let tree = [TreeNode(id: "f1", name: "A", kind: .folder, children: [
+                            TreeNode(id: "r1", name: "x", kind: .request("GET"), children: nil),
+                            TreeNode(id: "f2", name: "B", kind: .folder, children: [TreeNode(id: "r2", name: "y", kind: .request("POST"), children: nil)])]),
+                        TreeNode(id: "r3", name: "z", kind: .request("GET"), children: nil)]
+            let all = SidebarOutlineRow.rows(tree, isOpen: { _ in true })
+            let shut = SidebarOutlineRow.rows(tree, isOpen: { $0 != "f2" })
+            check(all.map { "\($0.id)@\($0.level)" } == ["f1@1", "r1@2", "f2@2", "r2@3", "r3@1"]
+                  && shut.map(\.id) == ["f1", "r1", "f2", "r3"] && shut[2].open == false && shut[1].open == nil,
+                  "contorno propio: filas planas por nivel; una carpeta cerrada no muestra lo suyo")
+            check(SidebarOutlineRow.key(open: true, selected: "f2", in: shut) == .toggle("f2")
+                  && SidebarOutlineRow.key(open: true, selected: "f2", in: all) == .select("r2")
+                  && SidebarOutlineRow.key(open: false, selected: "f2", in: all) == .toggle("f2")
+                  && SidebarOutlineRow.key(open: false, selected: "r2", in: all) == .select("f2")
+                  && SidebarOutlineRow.key(open: false, selected: "r3", in: all) == .none
+                  && SidebarOutlineRow.key(open: true, selected: "r1", in: all) == .none,
+                  "contorno propio: flechas derecha e izquierda abren, cierran y van a la carpeta de arriba")
+        }
+
+        // The real window, live at each density.
+        struct Measure: Sendable {
+            var rows = 0, expandable = 0
+            var heights: [CGFloat] = []
+            var selected: Int?
+        }
+        let (model, ids, window): (AppModel, (folder: String, sub: String), NSWindow) = await MainActor.run {
+            let m = AppModel(readOnly: true)
+            var c = SampleData.collection()
+            var sub = Folder(); sub.name = "Administración"; sub.meta.sortKey = Num(9)
+            var r = Request(); r.name = "Permisos"; r.method = "PATCH"; r.url = "https://example.com/admin"
+            sub.children = [.request(r)]
+            var folderID = ""
+            if case .folder(var f)? = c.collection?.first {
+                f.children = (f.children ?? []) + [.folder(sub)]
+                folderID = f.id
+                c.collection?[0] = .folder(f)
+            }
+            m.docs = [CollectionDoc(file: c, url: URL(fileURLWithPath: "/dev/null"))]
+            m.selectedCollectionID = m.docs.first?.id
+            m.settings.sidebarDensity = SidebarDensity.comfortable.rawValue
+            m.settings.expandedFolders = [folderID, sub.id]
+            m.openTabs = []; m.selection = nil
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 800),
+                             styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+            w.isReleasedWhenClosed = false
+            w.contentView = NSHostingView(rootView: ContentView().environment(m))
+            return (m, (folderID, sub.id), w)
+        }
+
+        @MainActor func sidebarTable() -> NSTableView? {
+            func all(_ v: NSView) -> [NSTableView] { (v as? NSTableView).map { [$0] } ?? v.subviews.flatMap(all) }
+            guard let root = window.contentView else { return nil }
+            root.layoutSubtreeIfNeeded()
+            return all(root).min { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
+        }
+        @MainActor func measure() -> Measure {
+            var m = Measure()
+            guard let t = sidebarTable() else { return m }
+            m.rows = t.numberOfRows
+            m.heights = (0..<t.numberOfRows).map { t.rect(ofRow: $0).height }
+            if let o = t as? NSOutlineView {
+                m.expandable = (0..<o.numberOfRows).filter { o.isExpandable(o.item(atRow: $0)) }.count
+            }
+            m.selected = t.selectedRowIndexes.first
+            return m
+        }
+        /// Waits for the list to settle: the same rows and heights twice in a row.
+        func settled() async -> Measure {
+            var last = Measure(rows: -1)
+            for _ in 0..<60 {
+                try? await Task.sleep(nanoseconds: 50_000_000)
+                let now = await MainActor.run { measure() }
+                if now.rows > 0, now.rows == last.rows, now.heights == last.heights, now.selected == last.selected { return now }
+                last = now
+            }
+            return last
+        }
+
+        // Rows: the "Requests" header row, the collection, Usuarios, its 3 requests, Administración and its request, and
+        // the root request.
+        let expected = 9
+        _ = await settled()
+        // A row selected, as a click would: the selection goes through the model and back to the list.
+        await MainActor.run { model.selection = .item(ids.sub) }
+        var measured: [SidebarDensity: Measure] = [:]
+        for d in [SidebarDensity.comfortable, .cosy, .compact, .comfortable] {
+            await MainActor.run { model.settings.sidebarDensity = d.rawValue }
+            let m = await settled()
+            let rows = Array(m.heights.dropFirst())     // row 0 is the header row
+            let header = m.heights.first ?? 0
+            info.append("INFO barra lateral \(d.rawValue): \(m.rows) filas; alto de fila \(Set(rows).sorted().map { "\($0)" }.joined(separator: "/")) pt; cabecera \(header) pt; seleccionada \(m.selected.map(String.init) ?? "ninguna")")
+            if measured[d] == nil { measured[d] = m }
+            let want: ClosedRange<CGFloat> = d == .compact ? 20...22 : d == .cosy ? 24...24 : 24...44
+            check(m.rows == expected && rows.allSatisfy { want.contains($0) } && Set(rows).count == 1,
+                  "densidad \(d.rawValue) en la ventana real: \(m.rows) filas de \(expected), todas de \(rows.first ?? 0) pt (\(want.lowerBound)–\(want.upperBound))")
+            check(m.expandable == 0, "densidad \(d.rawValue): la lista no puede plegar ninguna fila por su cuenta (\(m.expandable))")
+            check(await MainActor.run { model.isExpanded(ids.folder) && model.isExpanded(ids.sub) } && m.selected == measured[.comfortable]?.selected && m.selected != nil,
+                  "densidad \(d.rawValue): lo abierto y la selección siguen igual tras el cambio")
+        }
+        if let c = measured[.comfortable]?.heights.dropFirst().first, let y = measured[.cosy]?.heights.dropFirst().first,
+           let k = measured[.compact]?.heights.dropFirst().first {
+            check(c >= y && y > k, "densidad: Amplia (\(c)) ≥ Media (\(y)) > Compacta (\(k))")
+        }
+
+        // Folding goes through the model only: closing Administración takes exactly its one row away.
+        await MainActor.run { model.setExpanded(ids.sub, false) }
+        let folded = await settled()
+        await MainActor.run { model.setExpanded(ids.sub, true) }
+        let reopened = await settled()
+        check(folded.rows == expected - 1 && reopened.rows == expected, "contorno propio: plegar una carpeta quita sus filas, y abrirla las devuelve (\(folded.rows), \(reopened.rows))")
+
+        // Arrow keys on the list, sent to it as key events: left closes the selected open folder, right opens it.
+        let keys: (Bool, Bool)? = await MainActor.run {
+            guard let t = sidebarTable() else { return nil }
+            window.makeFirstResponder(t)
+            @MainActor func press(_ code: UInt16, _ char: Int) {
+                let s = String(Character(UnicodeScalar(char)!))
+                if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.numericPad, .function], timestamp: 0,
+                                            windowNumber: window.windowNumber, context: nil, characters: s,
+                                            charactersIgnoringModifiers: s, isARepeat: false, keyCode: code) {
+                    window.sendEvent(e)
+                }
+            }
+            press(123, NSLeftArrowFunctionKey)
+            let closed = !model.isExpanded(ids.sub)
+            press(124, NSRightArrowFunctionKey)
+            return (closed, model.isExpanded(ids.sub))
+        }
+        if let keys {
+            info.append("INFO barra lateral: flecha izquierda cierra \(keys.0), derecha abre \(keys.1)")
+            check(keys.0 && keys.1, "contorno propio: las flechas izquierda y derecha pliegan y despliegan la carpeta seleccionada")
+        } else {
+            check(false, "contorno propio: no se encontró la lista de la barra lateral")
+        }
+        // Up and down arrows are the list's own: from the collection's row, Up stays (the header row above it is not
+        // selectable) and Down goes to the next row.
+        await MainActor.run { model.selection = .collection(model.docs.first?.id ?? "") }
+        let atCollection = await settled().selected
+        let upDown: (Int?, Int?) = await MainActor.run {
+            guard let t = sidebarTable() else { return (nil, nil) }
+            window.makeFirstResponder(t)
+            @MainActor func press(_ code: UInt16, _ char: Int) {
+                let s = String(Character(UnicodeScalar(char)!))
+                if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.numericPad, .function], timestamp: 0,
+                                            windowNumber: window.windowNumber, context: nil, characters: s,
+                                            charactersIgnoringModifiers: s, isARepeat: false, keyCode: code) {
+                    window.sendEvent(e)
+                }
+            }
+            press(126, NSUpArrowFunctionKey)
+            let up = t.selectedRowIndexes.first
+            press(125, NSDownArrowFunctionKey)
+            return (up, t.selectedRowIndexes.first)
+        }
+        info.append("INFO barra lateral: fila de la colección \(atCollection.map(String.init) ?? "-"), tras ↑ \(upDown.0.map(String.init) ?? "-"), tras ↓ \(upDown.1.map(String.init) ?? "-")")
+        check(atCollection == 1 && upDown.0 == 1 && upDown.1 == 2,
+              "barra lateral: las flechas arriba y abajo recorren las filas y no seleccionan la cabecera")
+        // The outline is cached: a new selection or a send redraws the sidebar without building the tree again; a change
+        // to the collection does build it again.
+        let before = await MainActor.run { SidebarCache.treeBuilds }
+        await MainActor.run { model.selection = .item(ids.sub) }
+        _ = await settled()
+        await MainActor.run { _ = model.sending.insert(ids.sub) }
+        _ = await settled()
+        await MainActor.run { _ = model.sending.remove(ids.sub) }
+        _ = await settled()
+        let afterRedraws = await MainActor.run { SidebarCache.treeBuilds }
+        await MainActor.run { model.rename(ids.sub, to: "Administración 2") }
+        _ = await settled()
+        let afterChange = await MainActor.run { SidebarCache.treeBuilds }
+        info.append("INFO sidebar: trees built \(before) → \(afterRedraws) (selection, send) → \(afterChange) (change)")
+        check(afterRedraws == before && afterChange > afterRedraws,
+              "sidebar: selection and sends redraw without rebuilding the tree; a change to the collection rebuilds it (\(before), \(afterRedraws), \(afterChange))")
+        await MainActor.run { window.close() }
+        return (results, info)
+    }
+}
