@@ -1,0 +1,3 @@
+/* Spanish is the source language. */
+/* "Media" alone is the sidebar density; the font weight has its own key. */
+"Media (grosor de letra)" = "Media";
