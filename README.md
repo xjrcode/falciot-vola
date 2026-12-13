@@ -38,6 +38,14 @@ Security and choose "Open Anyway", or run:
 xattr -dr com.apple.quarantine /Applications/Vola.app
 ```
 
+### Updates
+
+Vola can update itself, with [Sparkle](https://sparkle-project.org): Vola › Check for Updates…, or once a day if you say
+yes when Vola asks on its second launch (Settings › General changes it). Only a new version is offered, never a rebuild
+of the one you have, and only a download signed with Vola's own update key is installed. Because Vola is signed ad hoc
+rather than with a Developer ID, Sparkle removes the quarantine flag from the version it installs, so macOS should open
+it without asking again (tested only on a copy that was never quarantined; if macOS does ask, use the steps above).
+
 ## Build it yourself
 
 You need macOS 26 with Xcode 26 or later.
@@ -56,8 +64,9 @@ How each part of the app behaves is written down in [MECHANICS.md](MECHANICS.md)
 
 ## Privacy
 
-No account, no analytics, no crash reporting. Collections, environments and history are files on your disk. The only
-network traffic is the requests you send.
+No account, no analytics, no crash reporting. Collections, environments and history are files on your disk. Besides
+the requests you send, the only network traffic is the update check, and only if you allow it: once a day, one request
+to GitHub carrying Vola's version and your language ([MECHANICS.md](MECHANICS.md), "Updates").
 
 ## Support
 
@@ -67,5 +76,5 @@ Vola is free and open source. If it is useful to you, you can buy me a coffee:
 
 ## Licence
 
-[Apache License 2.0](LICENSE). Falciot Vola is an independent project, not affiliated with any of the products it
+[Apache License 2.0](LICENSE). Vola.app includes Sparkle, under the MIT licence: see [NOTICE](NOTICE). Falciot Vola is an independent project, not affiliated with any of the products it
 imports from or exports to.

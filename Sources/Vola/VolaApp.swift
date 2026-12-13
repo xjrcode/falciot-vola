@@ -41,6 +41,7 @@ enum Entry {
             Task.detached { exit(await SelfTest.run(folder: folder, baseURL: base)) }
             while true { RunLoop.main.run(until: .distantFuture) }
         }
+        DefaultsMigration.run()
         VolaApp.main()
     }
 }
@@ -93,7 +94,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         if let demo = uiDemo { Task { @MainActor in await Self.runUIDemo(demo) }; return }
-        guard let path = screenshotPath else { Self.model.applyMCP(); return }
+        guard let path = screenshotPath else {
+            Self.model.applyMCP()
+            // Automatic updates (Updates.swift): never in the runs above, nor in a test or a separate profile.
+            AppUpdater.shared.start()
+            return
+        }
         Task { @MainActor in
             var window: NSWindow?
             for frame in 0..<120 {
@@ -170,7 +176,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         case "about":
             // `about`: the standard About window.
-            NSApp.orderFrontStandardAboutPanel(nil)
+            Self.showAbout()
         default:
             break
         }
@@ -334,6 +340,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         exit(failures == 0 ? 0 : 1)
     }
 
+    /// The standard About window, with the build number in brackets after the version (CFBundleVersion holds the
+    /// version itself: see Updates.swift).
+    static func showAbout() {
+        let build = Bundle.main.infoDictionary?["VolaBuildNumber"] as? String
+        NSApp.orderFrontStandardAboutPanel(options: build.map { [.version: $0] } ?? [:])
+    }
+
     private static func saveWindowPNG(_ window: NSWindow, to path: String) {
         guard let view = window.contentView?.superview ?? window.contentView else { return }
         let bounds = view.bounds
@@ -384,7 +397,10 @@ struct VolaCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
-            Button(L("Acerca de Vola")) { NSApp.orderFrontStandardAboutPanel(nil) }
+            Button(L("Acerca de Vola")) { AppDelegate.showAbout() }
+            Button(L("Buscar actualizaciones…")) { AppUpdater.shared.checkForUpdates() }
+                .disabled(AppUpdater.shared.off != nil || !AppUpdater.shared.canCheck)
+                .help(AppUpdater.shared.offExplanation ?? "")
         }
         CommandGroup(replacing: .newItem) {
             Button("Nueva petición") { post(.volaNewRequest) }.keyboardShortcut("n")

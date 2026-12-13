@@ -1065,6 +1065,10 @@ enum SelfTest {
         for line in fonts.info { if line.hasPrefix("SKIP ") { skip(String(line.dropFirst(5))) } else { print(line) } }
         for r in fonts.results { check(r.ok, r.what) }
 
+        // Updates: when the updater runs and what Sparkle compares; no network (SelfTestUpdates.swift).
+        let updates = await SelfTestUpdates.run()
+        for line in updates.info { print(line) }
+        for r in updates.results { check(r.ok, r.what) }
         // Settings › MCP › Client setup: fake clients in a temporary home, never a real one (SelfTestMCPClients.swift).
         let mcpClients = await SelfTestMCPClients.run(folder: folder)
         for line in mcpClients.info { print(line) }

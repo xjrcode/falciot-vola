@@ -76,6 +76,9 @@
     {"name": "WSDL DTD", "group": "import", "value": "XML with <!DOCTYPE or <!ENTITY refused before parsing; parsed with external entities never loaded"},
     {"name": "curl shell syntax", "group": "import", "value": "never run: $(), ${}, $VAR and backticks kept as text and counted; ; && || | & end a command; redirections dropped; non-curl commands ignored"},
     {"name": "HAR folders", "group": "import", "value": "one per host[:port]; responses not imported; pseudo, hop-by-hop, Content-Length and Accept-Encoding headers dropped"},
-    {"name": "re-import of OpenAPI, curl, HAR, WSDL", "group": "import", "value": "fresh ids: a new collection each time"}
+    {"name": "re-import of OpenAPI, curl, HAR, WSDL", "group": "import", "value": "fresh ids: a new collection each time"},
+    {"name": "update check interval", "group": "updates", "value": 86400, "unit": "s"},
+    {"name": "update framework", "group": "updates", "value": "Sparkle 2.10.1"},
+    {"name": "update compared version", "group": "updates", "value": "CFBundleVersion, which is VERSION; the build number is VolaBuildNumber"}
   ]
 }

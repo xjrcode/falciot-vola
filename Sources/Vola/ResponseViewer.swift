@@ -1022,8 +1022,31 @@ struct GeneralSettings: View {
                     }
                 }
             }
-            Text("Sin telemetría, sin cuentas y sin servicios en la nube: la app solo se conecta a las URL de tus peticiones. El historial de respuestas se guarda aparte, fuera de la carpeta de datos.")
+            UpdateSettingsCard()
+            Text("Sin telemetría, sin cuentas y sin servicios en la nube: la app se conecta a las URL de tus peticiones y, si lo permites, a GitHub para buscar una versión nueva. El historial de respuestas se guarda aparte, fuera de la carpeta de datos.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
+        }
+    }
+}
+
+/// Updates: Sparkle's two settings (`AppUpdater`), or why updates are off in this copy or this run.
+struct UpdateSettingsCard: View {
+    private var updater: AppUpdater { AppUpdater.shared }
+
+    var body: some View {
+        SettingCard(title: L("Actualizaciones")) {
+            SettingRow(title: L("Buscar actualizaciones automáticamente"),
+                       detail: updater.offExplanation ?? L("Una vez al día Vola pregunta a GitHub, donde se publica, si hay una versión nueva. GitHub ve tu dirección IP y la petición lleva la versión de Vola y tu idioma, nada más. También en Vola › Buscar actualizaciones…")) {
+                Toggle("", isOn: Binding(get: { updater.automaticChecks }, set: { v in updater.setAutomaticChecks(v) }))
+                    .toggleStyle(.switch).labelsHidden()
+                    .disabled(updater.off != nil)
+            }
+            SettingRow(title: L("Descargar e instalar automáticamente"),
+                       detail: L("La versión nueva se descarga en segundo plano y se instala al salir de Vola.")) {
+                Toggle("", isOn: Binding(get: { updater.automaticDownloads }, set: { v in updater.setAutomaticDownloads(v) }))
+                    .toggleStyle(.switch).labelsHidden()
+                    .disabled(updater.off != nil || !updater.automaticChecks || !updater.allowsAutomaticDownloads)
+            }
         }
     }
 }
