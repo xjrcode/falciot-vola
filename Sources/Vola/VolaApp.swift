@@ -41,6 +41,7 @@ enum Entry {
             Task.detached { exit(await SelfTest.run(folder: folder, baseURL: base)) }
             while true { RunLoop.main.run(until: .distantFuture) }
         }
+        DefaultsMigration.run()
         VolaApp.main()
     }
 }

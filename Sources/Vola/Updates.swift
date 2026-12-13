@@ -63,7 +63,7 @@ final class AppUpdater: NSObject {
 
     @ObservationIgnored private var controller: SPUStandardUpdaterController?
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
-    @ObservationIgnored private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "local.vola.app", category: "updates")
+    @ObservationIgnored private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "xjrcode.vola", category: "updates")
 
     /// Called once, when the app has finished launching.
     func start() {
@@ -136,7 +136,7 @@ extension AppUpdater: SPUUpdaterDelegate {
         Bundle.main.infoDictionary?["VolaUpdateTest"] as? Bool != true
     }
 
-    // The log says what happened (Console, subsystem local.vola.app, category updates): versions and errors only.
+    // The log says what happened (Console, subsystem xjrcode.vola, category updates): versions and errors only.
     func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
         log.notice("update found: \(item.displayVersionString, privacy: .public) (\(item.versionString, privacy: .public))")
     }
