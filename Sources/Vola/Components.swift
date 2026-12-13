@@ -280,8 +280,30 @@ struct KeyValueEditor: View {
     private func setBulk(_ on: Bool) {
         if let s = bulkSlot, let t = tabState { t.setBulk(s, on) } else { ownBulk = on }
     }
-    private static func text(of pairs: [KV]) -> String {
+    nonisolated static func text(of pairs: [KV]) -> String {
         pairs.map { ($0.enabled ? "" : "//") + "\($0.name): \(QueryFormat.compact($0.value))" }.joined(separator: "\n")
+    }
+
+    nonisolated static func pairs(of text: String) -> [KV] {
+        text.split(separator: "\n", omittingEmptySubsequences: true).map { line in
+            var l = String(line)
+            let disabled = l.hasPrefix("//")
+            if disabled { l = String(l.dropFirst(2)) }
+            let parts = l.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+            return KV(name: parts[0].trimmingCharacters(in: .whitespaces),
+                      value: parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : "",
+                      disabled: disabled ? true : nil)
+        }
+    }
+
+    /// Whether the bulk text still says what `pairs` hold (names, values, on/off). Not when the pairs were changed
+    /// from outside the text (a bulk edit of several requests, MCP `update_request`): the text is then made again,
+    /// so the next key typed cannot write the old pairs back.
+    nonisolated static func text(_ text: String, matches pairs: [KV]) -> Bool {
+        let parsed = Self.pairs(of: text)
+        return parsed.count == pairs.count && zip(parsed, pairs).allSatisfy {
+            $0.name == $1.name.trimmingCharacters(in: .whitespaces) && $0.value == QueryFormat.compact($1.value).trimmingCharacters(in: .whitespaces) && $0.enabled == $1.enabled
+        }
     }
 
     var body: some View {
@@ -302,15 +324,7 @@ struct KeyValueEditor: View {
             if bulk {
                 CodeTextView(text: Binding(get: { bulkText }, set: { t in
                     bulkText = t
-                    pairs = t.split(separator: "\n", omittingEmptySubsequences: true).map { line in
-                        var l = String(line)
-                        let disabled = l.hasPrefix("//")
-                        if disabled { l = String(l.dropFirst(2)) }
-                        let parts = l.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
-                        return KV(name: parts[0].trimmingCharacters(in: .whitespaces),
-                                  value: parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : "",
-                                  disabled: disabled ? true : nil)
-                    }
+                    pairs = Self.pairs(of: t)
                 }))
                 .frame(minHeight: 120)
                 Text("Una línea por elemento: «nombre: valor». Empieza con // para desactivar.").font(.caption).foregroundStyle(.secondary)
@@ -329,6 +343,9 @@ struct KeyValueEditor: View {
         }
         // Back to a tab left in bulk mode: the text is made again from the pairs, which are what is stored.
         .onAppear { if bulk { bulkText = Self.text(of: pairs) } }
+        .onChange(of: pairs) { _, now in
+            if bulk, !Self.text(bulkText, matches: now) { bulkText = Self.text(of: now) }
+        }
     }
 
     @ViewBuilder

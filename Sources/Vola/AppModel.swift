@@ -83,6 +83,9 @@ final class AppModel: ResponseProvider {
     /// The reusable tab that a single click in the sidebar shows things in (drawn in italics). A double-click
     /// makes it permanent. Always one of `openTabs`, never a quick request.
     var previewTab: Selection?
+    /// The rows selected in the sidebar (several with ⌘-click / ⇧-click), mirrored by `ContentView` for the menu bar's
+    /// "Edit N Requests…". The tabs still follow `selection`.
+    var sidebarItems: Set<Selection> = []
     /// Quick requests (not part of any collection), one per open quick tab, by draft id. Every send is also
     /// kept in "Quick Requests". A draft lives as long as its tab.
     var quickDrafts: [String: Request] = [:]
@@ -109,7 +112,7 @@ final class AppModel: ResponseProvider {
     let responseStore = DiskQueue()
     let collectionWriter = DiskQueue()
     /// Saves asked for per collection, and those the writer has not reported back yet.
-    @ObservationIgnored private var collectionGeneration: [String: Int] = [:]
+    @ObservationIgnored private(set) var collectionGeneration: [String: Int] = [:]
     @ObservationIgnored private(set) var collectionWritesInFlight = 0
 
     nonisolated static let legacyQuickDraftID = "q0"
@@ -154,7 +157,7 @@ final class AppModel: ResponseProvider {
     // MARK: tabs
 
     @ObservationIgnored private var restoring = false
-    private func persistTabs() {
+    func persistTabs() {
         guard !restoring, !readOnly else { return }
         settings.openTabs = openTabs.map { $0.key }
         settings.activeTab = selection?.key

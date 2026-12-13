@@ -1053,6 +1053,10 @@ enum SelfTest {
         let tabs = await SelfTestTabs.run()
         for line in tabs.info { if line.hasPrefix("SKIP ") { skip(String(line.dropFirst(5))) } else { print(line) } }
         for r in tabs.results { check(r.ok, r.what) }
+        // Several requests at once: bulk edit, duplicate, move, delete; the sidebar's multiple selection (SelfTestBulkEdit.swift).
+        let bulk = await SelfTestBulkEdit.run(folder: folder)
+        for line in bulk.info { if line.hasPrefix("SKIP ") { skip(String(line.dropFirst(5))) } else { print(line) } }
+        for r in bulk.results { check(r.ok, r.what) }
 
         // The code font: faces, older stored values, the pop-up buttons that choose them (SelfTestFonts.swift).
         let fonts = await SelfTestFonts.run()

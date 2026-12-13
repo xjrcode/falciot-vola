@@ -10,7 +10,9 @@ import AppKit
 /// or ending redraws that row only.
 struct SidebarList: View {
     @Environment(AppModel.self) var model
-    @Binding var selection: Selection?
+    /// The selected rows: one as before (click, arrow keys), or several with ⌘-click and ⇧-click (standard list
+    /// selection). Only a single selected row opens in a tab; several are for the commands of the context menu.
+    @Binding var selection: Set<Selection>
     /// The search text (the `.searchable` field belongs to the split view, in `ContentView`).
     let filter: String
     @Binding var sheet: SheetKind?
@@ -66,7 +68,7 @@ struct SidebarList: View {
         // MECHANICS.md). What is open lives in the model and the selection in this view, so both stay.
         .id(density)
         .onChange(of: density) { _, _ in
-            guard case .item(let id)? = selection else { return }
+            guard selection.count == 1, case .item(let id)? = selection.first else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { MainActor.assumeIsolated { proxy.scrollTo(id) } }
         }
         // Left and right arrows fold and unfold, as in an outline: the list itself has no nesting to do it.
@@ -77,7 +79,7 @@ struct SidebarList: View {
         .contextMenu(forSelectionType: Selection.self) { items in
             sidebarMenu(items)
         } primaryAction: { items in
-            if let s = items.first { model.openPermanent(s) }
+            if items.count == 1, let s = items.first { model.openPermanent(s) }
         }
         .safeAreaBar(edge: .top, spacing: 0) {
             if !isSearching { collectionHeader }
@@ -95,10 +97,10 @@ struct SidebarList: View {
     }
 
     private func foldKey(open: Bool, _ proxy: ScrollViewProxy) -> KeyPress.Result {
-        guard !isSearching, case .item(let current)? = selection else { return .ignored }
+        guard !isSearching, selection.count == 1, case .item(let current)? = selection.first else { return .ignored }
         switch SidebarOutlineRow.key(open: open, selected: current, in: outlineRows) {
         case .toggle(let id): model.setExpanded(id, open)
-        case .select(let id): selection = .item(id); proxy.scrollTo(id)
+        case .select(let id): selection = [.item(id)]; proxy.scrollTo(id)
         case .none: break
         }
         return .handled
@@ -179,6 +181,64 @@ struct SidebarList: View {
             case .quick:
                 EmptyView()
             }
+        } else if items.count > 1 {
+            multipleMenu(items)
+        }
+    }
+
+    /// Several rows selected: edit their requests together, and the commands of one item that make sense for many
+    /// (duplicate, move, delete), each acting once on every selected item that is not inside another selected folder.
+    @ViewBuilder
+    private func multipleMenu(_ items: Set<Selection>) -> some View {
+        let targets = model.bulkTargets(items)
+        let top = model.topLevelItems(items)
+        let n = targets.requestIDs.count
+        Button(n == 1 ? L("Editar 1 petición…") : String(format: L("Editar %d peticiones…"), n)) { sheet = .bulkEdit(items) }
+            .disabled(n == 0)
+        if !top.isEmpty {
+            Divider()
+            Button("Duplicar") {
+                let copies = model.duplicate(top)
+                if !copies.isEmpty { selection = Set(copies.map { Selection.item($0) }) }
+            }
+            // Moving stays inside one collection (search results can list several).
+            if let d = model.doc(containing: top[0]), top.allSatisfy({ model.doc(containing: $0) === d }) {
+                let locked = foldersWithin(top, in: d)
+                Menu("Mover a") {
+                    Button("Raíz de la colección") { model.move(top, toFolder: nil) }
+                    ForEach(allFolders(d.file.collection ?? [], prefix: ""), id: \.0) { f in
+                        Button(f.1) { model.move(top, toFolder: f.0) }.disabled(locked.contains(f.0))
+                    }
+                }
+            }
+            Divider()
+            Button(String(format: L("Eliminar %d elementos…"), top.count), role: .destructive) { confirmDelete(top) }
+        }
+    }
+
+    /// The selected folders and every folder inside them: none of them can receive the selection.
+    private func foldersWithin(_ ids: [String], in d: CollectionDoc) -> Set<String> {
+        var out = Set<String>()
+        func add(_ f: Folder) {
+            out.insert(f.id)
+            for case .folder(let sub) in f.children ?? [] { add(sub) }
+        }
+        let items = d.file.collection ?? []
+        for id in ids { if case .folder(let f)? = items.find(id) { add(f) } }
+        return out
+    }
+
+    /// One question for the whole selection, with how many requests and folders go.
+    private func confirmDelete(_ ids: [String]) {
+        let folders = ids.filter { model.folder($0) != nil }.count
+        let a = NSAlert()
+        a.messageText = String(format: L("¿Eliminar %d elementos?"), ids.count)
+        a.informativeText = String(format: L("%d petición(es) y %d carpeta(s), con todo lo que contienen. No se puede deshacer."), ids.count - folders, folders)
+        a.addButton(withTitle: L("Eliminar")); a.addButton(withTitle: L("Cancelar"))
+        a.buttons.first?.hasDestructiveAction = true
+        if a.runModal() == .alertFirstButtonReturn {
+            model.delete(ids)
+            selection = selection.filter { model.exists($0) }
         }
     }
 
@@ -229,6 +289,16 @@ struct SidebarList: View {
                 if UIDemoOpen.wants("environments"), let id = model.currentDoc?.id { sheet = .environments(id) }
                 if UIDemoOpen.wants("import") { sheet = .importer }
                 if UIDemoOpen.wants("import-paste") { sheet = .importPaste }
+                // `open:bulk-edit[-full]`: the first folder and the first two requests at the root, selected, and the sheet.
+                if UIDemoOpen.target?.hasPrefix("bulk-edit") == true, let d = model.currentDoc {
+                    let root = (d.file.collection ?? []).sortedForDisplay
+                    let folder = root.first { if case .folder = $0 { return true }; return false }
+                    let requests = root.filter { if case .request = $0 { return true }; return false }.prefix(2)
+                    let rows = Set(([folder].compactMap { $0 } + requests).map { Selection.item($0.id) })
+                    selection = rows
+                    try? await Task.sleep(for: .milliseconds(300))
+                    sheet = .bulkEdit(rows)
+                }
             }
             .popover(isPresented: $showCollections, arrowEdge: .bottom) {
                 CollectionPicker(close: { showCollections = false }) { action in
