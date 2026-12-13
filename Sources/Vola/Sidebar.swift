@@ -113,7 +113,7 @@ struct SidebarList: View {
         ForEach(hits) { h in
             VStack(alignment: .leading, spacing: 2) {
                 MethodRowLabel(method: h.method) { Text(h.name).lineLimit(1) }
-                Text(h.path).font(.caption).foregroundStyle(.secondary).lineLimit(1).padding(.leading, density.iconSlot + density.iconGap)
+                Text(h.path).font(.caption).foregroundStyle(.secondary).lineLimit(1).padding(.leading, density.iconWidth + density.iconGap)
             }
             .sidebarIndent(level: 1, fixedHeight: false)
             .sidebarDensityRow()
@@ -146,7 +146,7 @@ struct SidebarList: View {
         if let d = model.currentDoc {
             headerRow(Text("Peticiones"))
             Group {
-                Label { Text(d.file.displayName) } icon: { Image(systemName: "shippingbox").sidebarRowIcon() }
+                Label { Text(d.file.displayName) } icon: { SidebarSymbolIcon(.collection).sidebarRowIcon() }
                     .sidebarIndent(level: 1)
                     .sidebarDensityRow()
                     .tag(Selection.collection(d.id))
@@ -427,9 +427,9 @@ struct SidebarItemRow: View {
                 if model.sending.contains(id) { ProgressView().controlSize(.mini) }
             }
         case .folder:
-            Label { Text(name) } icon: { Image(systemName: "folder").sidebarRowIcon() }
+            Label { Text(name) } icon: { SidebarSymbolIcon(.folder).sidebarRowIcon() }
         case .other:
-            Label(name, systemImage: "bolt.horizontal").foregroundStyle(.secondary)
+            Label { Text(name) } icon: { SidebarSymbolIcon(.other) }.foregroundStyle(.secondary)
                 .help("gRPC / WebSocket: se conserva en el archivo, no se puede enviar desde aquí")
         }
     }

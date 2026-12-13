@@ -6,7 +6,7 @@ import AppKit
 /// Every value is here, and in MECHANICS.md / mechanics.json.
 /// - Comfortable (the default): the sidebar list at the row size of System Settings › Appearance › Sidebar icon size
 ///   (32 pt rows at Medium).
-/// - Cosy: the same sidebar list at its small row size (24 pt rows and smaller icons, `iconSize`), with the
+/// - Cosy: the same sidebar list at its small row size (24 pt rows and smaller icons, `iconWidth`), with the
 ///   text at Comfortable's size. A sidebar list does not draw rows shorter than its row size, whatever it is asked
 ///   (minimum row height, row insets).
 /// - Compact: a plain list (no separators, the sidebar's background showing through) whose rows are as short as their
@@ -63,12 +63,16 @@ enum SidebarDensity: String, CaseIterable, Sendable {
     }
     static let compactFontSize: CGFloat = 13
     /// A request's method badge (GET, POST…): its text size. Comfortable keeps the badge it always had. The badge is the
-    /// request's icon: right-aligned on the icon slot's trailing edge (`iconSlot`), so its name starts where every other
-    /// row's text of the level does, `iconGap` after it; a badge wider than the slot reaches into the chevron slot,
-    /// which a request leaves empty (`methodRoom`).
+    /// request's icon: right-aligned on the icon slot's trailing edge (`iconWidth`), so its name starts where every
+    /// other row's text of the level does, `iconGap` after it, as every symbol's ink ends there; a badge wider than the
+    /// slot reaches into the chevron slot, which a request leaves empty (`methodRoom`).
     var methodFont: CGFloat { self == .comfortable ? 10 : 9 }
+    /// The space between a method badge's ink and its text frame's trailing edge (the last letter's own margin in the
+    /// bold monospaced font): measured 0.25–1 pt at 9 and 10 pt, so the badge is moved right by its middle
+    /// (`MethodRowIcon`).
+    static let methodInkMargin: CGFloat = 0.5
     /// The room a method badge has: the chevron slot, the space after it and the icon slot.
-    var methodRoom: CGFloat { chevronSlot + chevronGap + iconSlot }
+    var methodRoom: CGFloat { chevronSlot + chevronGap + iconWidth }
     /// A plain list instead of the sidebar list.
     var plain: Bool { self == .compact }
     /// Every density draws the outline itself: every row is a row of the list (the list knows of no nesting, so the
@@ -82,26 +86,30 @@ enum SidebarDensity: String, CaseIterable, Sendable {
     /// The chevron's size, and the space between the chevron slot and the row's icon.
     var chevronSize: CGFloat { plain ? 9 : 10 }
     var chevronGap: CGFloat { plain ? 3 : 1.5 }
-    /// Every row's icon (the collection's box, a folder, a request's method badge) sits in a slot this wide, after the
-    /// chevron slot, and its text starts `iconGap` after the slot: the same distances on every kind of row, and the text
-    /// of a level lines up whatever the icon's own width (`SidebarLabelStyle`). Symbols are centred in the slot at
-    /// `iconSize` (Comfortable: about the size the system's sidebar list drew them at). The same values as the owner's
-    /// other app.
-    var iconSlot: CGFloat {
+    /// Every row's icon (the collection's box, a folder, a request's method badge) is set in a slot this wide after
+    /// the chevron slot, against its trailing edge, and the row's text starts `iconGap` after the slot: on one level
+    /// every row's text starts on the same x. What is equal from row to row is the ink, not the slot: each symbol is
+    /// drawn at the size that makes its ink `iconWidth` wide, or `iconHeight` tall when that comes first, its ink's
+    /// right edge on the slot's trailing edge (`SidebarSymbol`, `SidebarSymbolIcon`). So the space from an icon's ink
+    /// to its text is `iconGap` on every row, and from the chevron to the icon the same on every row but those whose
+    /// symbol stops at `iconHeight` (narrower: the extra space is on the chevron's side). The width is about the
+    /// folder's at the size the system's sidebar list drew it (17 pt, 19 pt wide, measured); the height that size. The
+    /// same values as the owner's other app.
+    var iconWidth: CGFloat {
         switch self {
-        case .comfortable: return 20
-        case .cosy: return 18
-        case .compact: return 16
+        case .comfortable: return 19
+        case .cosy: return 17
+        case .compact: return 15
         }
     }
-    var iconSize: CGFloat {
+    var iconHeight: CGFloat {
         switch self {
         case .comfortable: return 17
         case .cosy: return 15
         case .compact: return 13
         }
     }
-    var iconGap: CGFloat { 6 }
+    var iconGap: CGFloat { 7 }
     /// The rows' symbols (the collection's box, folders) in a window that is not active, in the sidebar list: the
     /// accent colour as the system's sidebar label dimmed it (measured on its pictures, background window: light
     /// #D2D1D1, dark #676765). See `sidebarRowIcon`.
@@ -335,10 +343,10 @@ struct SidebarIndent: ViewModifier {
     }
 }
 
-/// A sidebar row's icon and text (every `Label` of a row, set by `SidebarIndent`): the icon centred in the density's
-/// `iconSlot` at `iconSize`, the text `iconGap` after it. The system's sidebar label put each symbol in a wider slot of
-/// its own and the method badges were in a column of another width, so the space around the icons and where the text
-/// started differed from row to row.
+/// A sidebar row's icon and text (every `Label` of a row, set by `SidebarIndent`): the icon in the density's
+/// `iconWidth` slot, against its trailing edge, the text `iconGap` after it. The system's sidebar label put each
+/// symbol in a wider slot of its own and the method badges were in a column of another width, so the space around the
+/// icons and where the text started differed from row to row.
 struct SidebarLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         SidebarLabelRow(icon: configuration.icon, title: configuration.title)
@@ -352,7 +360,7 @@ private struct SidebarLabelRow<Icon: View, Title: View>: View {
 
     var body: some View {
         HStack(spacing: density.iconGap) {
-            icon.font(.system(size: density.iconSize)).frame(width: density.iconSlot)
+            icon.font(.system(size: density.iconHeight)).frame(width: density.iconWidth, alignment: .trailing)
             title
         }
     }
@@ -367,9 +375,22 @@ struct MethodRowLabel<Title: View>: View {
 
     var body: some View {
         HStack(spacing: density.iconGap) {
-            MethodLabel(method: method).frame(width: density.iconSlot, alignment: .trailing)
+            MethodRowIcon(method: method)
             title()
         }
+    }
+}
+
+/// A request's method badge as its row's icon: right-aligned on the icon slot's trailing edge, moved right by the
+/// letters' own margin (`methodInkMargin`) so that its ink, like every symbol's, ends on that edge.
+struct MethodRowIcon: View {
+    @Environment(\.sidebarDensity) private var density
+    let method: String
+
+    var body: some View {
+        MethodLabel(method: method)
+            .frame(width: density.iconWidth, alignment: .trailing)
+            .offset(x: SidebarDensity.methodInkMargin)
     }
 }
 

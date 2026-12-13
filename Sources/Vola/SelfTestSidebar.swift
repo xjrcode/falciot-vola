@@ -223,7 +223,7 @@ enum SelfTestSidebar {
         return (results, info)
     }
 
-    /// Where each probe row's icon centre, badge and text start are drawn, by row.
+    /// Where each probe row's icon ends and text starts, by row.
     @MainActor private final class SlotProbe {
         var icon: [Int: CGFloat] = [:]
         var text: [Int: CGFloat] = [:]
@@ -231,21 +231,24 @@ enum SelfTestSidebar {
 
     /// The rows' icon slot at density `d`, in the sidebar list in a window that is never shown: on one level, rows of
     /// every kind (the collection's box, a folder with its chevron, an item that cannot be sent, requests with the
-    /// narrowest and the widest method badges) start their text on the same x, `iconGap` after the slot; symbols are
-    /// centred on the same x; and every method badge fits in the room before the text (`methodRoom`).
+    /// narrowest and the widest method badges) start their text on the same x; the symbols' slots end on one x,
+    /// `iconGap` before it; and every method badge fits in the room before the text (`methodRoom`). Then every symbol
+    /// of `SidebarSymbol` as a row draws it, rasterised: its ink `iconWidth` wide (or, a tall one, `iconHeight` tall and
+    /// no wider), its right edge on the slot's trailing edge, within 0.5 pt; and each method badge's ink ends there
+    /// too, within 0.5 pt.
     static func iconSlots(_ d: SidebarDensity) async -> (ok: Bool, what: String, info: String) {
         let (probe, window, count) = await MainActor.run { () -> (SlotProbe, NSWindow, Int) in
             let probe = SlotProbe()
-            let symbols = ["shippingbox", "folder", "bolt.horizontal"]
+            let symbols: [SidebarSymbol] = [.collection, .folder, .other]
             let methods = ["GET", "PATCH", "HEAD", "DELETE"]
             let list = List {
                 ForEach(symbols.indices, id: \.self) { i in
                     Label {
-                        Text(verbatim: symbols[i])
+                        Text(verbatim: symbols[i].rawValue)
                             .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minX }) { probe.text[i] = $0 }
                     } icon: {
-                        Image(systemName: symbols[i])
-                            .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).midX }) { probe.icon[i] = $0 }
+                        SidebarSymbolIcon(symbols[i])
+                            .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).maxX }) { probe.icon[i] = $0 }
                     }
                     .sidebarIndent(level: 2, disclosure: i == 1 ? SidebarDisclosureState(open: false, toggle: {}) : nil)
                     .sidebarDensityRow()
@@ -274,19 +277,68 @@ enum SelfTestSidebar {
         }
         return await MainActor.run {
             window.orderOut(nil); window.close()
-            let texts = (0..<count).compactMap { probe.text[$0] }, centres = (0..<3).compactMap { probe.icon[$0] }
-            let textSpread = (texts.max() ?? 0) - (texts.min() ?? 0), centreSpread = (centres.max() ?? 0) - (centres.min() ?? 0)
+            let texts = (0..<count).compactMap { probe.text[$0] }, ends = (0..<3).compactMap { probe.icon[$0] }
+            let textSpread = (texts.max() ?? 0) - (texts.min() ?? 0), endSpread = (ends.max() ?? 0) - (ends.min() ?? 0)
             let start = texts.first ?? 0
-            let gap = start - (centres.first ?? 0) - d.iconSlot / 2
+            let gap = start - (ends.first ?? 0)
             // The method badges' own widths: each fits in the room before the text (chevron slot, gap, icon slot).
             let badges = ["GET", "PATCH", "HEAD", "DELETE", "OPTIONS", "QUERY", "POST", "PUT"].map { m in
                 NSHostingView(rootView: MethodLabel(method: m).environment(\.sidebarDensity, d)).fittingSize.width
             }
-            let ok = texts.count == count && centres.count == 3 && textSpread < 0.5 && centreSpread < 0.5 && abs(gap - d.iconGap) < 0.5
-                && badges.allSatisfy { $0 > 0 && $0 <= d.methodRoom }
-            let what = "sidebar icon slot, \(d.rawValue): on one level the collection, a folder with its chevron, an item that cannot be sent and requests (GET, PTCH, HEAD, DEL) start their text on the same x (spread \(textSpread) pt), \(d.iconGap) pt after the \(d.iconSlot) pt slot (\(gap)); symbols centred on one x (spread \(centreSpread) pt); every method badge fits in the \(d.methodRoom) pt before the text (widest \(badges.max() ?? 0) pt)"
-            let info = "INFO sidebar icon slot, \(d.rawValue): text starts \(texts.map { String(format: "%.1f", $0) }.joined(separator: ", ")); method badges \(badges.map { String(format: "%.1f", $0) }.joined(separator: ", ")) pt"
+            let ink = symbolInk(d)
+            let ok = texts.count == count && ends.count == 3 && textSpread < 0.5 && endSpread < 0.5 && abs(gap - d.iconGap) < 0.5
+                && badges.allSatisfy { $0 > 0 && $0 <= d.methodRoom } && ink.bad.isEmpty
+            let what = "sidebar icon slot, \(d.rawValue): on one level the collection, a folder with its chevron, an item that cannot be sent and requests (GET, PTCH, HEAD, DEL) start their text on the same x (spread \(textSpread) pt), \(d.iconGap) pt after the symbols' slots, which end on one x (spread \(endSpread) pt, gap \(gap)); every method badge fits in the \(d.methodRoom) pt before the text (widest \(badges.max() ?? 0) pt); every symbol's ink is \(d.iconWidth) pt wide (or, a tall one, \(d.iconHeight) pt tall and no wider) and ends on the slot's trailing edge, within 0.5 pt, and every method badge's ink within 0.5 pt of it (off: \(ink.bad))"
+            let info = "INFO sidebar icon slot, \(d.rawValue): text starts \(texts.map { String(format: "%.1f", $0) }.joined(separator: ", ")); method badges \(badges.map { String(format: "%.1f", $0) }.joined(separator: ", ")) pt; ink (w x h, right edge from the slot's): \(ink.rows.joined(separator: "; "))"
             return (ok, what, info)
         }
+    }
+
+    /// The ink box of `view` drawn at 4x, in points from its own top left.
+    @MainActor
+    static func inkBox<V: View>(_ view: V) -> (size: CGSize, ink: CGRect)? {
+        let r = ImageRenderer(content: view)
+        r.scale = 4
+        guard let cg = r.cgImage, let data = cg.dataProvider?.data, let bytes = CFDataGetBytePtr(data),
+              cg.bitsPerPixel == 32 else { return nil }
+        // The alpha byte of each pixel (premultiplied RGBA or ARGB, by the image's own layout).
+        let alphaFirst = [CGImageAlphaInfo.premultipliedFirst, .first, .noneSkipFirst].contains(cg.alphaInfo)
+        let little = cg.bitmapInfo.contains(.byteOrder32Little)
+        let offset = (alphaFirst != little) ? 0 : 3
+        var l = cg.width, rr = -1, t = cg.height, b = -1
+        for y in 0..<cg.height {
+            for x in 0..<cg.width where bytes[y * cg.bytesPerRow + x * 4 + offset] > 127 {
+                l = min(l, x); rr = max(rr, x); t = min(t, y); b = max(b, y)
+            }
+        }
+        guard rr >= l else { return nil }
+        let size = CGSize(width: CGFloat(cg.width) / 4, height: CGFloat(cg.height) / 4)
+        return (size, CGRect(x: CGFloat(l) / 4, y: CGFloat(t) / 4, width: CGFloat(rr + 1 - l) / 4, height: CGFloat(b + 1 - t) / 4))
+    }
+
+    /// Every symbol of `SidebarSymbol` and every method badge as a row draws it at density `d` (see `iconSlots`): what
+    /// is off, and a line per icon.
+    @MainActor
+    static func symbolInk(_ d: SidebarDensity) -> (bad: [String], rows: [String]) {
+        let pad: CGFloat = 10
+        var bad: [String] = [], rows: [String] = []
+        let fmt = { (v: CGFloat) in String(format: "%.2f", v) }
+        for symbol in SidebarSymbol.allCases {
+            let view = SidebarSymbolIcon(symbol).foregroundStyle(Color.black).padding(pad).environment(\.sidebarDensity, d)
+            guard let (size, ink) = inkBox(view) else { bad.append("\(symbol.rawValue) not drawn"); continue }
+            let tall = d.iconWidth / symbol.ink.width > d.iconHeight / symbol.ink.height
+            let right = ink.maxX - (size.width - pad)
+            let sizeOK = tall ? abs(ink.height - d.iconHeight) <= 0.5 && ink.width <= d.iconWidth + 0.5 : abs(ink.width - d.iconWidth) <= 0.5
+            rows.append("\(symbol.rawValue) \(fmt(ink.width))x\(fmt(ink.height))\(tall ? " (height)" : "") right \(fmt(right))")
+            if !sizeOK || abs(right) > 0.5 { bad.append("\(symbol.rawValue) \(fmt(ink.width))x\(fmt(ink.height)), right edge \(fmt(right))") }
+        }
+        for m in ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "QUERY"] {
+            let view = MethodRowIcon(method: m).padding(pad).environment(\.sidebarDensity, d).environment(\.colorScheme, .light)
+            guard let (size, ink) = inkBox(view) else { bad.append("\(m) not drawn"); continue }
+            let right = ink.maxX - (size.width - pad)
+            rows.append("\(m) \(fmt(ink.width)) right \(fmt(right))")
+            if abs(right) > 0.5 { bad.append("\(m) right edge \(fmt(right))") }
+        }
+        return (bad, rows)
     }
 }
