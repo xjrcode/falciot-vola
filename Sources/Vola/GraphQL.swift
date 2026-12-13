@@ -505,11 +505,14 @@ struct GraphQLEditor: View {
     var requestID: String?
     /// Observed here so the status and the buttons follow the schema as it loads.
     var store: GQLSchemaStore
-    @AppStorage("graphqlRaw") private var raw = false
+    /// "Query and Variables" or RAW is kept per open tab (`TabViewState.graphQLRaw`); a new tab starts with the last choice.
+    @Environment(\.tabViewState) private var tabState
     @State private var assistant = false
     @State private var formatError: String?
 
     private var parsed: JSONValue? { try? OrderedJSON.parse(text.isEmpty ? "{}" : text) }
+    private var view: TabViewState { tabState ?? .detached }
+    private var raw: Bool { view.graphQLRaw }
 
     private func set(_ key: String, _ value: JSONValue) {
         var v = parsed ?? .object([])
@@ -518,7 +521,7 @@ struct GraphQLEditor: View {
     }
 
     private var modePicker: some View {
-        Picker("", selection: $raw) {
+        Picker("", selection: Binding(get: { view.graphQLRaw }, set: { view.setGraphQLRaw($0) })) {
             Text("Consulta y variables").tag(false)
             Text("RAW").tag(true)
         }
@@ -547,14 +550,15 @@ struct GraphQLEditor: View {
             }
             .padding(.horizontal, 12)       // the buttons, off the pane's edges; the code panes run edge to edge
             if raw {
-                CodeTextView(text: $text, highlightTemplates: true)
+                CodeTextView(text: $text, highlightTemplates: true, scrollSlot: "graphql.raw")
                 if parsed == nil { Text("El cuerpo no es JSON válido: se envía tal cual.").font(.caption).foregroundStyle(.orange) }
             } else if let p = parsed {
                 VSplitView {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Consulta").font(.caption).foregroundStyle(.secondary).padding(.leading, 12)
                         CodeTextView(text: Binding(get: { p["query"]?.string ?? "" }, set: { set("query", .string($0)) }), highlightTemplates: true,
-                                     graphQL: GQLEditing(schema: key.flatMap { model.gqlSchemas.schema($0) }, stamp: key.flatMap { model.gqlSchemas.date($0) }))
+                                     graphQL: GQLEditing(schema: key.flatMap { model.gqlSchemas.schema($0) }, stamp: key.flatMap { model.gqlSchemas.date($0) }),
+                                     scrollSlot: "graphql.query")
                             .help("Control+Espacio (u Opción+Esc) lista lo que el esquema permite escribir en ese punto")
                     }
                     .frame(minHeight: 120)
@@ -563,7 +567,7 @@ struct GraphQLEditor: View {
                         CodeTextView(text: Binding(get: { p["variables"].map { $0.prettyJSON() } ?? "{}" }, set: { vtext in
                             guard let vars = try? OrderedJSON.parse(vtext.isEmpty ? "{}" : vtext) else { return }
                             set("variables", vars)
-                        }), highlightTemplates: true)
+                        }), highlightTemplates: true, scrollSlot: "graphql.variables")
                     }
                     .frame(minHeight: 80)
                 }

@@ -113,17 +113,29 @@ struct CodeBodyView: NSViewRepresentable {
     /// Pass one kept in `@State` so the collapsed set survives tab switches and so buttons outside can drive it.
     var controller: CodeFoldController? = nil
     var lineNumbers = true
+    /// Where the folds and the first visible line go when the view is taken down, and come back from when the same
+    /// text (`memoryKey`, "" = none yet) is shown in a new view: another request tab, another response section.
+    var memory: CodeViewMemory? = nil
+    var memoryKey = ""
 
     func makeCoordinator() -> CodeFoldController { controller ?? CodeFoldController() }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = context.coordinator.makeScrollView(lineNumbers: lineNumbers)
-        context.coordinator.show(document)
+        let c = context.coordinator
+        let scroll = c.makeScrollView(lineNumbers: lineNumbers)
+        c.memory = memory; c.memoryKey = memoryKey
+        c.show(document)
         return scroll
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
-        context.coordinator.show(document)
+        let c = context.coordinator
+        c.memory = memory; c.memoryKey = memoryKey
+        c.show(document)
+    }
+
+    static func dismantleNSView(_ scroll: NSScrollView, coordinator: CodeFoldController) {
+        coordinator.remember(scrolledTo: scroll.contentView.bounds.minY)
     }
 }
 
@@ -140,6 +152,10 @@ final class CodeFoldController {
     private weak var textView: FoldingTextView?
     private weak var ruler: LineNumberRuler?
     private weak var renderedInto: FoldingTextView?
+    /// See `CodeBodyView.memory`. `restoredInto`: the text view the memory was last given back to (once per view).
+    var memory: CodeViewMemory?
+    var memoryKey = ""
+    private weak var restoredInto: FoldingTextView?
 
     static let placeholder = " … "
     private static let placeholderLength = (placeholder as NSString).length
@@ -223,14 +239,39 @@ final class CodeFoldController {
             }
         }
         guard let tv = textView else { return }
-        if changed || renderedInto !== tv {
+        // A new view showing the text it was taken down with: the same folds, and the same first line once laid out.
+        var restoreTop: Int?
+        if let m = memory, !memoryKey.isEmpty, m.key == memoryKey, restoredInto !== tv, let d = document, d !== CodeDocument.empty {
+            restoredInto = tv
+            let folds = d.outline.folds
+            collapsed = m.collapsed.filter { $0 >= 0 && $0 < folds.count && folds[$0] != nil }
+            restoreTop = m.topLine
+        }
+        if changed || renderedInto !== tv || restoreTop != nil {
             renderAll(keepingTopLine: nil)
             renderedInto = tv
-            if changed {
+            if changed && restoreTop == nil {
                 tv.setSelectedRange(NSRange(location: 0, length: 0))
                 tv.scroll(.zero)
             }
         }
+        if let top = restoreTop, top > 0 {
+            // After this update pass: the view gets its real width (and so its line positions) when it is placed.
+            DispatchQueue.main.async { [weak self, weak tv] in
+                guard let self, let tv, self.textView === tv else { return }
+                tv.enclosingScrollView?.layoutSubtreeIfNeeded()
+                self.scrollToLine(top)
+            }
+        }
+    }
+
+    /// The view is being taken down: its folds and first visible line (from the clip view's offset `y`, which is still
+    /// there when the view has left its window) go to `memory`, for the text it was showing.
+    func remember(scrolledTo y: CGFloat) {
+        guard let m = memory, !memoryKey.isEmpty, let d = document, d !== CodeDocument.empty else { return }
+        m.key = memoryKey
+        m.collapsed = collapsed
+        m.topLine = topLine(atY: y) ?? 0
     }
 
     // MARK: Actions
@@ -403,8 +444,14 @@ final class CodeFoldController {
     // MARK: Positions
 
     private func topLine() -> Int? {
+        guard let tv = textView else { return nil }
+        return topLine(atY: tv.visibleRect.minY)
+    }
+
+    /// The line shown at the top when the text view is scrolled to `y`.
+    private func topLine(atY y: CGFloat) -> Int? {
         guard let tv = textView, let lm = tv.layoutManager, let tc = tv.textContainer, (tv.textStorage?.length ?? 0) > 0 else { return nil }
-        let p = NSPoint(x: 0, y: tv.visibleRect.minY - tv.textContainerOrigin.y + 1)
+        let p = NSPoint(x: 0, y: y - tv.textContainerOrigin.y + 1)
         let g = lm.glyphIndex(for: p, in: tc)
         return rowLine[rowIndex(at: lm.characterIndexForGlyph(at: g))]
     }

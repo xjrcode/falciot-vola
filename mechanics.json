@@ -23,6 +23,8 @@
     {"name": "ctrl-tab order", "group": "tabs", "value": "most recently used; Ctrl-Tab one step back per Tab while Ctrl is held, Ctrl-Shift-Tab the other way, both wrap; Ctrl release moves the tab landed on to the front"},
     {"name": "ctrl-tab new and closed tabs", "group": "tabs", "value": "new tabs enter at the front; closed tabs drop out; not stored across launches"},
     {"name": "positional tab shortcuts", "group": "tabs", "value": "none"},
+    {"name": "per-tab view state", "group": "tabs", "value": "request and response sections, preview mode, headers table/text, GraphQL query/RAW, response filter, bulk edit, response folds and first line, editor scroll positions; per open tab, in memory, dropped when the tab closes, never saved"},
+    {"name": "new tab view defaults", "group": "tabs", "value": "first sections; preview mode, headers view and GraphQL view as last chosen (UserDefaults)"},
     {"name": "settings pages", "group": "settings", "value": "one vertical scroll view per page"},
     {"name": "settings window width", "group": "settings", "value": 680, "unit": "pt"},
     {"name": "settings window height", "group": "settings", "value": "page content height, capped to the screen's visible height minus the window's title bar and toolbar"},
