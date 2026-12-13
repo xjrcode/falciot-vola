@@ -1,0 +1,65 @@
+<p align="center"><img src="docs/img/icon.png" width="96" alt=""></p>
+
+# Falciot Vola
+
+**Vola** (Visual Operations Lab for APIs) is a native API client for macOS. It sends REST and GraphQL requests from
+a real Mac app, and keeps your collections as plain files in a folder you choose: no account, no cloud, no telemetry.
+
+**[Website](https://xjrcode.github.io/falciot-vola/)** · **[Download](https://github.com/xjrcode/falciot-vola/releases/latest)** · [Buy me a coffee](https://buymeacoffee.com/xjrcode)
+
+![Vola](docs/img/hero-light.png)
+
+## What it does
+
+- **Collections are files.** One YAML file per collection, in a folder you pick: put it in git or a synced folder and
+  share it like any other file.
+- **Environments** with variables you can see and reuse in any field, and secrets kept encrypted.
+- **Quick requests** to try an endpoint without saving anything.
+- **GraphQL** with schema-aware completion, and an assistant to build queries.
+- **Readable responses:** formatted JSON and XML, headers, cookies, timings and a history per request.
+- **Authentication:** Basic, Bearer, API key, OAuth 2.0, Digest and NTLM, per request or inherited from the folder.
+- **Import** from Insomnia, Postman and RapidAPI, and from OpenAPI / Swagger, cURL, HAR and WSDL. **Export** to Vola,
+  Insomnia or Postman.
+- **MCP server** so an AI assistant can use your collections. It is off until you turn it on, never leaves your Mac
+  and hides your secrets.
+- English, Spanish and Catalan.
+
+The [website](https://xjrcode.github.io/falciot-vola/) shows all of it with screenshots.
+
+## Install
+
+Download the `.dmg` (or the `.zip`) from the [latest release](https://github.com/xjrcode/falciot-vola/releases/latest),
+open it and drag Vola to Applications. Requires macOS 26 or later on Apple silicon.
+
+The app is not signed with an Apple Developer ID, so macOS blocks it the first time. Open System Settings › Privacy &
+Security and choose "Open Anyway", or run:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Vola.app
+```
+
+## Build it yourself
+
+You need macOS 26 with Xcode 26 or later.
+
+```bash
+./build-app.sh
+```
+
+That leaves `build/Vola.app`. To run the checks:
+
+```bash
+make test
+```
+
+How each part of the app behaves is written down in [MECHANICS.md](MECHANICS.md).
+
+## Privacy
+
+No account, no analytics, no crash reporting. Collections, environments and history are files on your disk. The only
+network traffic is the requests you send.
+
+## Licence
+
+[Apache License 2.0](LICENSE). Falciot Vola is an independent project, not affiliated with any of the products it
+imports from or exports to.
