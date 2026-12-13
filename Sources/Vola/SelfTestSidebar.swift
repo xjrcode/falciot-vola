@@ -215,6 +215,78 @@ enum SelfTestSidebar {
         check(afterRedraws == before && afterChange > afterRedraws,
               "sidebar: selection and sends redraw without rebuilding the tree; a change to the collection rebuilds it (\(before), \(afterRedraws), \(afterChange))")
         await MainActor.run { window.close() }
+        for d in SidebarDensity.allCases {
+            let r = await iconSlots(d)
+            check(r.ok, r.what)
+            info.append(r.info)
+        }
         return (results, info)
+    }
+
+    /// Where each probe row's icon centre, badge and text start are drawn, by row.
+    @MainActor private final class SlotProbe {
+        var icon: [Int: CGFloat] = [:]
+        var text: [Int: CGFloat] = [:]
+    }
+
+    /// The rows' icon slot at density `d`, in the sidebar list in a window that is never shown: on one level, rows of
+    /// every kind (the collection's box, a folder with its chevron, an item that cannot be sent, requests with the
+    /// narrowest and the widest method badges) start their text on the same x, `iconGap` after the slot; symbols are
+    /// centred on the same x; and every method badge fits in the room before the text (`methodRoom`).
+    static func iconSlots(_ d: SidebarDensity) async -> (ok: Bool, what: String, info: String) {
+        let (probe, window, count) = await MainActor.run { () -> (SlotProbe, NSWindow, Int) in
+            let probe = SlotProbe()
+            let symbols = ["shippingbox", "folder", "bolt.horizontal"]
+            let methods = ["GET", "PATCH", "HEAD", "DELETE"]
+            let list = List {
+                ForEach(symbols.indices, id: \.self) { i in
+                    Label {
+                        Text(verbatim: symbols[i])
+                            .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minX }) { probe.text[i] = $0 }
+                    } icon: {
+                        Image(systemName: symbols[i])
+                            .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).midX }) { probe.icon[i] = $0 }
+                    }
+                    .sidebarIndent(level: 2, disclosure: i == 1 ? SidebarDisclosureState(open: false, toggle: {}) : nil)
+                    .sidebarDensityRow()
+                }
+                ForEach(methods.indices, id: \.self) { k in
+                    let i = symbols.count + k
+                    MethodRowLabel(method: methods[k]) {
+                        Text(verbatim: methods[k])
+                            .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minX }) { probe.text[i] = $0 }
+                    }
+                    .sidebarIndent(level: 2)
+                    .sidebarDensityRow()
+                }
+            }
+            .sidebarDensity(d)
+            .environment(\.sidebarDensity, d)
+            let w = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 300, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
+            w.isReleasedWhenClosed = false
+            w.contentView = NSHostingView(rootView: list.frame(width: 300, height: 400))
+            w.orderBack(nil)
+            return (probe, w, symbols.count + methods.count)
+        }
+        for _ in 0..<60 {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            if await MainActor.run(body: { probe.text.count >= count && probe.icon.count >= 3 }) { break }
+        }
+        return await MainActor.run {
+            window.orderOut(nil); window.close()
+            let texts = (0..<count).compactMap { probe.text[$0] }, centres = (0..<3).compactMap { probe.icon[$0] }
+            let textSpread = (texts.max() ?? 0) - (texts.min() ?? 0), centreSpread = (centres.max() ?? 0) - (centres.min() ?? 0)
+            let start = texts.first ?? 0
+            let gap = start - (centres.first ?? 0) - d.iconSlot / 2
+            // The method badges' own widths: each fits in the room before the text (chevron slot, gap, icon slot).
+            let badges = ["GET", "PATCH", "HEAD", "DELETE", "OPTIONS", "QUERY", "POST", "PUT"].map { m in
+                NSHostingView(rootView: MethodLabel(method: m).environment(\.sidebarDensity, d)).fittingSize.width
+            }
+            let ok = texts.count == count && centres.count == 3 && textSpread < 0.5 && centreSpread < 0.5 && abs(gap - d.iconGap) < 0.5
+                && badges.allSatisfy { $0 > 0 && $0 <= d.methodRoom }
+            let what = "sidebar icon slot, \(d.rawValue): on one level the collection, a folder with its chevron, an item that cannot be sent and requests (GET, PTCH, HEAD, DEL) start their text on the same x (spread \(textSpread) pt), \(d.iconGap) pt after the \(d.iconSlot) pt slot (\(gap)); symbols centred on one x (spread \(centreSpread) pt); every method badge fits in the \(d.methodRoom) pt before the text (widest \(badges.max() ?? 0) pt)"
+            let info = "INFO sidebar icon slot, \(d.rawValue): text starts \(texts.map { String(format: "%.1f", $0) }.joined(separator: ", ")); method badges \(badges.map { String(format: "%.1f", $0) }.joined(separator: ", ")) pt"
+            return (ok, what, info)
+        }
     }
 }

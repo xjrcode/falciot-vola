@@ -6,7 +6,7 @@ import AppKit
 /// Every value is here, and in MECHANICS.md / mechanics.json.
 /// - Comfortable (the default): the sidebar list at the row size of System Settings › Appearance › Sidebar icon size
 ///   (32 pt rows at Medium).
-/// - Cosy: the same sidebar list at its small row size (24 pt rows and smaller icons, drawn by the system), with the
+/// - Cosy: the same sidebar list at its small row size (24 pt rows and smaller icons, `iconSize`), with the
 ///   text at Comfortable's size. A sidebar list does not draw rows shorter than its row size, whatever it is asked
 ///   (minimum row height, row insets).
 /// - Compact: a plain list (no separators, the sidebar's background showing through) whose rows are as short as their
@@ -62,10 +62,13 @@ enum SidebarDensity: String, CaseIterable, Sendable {
         }
     }
     static let compactFontSize: CGFloat = 13
-    /// A request's method badge (GET, POST…): its text size and the column it is right-aligned in, so the names of a
-    /// level line up. Comfortable keeps the badge it always had.
+    /// A request's method badge (GET, POST…): its text size. Comfortable keeps the badge it always had. The badge is the
+    /// request's icon: right-aligned on the icon slot's trailing edge (`iconSlot`), so its name starts where every other
+    /// row's text of the level does, `iconGap` after it; a badge wider than the slot reaches into the chevron slot,
+    /// which a request leaves empty (`methodRoom`).
     var methodFont: CGFloat { self == .comfortable ? 10 : 9 }
-    var methodWidth: CGFloat { self == .comfortable ? 34 : 31 }
+    /// The room a method badge has: the chevron slot, the space after it and the icon slot.
+    var methodRoom: CGFloat { chevronSlot + chevronGap + iconSlot }
     /// A plain list instead of the sidebar list.
     var plain: Bool { self == .compact }
     /// Every density draws the outline itself: every row is a row of the list (the list knows of no nesting, so the
@@ -79,6 +82,30 @@ enum SidebarDensity: String, CaseIterable, Sendable {
     /// The chevron's size, and the space between the chevron slot and the row's icon.
     var chevronSize: CGFloat { plain ? 9 : 10 }
     var chevronGap: CGFloat { plain ? 3 : 1.5 }
+    /// Every row's icon (the collection's box, a folder, a request's method badge) sits in a slot this wide, after the
+    /// chevron slot, and its text starts `iconGap` after the slot: the same distances on every kind of row, and the text
+    /// of a level lines up whatever the icon's own width (`SidebarLabelStyle`). Symbols are centred in the slot at
+    /// `iconSize` (Comfortable: about the size the system's sidebar list drew them at). The same values as the owner's
+    /// other app.
+    var iconSlot: CGFloat {
+        switch self {
+        case .comfortable: return 20
+        case .cosy: return 18
+        case .compact: return 16
+        }
+    }
+    var iconSize: CGFloat {
+        switch self {
+        case .comfortable: return 17
+        case .cosy: return 15
+        case .compact: return 13
+        }
+    }
+    var iconGap: CGFloat { 6 }
+    /// The rows' symbols (the collection's box, folders) in a window that is not active, in the sidebar list: the
+    /// accent colour as the system's sidebar label dimmed it (measured on its pictures, background window: light
+    /// #D2D1D1, dark #676765). See `sidebarRowIcon`.
+    static let inactiveIcon = CodeTheme.dynamic(0xD2D1D1, 0x676765)
     /// The level drawn flush with the row's leading inset: Compact the header row (with its empty chevron slot), the
     /// others the collection's rows (the header row has no chevron slot there).
     var firstLevel: Int { plain ? 0 : 1 }
@@ -297,12 +324,73 @@ struct SidebarIndent: ViewModifier {
             }
             if let d = disclosure {
                 // VoiceOver's actions menu on the row itself, besides the chevron's own button.
-                content.accessibilityAction(named: d.open ? Text("Contraer") : Text("Expandir")) { d.toggle() }
+                content.labelStyle(SidebarLabelStyle())
+                    .accessibilityAction(named: d.open ? Text("Contraer") : Text("Expandir")) { d.toggle() }
             } else {
-                content
+                content.labelStyle(SidebarLabelStyle())
             }
         }
         .frame(height: fixedHeight ? density.contentHeight : nil)
         .padding(.leading, CGFloat(max(0, level - density.firstLevel)) * density.indentStep)
+    }
+}
+
+/// A sidebar row's icon and text (every `Label` of a row, set by `SidebarIndent`): the icon centred in the density's
+/// `iconSlot` at `iconSize`, the text `iconGap` after it. The system's sidebar label put each symbol in a wider slot of
+/// its own and the method badges were in a column of another width, so the space around the icons and where the text
+/// started differed from row to row.
+struct SidebarLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        SidebarLabelRow(icon: configuration.icon, title: configuration.title)
+    }
+}
+
+private struct SidebarLabelRow<Icon: View, Title: View>: View {
+    @Environment(\.sidebarDensity) private var density
+    let icon: Icon
+    let title: Title
+
+    var body: some View {
+        HStack(spacing: density.iconGap) {
+            icon.font(.system(size: density.iconSize)).frame(width: density.iconSlot)
+            title
+        }
+    }
+}
+
+/// A request's row content: its method badge as the icon (right-aligned on the icon slot's trailing edge, see
+/// `SidebarDensity.methodFont`), then `title` where every other row's text starts.
+struct MethodRowLabel<Title: View>: View {
+    @Environment(\.sidebarDensity) private var density
+    let method: String
+    @ViewBuilder var title: () -> Title
+
+    var body: some View {
+        HStack(spacing: density.iconGap) {
+            MethodLabel(method: method).frame(width: density.iconSlot, alignment: .trailing)
+            title()
+        }
+    }
+}
+
+extension View {
+    /// The colour of a row's symbol (the collection's box, a folder) as the system's sidebar label gave it before the
+    /// rows had their own label style: in the sidebar list (Comfortable, Cosy) the accent colour, dimmed in a window
+    /// that is not active (`SidebarDensity.inactiveIcon`), and the row's text colour on a selected row drawn in the
+    /// accent colour; in Compact's plain list the text's colour (left as it is).
+    func sidebarRowIcon() -> some View { modifier(SidebarRowIcon()) }
+}
+
+private struct SidebarRowIcon: ViewModifier {
+    @Environment(\.sidebarDensity) private var density
+    @Environment(\.appearsActive) private var active
+    @Environment(\.backgroundProminence) private var prominence
+
+    func body(content: Content) -> some View {
+        if density.plain || prominence == .increased {
+            content
+        } else {
+            content.foregroundStyle(active ? AnyShapeStyle(.tint) : AnyShapeStyle(Color(nsColor: SidebarDensity.inactiveIcon)))
+        }
     }
 }
