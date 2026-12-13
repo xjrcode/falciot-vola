@@ -57,10 +57,33 @@ struct CodeTextView: NSViewRepresentable {
     var graphQL: GQLEditing? = nil
     /// JSON text (needs `highlightTemplates`): names, texts, numbers and literals in the colours of the response viewer.
     var json = false
+    /// Where the scroll position is kept in the tab's view state (`TabViewState.scrollMemory`): the editor opens where
+    /// it was left in that tab. nil: not kept.
+    var scrollSlot: String? = nil
     @Environment(\.templateVariables) private var variables
     @Environment(\.templateCompletionVariables) private var completionVariables
+    @Environment(\.tabViewState) private var tabState
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
+        coordinator.scrollMemory?.origin = scroll.contentView.bounds.origin
+    }
+
+    /// Back to where the editor was left, once its text has been laid out (after this update pass).
+    private static func restore(_ origin: CGPoint, in scroll: NSScrollView) {
+        DispatchQueue.main.async { [weak scroll] in
+            guard let scroll, let tv = scroll.documentView as? NSTextView else { return }
+            if let lm = tv.layoutManager, let tc = tv.textContainer { lm.ensureLayout(for: tc) }
+            scroll.layoutSubtreeIfNeeded()
+            let clip = scroll.contentView
+            let doc = tv.frame.size
+            let p = NSPoint(x: min(max(0, origin.x), max(0, doc.width - clip.bounds.width)),
+                            y: min(max(0, origin.y), max(0, doc.height - clip.bounds.height)))
+            clip.scroll(to: p)
+            scroll.reflectScrolledClipView(clip)
+        }
+    }
 
     static func makeTemplateScrollView() -> NSScrollView {
         let scroll = FillingScrollView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
@@ -122,6 +145,10 @@ struct CodeTextView: NSViewRepresentable {
                 }
             }
         }
+        if let slot = scrollSlot, let memory = tabState?.scrollMemory(slot) {
+            context.coordinator.scrollMemory = memory
+            if let o = memory.origin, o != .zero { Self.restore(o, in: scroll) }
+        }
         return scroll
     }
 
@@ -152,6 +179,8 @@ struct CodeTextView: NSViewRepresentable {
         var completionVariables: TemplateVariables?
         /// Schema the colours were last computed with.
         var schemaStamp: Date?
+        /// Where the scroll position goes when the view is taken down (`scrollSlot`).
+        var scrollMemory: ScrollMemory?
         init(_ p: CodeTextView) { parent = p }
         func textDidChange(_ n: Notification) {
             guard let tv = n.object as? NSTextView else { return }
@@ -238,8 +267,22 @@ struct KeyValueEditor: View {
     var allowFiles = false
     /// Values wrap and accept line breaks (removed on send): query parameters and headers.
     var multilineValues = false
-    @State private var bulk = false
+    /// Where the bulk mode is kept in the tab's view state, so the tab shows it as it was left. nil: this view's own.
+    var bulkSlot: String? = nil
+    @Environment(\.tabViewState) private var tabState
+    @State private var ownBulk = false
     @State private var bulkText = ""
+
+    private var bulk: Bool {
+        if let s = bulkSlot, let t = tabState { return t.bulkEditing.contains(s) }
+        return ownBulk
+    }
+    private func setBulk(_ on: Bool) {
+        if let s = bulkSlot, let t = tabState { t.setBulk(s, on) } else { ownBulk = on }
+    }
+    private static func text(of pairs: [KV]) -> String {
+        pairs.map { ($0.enabled ? "" : "//") + "\($0.name): \(QueryFormat.compact($0.value))" }.joined(separator: "\n")
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -251,8 +294,8 @@ struct KeyValueEditor: View {
                     Button("Borrar todo", role: .destructive) { pairs.removeAll() }.buttonStyle(.link)
                 }
                 Toggle("Edición en bloque", isOn: Binding(get: { bulk }, set: { v in
-                    if v { bulkText = pairs.map { ($0.enabled ? "" : "//") + "\($0.name): \(QueryFormat.compact($0.value))" }.joined(separator: "\n") }
-                    bulk = v
+                    if v { bulkText = Self.text(of: pairs) }
+                    setBulk(v)
                 })).toggleStyle(.checkbox)
             }
             .controlSize(.small)
@@ -284,6 +327,8 @@ struct KeyValueEditor: View {
                 }
             }
         }
+        // Back to a tab left in bulk mode: the text is made again from the pairs, which are what is stored.
+        .onAppear { if bulk { bulkText = Self.text(of: pairs) } }
     }
 
     @ViewBuilder

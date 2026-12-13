@@ -1049,6 +1049,11 @@ enum SelfTest {
         for line in sidebar.info { if line.hasPrefix("SKIP ") { skip(String(line.dropFirst(5))) } else { print(line) } }
         for r in sidebar.results { check(r.ok, r.what) }
 
+        // What each open tab was showing, kept per tab for the session (SelfTestTabs.swift).
+        let tabs = await SelfTestTabs.run()
+        for line in tabs.info { if line.hasPrefix("SKIP ") { skip(String(line.dropFirst(5))) } else { print(line) } }
+        for r in tabs.results { check(r.ok, r.what) }
+
         // The code font: faces, older stored values, the pop-up buttons that choose them (SelfTestFonts.swift).
         let fonts = await SelfTestFonts.run()
         for line in fonts.info { if line.hasPrefix("SKIP ") { skip(String(line.dropFirst(5))) } else { print(line) } }

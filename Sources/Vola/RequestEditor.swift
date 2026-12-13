@@ -27,8 +27,11 @@ enum RequestTab: String, CaseIterable, Identifiable {
 struct RequestEditor: View {
     @Environment(AppModel.self) var model
     let requestID: String
-    @State private var tab: RequestTab = .params
+    /// The tab's view state: which section is shown is kept per open tab (see `TabViewState`).
+    @Environment(\.tabViewState) private var tabState
     @State private var preview = URLPreview()
+
+    private var view: TabViewState { tabState ?? .detached }
 
     /// Recompute the preview when the request, its collection, the environment or a send (new stored responses) changes.
     private struct PreviewKey: Hashable {
@@ -39,6 +42,7 @@ struct RequestEditor: View {
 
     var body: some View {
         let req = model.requestBinding(requestID)
+        @Bindable var view = view
         let isQuick = AppModel.isQuick(requestID)
         let envDoc = isQuick ? model.quickDoc : model.doc(containing: requestID)
         let env = envDoc.flatMap { model.activeSubEnvironment(for: $0) }
@@ -59,7 +63,7 @@ struct RequestEditor: View {
                     Picker("", selection: Binding(get: { GraphQL.isGraphQL(req.wrappedValue) ? GraphQL.label : req.wrappedValue.method },
                                                   set: { m in
                                                       GraphQL.setMethod(m, on: &req.wrappedValue)
-                                                      if m == GraphQL.label { tab = .body }
+                                                      if m == GraphQL.label { view.requestTab = .body }
                                                   })) {
                         ForEach(httpMethods + (httpMethods.contains(req.wrappedValue.method.uppercased()) ? [] : [req.wrappedValue.method]), id: \.self) { m in
                             Text(m).foregroundStyle(methodColor(m)).tag(m)
@@ -108,7 +112,7 @@ struct RequestEditor: View {
                     .padding(.top, -4)
                 // A segmented picker cannot shrink below its labels: in a narrow pane it widened the whole editor
                 // (the Send button went out of sight). When it does not fit it scrolls sideways instead.
-                let tabs = Picker("", selection: $tab) {
+                let tabs = Picker("", selection: $view.requestTab) {
                     ForEach(RequestTab.allCases.filter { !(isQuick && $0 == .docs) }) { t in Text(label(t, req.wrappedValue)).tag(t) }
                 }
                 .pickerStyle(.segmented)
@@ -122,7 +126,7 @@ struct RequestEditor: View {
             .padding(.bottom, 8)
             Divider()
             Group {
-                switch tab {
+                switch view.requestTab {
                 case .params: ParamsTab(req: req)
                 case .body: BodyTab(req: req, requestID: requestID)
                 case .auth: AuthEditor(auth: req.authentication, allowInherit: true)
@@ -131,7 +135,8 @@ struct RequestEditor: View {
                 case .docs:
                     VStack(alignment: .leading) {
                         Text("Notas (Markdown). Se guardan en el archivo de la colección.").font(.caption).foregroundStyle(.secondary)
-                        CodeTextView(text: Binding(get: { req.wrappedValue.meta.description ?? "" }, set: { req.wrappedValue.meta.description = $0.isEmpty ? nil : $0 }))
+                        CodeTextView(text: Binding(get: { req.wrappedValue.meta.description ?? "" }, set: { req.wrappedValue.meta.description = $0.isEmpty ? nil : $0 }),
+                                     scrollSlot: "notes")
                     }
                 }
             }
@@ -141,7 +146,7 @@ struct RequestEditor: View {
         .environment(\.templateVariables, preview.requestID == requestID ? preview.variables : nil)
         .task {
             // Website pictures (`--ui-demo open:graphql…`): a GraphQL request shows its query, not its parameters.
-            if UIDemoOpen.target?.hasPrefix("graphql") == true, GraphQL.isGraphQL(req.wrappedValue) { tab = .body }
+            if UIDemoOpen.target?.hasPrefix("graphql") == true, GraphQL.isGraphQL(req.wrappedValue) { view.requestTab = .body }
         }
         .task(id: PreviewKey(requestID: requestID, revision: model.revision, sending: model.sending.count)) {
             await refreshPreview()
@@ -195,7 +200,7 @@ struct ParamsTab: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Parámetros de consulta").font(.headline)
-            KeyValueEditor(pairs: nonOptional($req.parameters), multilineValues: true)
+            KeyValueEditor(pairs: nonOptional($req.parameters), multilineValues: true, bulkSlot: "params")
             let names = pathParamNames(req.url)
             if !names.isEmpty {
                 Divider()
@@ -238,9 +243,9 @@ struct BodyTab: View {
             case "":
                 Text("Esta petición no envía cuerpo.").foregroundStyle(.secondary)
             case "application/x-www-form-urlencoded":
-                KeyValueEditor(pairs: bodyParams)
+                KeyValueEditor(pairs: bodyParams, bulkSlot: "body")
             case "multipart/form-data":
-                KeyValueEditor(pairs: bodyParams, allowFiles: true)
+                KeyValueEditor(pairs: bodyParams, allowFiles: true, bulkSlot: "body")
             case "application/octet-stream":
                 HStack {
                     Text(req.body?.fileName ?? L("Ningún archivo")).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
@@ -252,7 +257,7 @@ struct BodyTab: View {
             case "application/graphql":
                 GraphQLEditor(text: bodyText, requestID: requestID, store: model.gqlSchemas)
             default:
-                CodeTextView(text: bodyText, highlightTemplates: true)
+                CodeTextView(text: bodyText, highlightTemplates: true, scrollSlot: "body")
                 // Under the field: it acts on what was just typed.
                 if mime.contains("json") {
                     HStack {
@@ -311,7 +316,7 @@ struct HeadersTab: View {
     let requestID: String
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            KeyValueEditor(pairs: nonOptional($req.headers), namePlaceholder: L("Cabecera"), valuePlaceholder: L("valor"), multilineValues: true)
+            KeyValueEditor(pairs: nonOptional($req.headers), namePlaceholder: L("Cabecera"), valuePlaceholder: L("valor"), multilineValues: true, bulkSlot: "headers")
             if let d = (AppModel.isQuick(requestID) ? model.quickDoc : model.doc(containing: requestID)) {
                 let anc = (d.file.collection ?? []).ancestors(of: requestID) ?? []
                 let inherited = (d.file.headers ?? []).filter { $0.enabled }.map { ($0, L("colección")) } +
@@ -498,18 +503,19 @@ struct FolderEditor: View {
     let folderID: String
     @State private var envText = ""
     @State private var envError: String?
-    @State private var tab = 0
+    @Environment(\.tabViewState) private var tabState
 
     var body: some View {
         let f = model.folderBinding(folderID)
+        @Bindable var view = tabState ?? .detached
         VStack(alignment: .leading, spacing: 10) {
             NameField(placeholder: L("Nombre"), text: f.name)
-            Picker("", selection: $tab) {
+            Picker("", selection: $view.folderTab) {
                 Text("Variables de carpeta").tag(0); Text("Cabeceras").tag(1); Text("Autenticación").tag(2); Text("Notas").tag(3)
             }
             .pickerStyle(.segmented).labelsHidden()
             Divider()
-            switch tab {
+            switch view.folderTab {
             case 0:
                 Text("JSON. Estas variables tienen prioridad sobre los entornos para las peticiones de esta carpeta.").font(.caption).foregroundStyle(.secondary)
                 CodeTextView(text: Binding(get: { envText }, set: { t in
@@ -524,7 +530,7 @@ struct FolderEditor: View {
                 SecretKeysBar(keys: (f.wrappedValue.environment ?? .object([])).topLevelKeys, marked: f.confidentialKeys)
                 if let e = envError { Text(e).font(.caption).foregroundStyle(.red) }
             case 1:
-                KeyValueEditor(pairs: nonOptional(f.headers), namePlaceholder: L("Cabecera"), multilineValues: true)
+                KeyValueEditor(pairs: nonOptional(f.headers), namePlaceholder: L("Cabecera"), multilineValues: true, bulkSlot: "headers")
             case 2:
                 AuthEditor(auth: f.authentication, allowInherit: true)
             default:
@@ -543,10 +549,11 @@ struct CollectionEditor: View {
     @Environment(AppModel.self) var model
     let collectionID: String
     let openEnvironments: () -> Void
-    @State private var tab = 0
+    @Environment(\.tabViewState) private var tabState
 
     var body: some View {
         let c = model.collectionBinding(collectionID)
+        @Bindable var view = tabState ?? .detached
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(c.wrappedValue.displayName).font(.title2.weight(.semibold))
@@ -558,13 +565,13 @@ struct CollectionEditor: View {
                 let reqs = (d.file.collection ?? []).allRequests.count
                 Text("\(reqs) peticiones · archivo \(d.url.lastPathComponent)").foregroundStyle(.secondary)
             }
-            Picker("", selection: $tab) {
+            Picker("", selection: $view.collectionTab) {
                 Text("Cabeceras comunes").tag(0); Text("Autenticación común").tag(1); Text("Notas").tag(2)
             }
             .pickerStyle(.segmented).labelsHidden()
             Divider()
-            switch tab {
-            case 0: KeyValueEditor(pairs: nonOptional(c.headers), namePlaceholder: L("Cabecera"), multilineValues: true)
+            switch view.collectionTab {
+            case 0: KeyValueEditor(pairs: nonOptional(c.headers), namePlaceholder: L("Cabecera"), multilineValues: true, bulkSlot: "headers")
             case 1: AuthEditor(auth: c.authentication, allowInherit: false)
             default:
                 CodeTextView(text: Binding(get: { c.wrappedValue.meta?.description ?? "" }, set: { v in

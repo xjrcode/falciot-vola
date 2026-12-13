@@ -185,6 +185,99 @@ private struct TabBackground: ViewModifier {
     }
 }
 
+// MARK: - What each open tab was showing (this session only)
+
+/// The view state of one open tab, so that going back to a tab shows it as it was left: the section of the request
+/// editor and of the response, how the body is shown, the response filter, the folds and the scroll positions.
+/// `AppModel.tabViews` keeps one per open tab, keyed by the tab (`Selection`), in memory only: it is dropped when the
+/// tab closes and never written anywhere. A tab gets a new one when it opens (a preview tab that is given something
+/// else to show is a new tab): the first section of each picker, and for the three choices that are remembered across
+/// launches (preview mode, headers as text, GraphQL RAW) the value last chosen in any tab, as before.
+@MainActor
+@Observable
+final class TabViewState {
+    static let previewModeKey = "responsePreviewMode"
+    static let headersRawKey = "responseHeadersRaw"
+    static let graphQLRawKey = "graphqlRaw"
+
+    var requestTab: RequestTab = .params
+    var responseTab: ResponseTab = .preview
+    /// The section of a folder or collection tab (their pickers are numbered).
+    var folderTab = 0
+    var collectionTab = 0
+    /// Visual Preview / Source Code / Raw Data of the response body.
+    var previewMode: PreviewMode
+    /// The response's headers as text instead of the table.
+    var headersRaw: Bool
+    /// The GraphQL body as the JSON that is sent instead of "Query and Variables".
+    var graphQLRaw: Bool
+    /// jq / JSONPath / XPath filter of the response body, and the kind of body it was typed for.
+    var filter = ""
+    var filterKind: BodyKind?
+    /// The name/value editors (parameters, headers, form body) that are in bulk text mode, by slot.
+    var bulkEditing: Set<String> = []
+    /// Folds and first visible line of the response body.
+    @ObservationIgnored let responseCode = CodeViewMemory()
+    /// Scroll positions of the text editors (body, GraphQL panes, notes, timeline), by slot.
+    @ObservationIgnored private var scrolls: [String: ScrollMemory] = [:]
+
+    init(defaults: UserDefaults = .standard) {
+        previewMode = defaults.string(forKey: Self.previewModeKey).flatMap(PreviewMode.init(rawValue:)) ?? .visual
+        headersRaw = defaults.bool(forKey: Self.headersRawKey)
+        graphQLRaw = defaults.bool(forKey: Self.graphQLRawKey)
+    }
+
+    func scrollMemory(_ slot: String) -> ScrollMemory {
+        if let m = scrolls[slot] { return m }
+        let m = ScrollMemory()
+        scrolls[slot] = m
+        return m
+    }
+
+    /// Bulk mode of one name/value editor.
+    func setBulk(_ slot: String, _ on: Bool) {
+        if on { bulkEditing.insert(slot) } else { bulkEditing.remove(slot) }
+    }
+
+    /// The three choices that new tabs start with are still remembered across launches: the tab keeps its own value
+    /// and the preference follows the last one chosen.
+    func setPreviewMode(_ m: PreviewMode, defaults: UserDefaults = .standard) {
+        previewMode = m
+        defaults.set(m.rawValue, forKey: Self.previewModeKey)
+    }
+    func setHeadersRaw(_ on: Bool, defaults: UserDefaults = .standard) {
+        headersRaw = on
+        defaults.set(on, forKey: Self.headersRawKey)
+    }
+    func setGraphQLRaw(_ on: Bool, defaults: UserDefaults = .standard) {
+        graphQLRaw = on
+        defaults.set(on, forKey: Self.graphQLRawKey)
+    }
+
+    /// For a view shown outside any tab (none today): one shared state, as the views behaved before.
+    static let detached = TabViewState()
+}
+
+/// Where a text editor was scrolled to when it was taken down (another tab, another section).
+@MainActor
+final class ScrollMemory {
+    var origin: CGPoint?
+}
+
+/// The folds and the first visible line of a code view, for the text it was showing (`key`): they come back only
+/// when the same text is shown again.
+@MainActor
+final class CodeViewMemory {
+    var key = ""
+    var collapsed: Set<Int> = []
+    var topLine = 0
+}
+
+extension EnvironmentValues {
+    /// The state of the tab the views belong to (`ContentView.detail` sets it).
+    @Entry var tabViewState: TabViewState? = nil
+}
+
 // MARK: - Middle click
 
 /// SwiftUI has no middle-click gesture. This view sits behind a tab chip with the chip's frame. It returns nil

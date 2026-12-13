@@ -16,23 +16,24 @@ enum PreviewMode: String, CaseIterable, Identifiable {
 struct ResponseViewer: View {
     @Environment(AppModel.self) var model
     let requestID: String
-    @State private var tab: ResponseTab = .preview
-    @State private var filter = ""
-    /// The kind of body the filter was typed for: a jq program is not an XPath, so it is dropped when the
-    /// next response is of another kind.
-    @State private var filterKind: BodyKind?
-    @AppStorage("responsePreviewMode") private var modeKey = PreviewMode.visual.rawValue
+    /// The tab's view state: section, preview mode, headers as text and the filter are kept per open tab, and so are
+    /// the folds and the first visible line of the body (`TabViewState`).
+    @Environment(\.tabViewState) private var tabState
     /// Text shown for the current response/mode/filter, computed off the main thread.
     @State private var shown: ResponseFilter.Outcome = .text("")
     @State private var shownKey = ""
     /// `shown` analysed for the code view (colours, line numbers, folds), built off the main thread with it.
     @State private var doc: CodeDocument?
-    /// Collapsed folds of the code view; kept here so they survive tab switches and the buttons can drive them.
+    /// Collapsed folds of the code view; kept here so they survive section switches and the buttons can drive them.
     @State private var folds = CodeFoldController()
-    /// Headers tab: plain "Name: value" text instead of the table. Remembered across launches.
-    @AppStorage("responseHeadersRaw") private var headersRaw = false
 
-    private var mode: PreviewMode { PreviewMode(rawValue: modeKey) ?? .visual }
+    private var view: TabViewState { tabState ?? .detached }
+    private var mode: PreviewMode { view.previewMode }
+    /// The filter text, and the kind of body it was typed for: a jq program is not an XPath, so it is dropped when
+    /// the next response is of another kind.
+    private var filter: String { view.filter }
+    /// Headers tab: plain "Name: value" text instead of the table. A new tab starts with the last choice.
+    private var headersRaw: Bool { view.headersRaw }
 
     var body: some View {
         // Only what is already in memory: the stored response is read off the main actor by the task below.
@@ -49,7 +50,7 @@ struct ResponseViewer: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let r = res {
-                Picker("", selection: $tab) {
+                Picker("", selection: Bindable(view).responseTab) {
                     ForEach(ResponseTab.allCases) { t in Text(tabLabel(t, r)).tag(t) }
                 }
                 .pickerStyle(.segmented).labelsHidden()
@@ -125,7 +126,7 @@ struct ResponseViewer: View {
 
     @ViewBuilder
     private func content(_ r: StoredResponse) -> some View {
-        switch tab {
+        switch view.responseTab {
         case .preview: preview(r)
         case .headers:
             VStack(spacing: 0) {
@@ -141,7 +142,7 @@ struct ResponseViewer: View {
                     }
                 }
                 HStack(spacing: 8) {
-                    Picker("", selection: $headersRaw) {
+                    Picker("", selection: Binding(get: { view.headersRaw }, set: { view.setHeadersRaw($0) })) {
                         Text("Tabla").tag(false)
                         Text("Texto").tag(true)
                     }
@@ -162,7 +163,7 @@ struct ResponseViewer: View {
                 List(Array(cookies.enumerated()), id: \.offset) { _, c in Text(c.value).font(MonoFont.ui()).textSelection(.enabled) }
             }
         case .timeline:
-            CodeTextView(text: .constant(r.timeline.joined(separator: "\n")), editable: false, wrap: false)
+            CodeTextView(text: .constant(r.timeline.joined(separator: "\n")), editable: false, wrap: false, scrollSlot: "timeline")
         }
     }
 
@@ -170,7 +171,7 @@ struct ResponseViewer: View {
 
     private var filterActive: Bool { !filter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
-    private func renderKey(_ r: StoredResponse) -> String { "\(r.id)|\(modeKey)|\(filter)" }
+    private func renderKey(_ r: StoredResponse) -> String { "\(r.id)|\(mode.rawValue)|\(filter)" }
 
     @ViewBuilder
     private func preview(_ r: StoredResponse) -> some View {
@@ -194,11 +195,11 @@ struct ResponseViewer: View {
             if filterable {
                 HStack(spacing: 6) {
                     Image(systemName: "line.3.horizontal.decrease").foregroundStyle(.secondary)
-                    TextField(kind.filterHint ?? "", text: Binding(get: { filter }, set: { filter = $0; filterKind = kind }))
+                    TextField(kind.filterHint ?? "", text: Binding(get: { view.filter }, set: { view.filter = $0; view.filterKind = kind }))
                         .textFieldStyle(.roundedBorder)
                         .font(MonoFont.ui())
                     if filterActive {
-                        Button { filter = "" } label: { Image(systemName: "xmark.circle.fill") }
+                        Button { view.filter = "" } label: { Image(systemName: "xmark.circle.fill") }
                             .buttonStyle(.borderless).foregroundStyle(.secondary)
                             .help("Quitar filtro")
                     }
@@ -212,8 +213,8 @@ struct ResponseViewer: View {
             }
 
             HStack(spacing: 8) {
-                Picker("", selection: $modeKey) {
-                    ForEach(PreviewMode.allCases) { m in Text(L(m.rawValue)).tag(m.rawValue) }
+                Picker("", selection: Binding(get: { view.previewMode }, set: { view.setPreviewMode($0) })) {
+                    ForEach(PreviewMode.allCases) { m in Text(L(m.rawValue)).tag(m) }
                 }
                 .labelsHidden().pickerStyle(.menu).fixedSize()
                 .help("Cómo mostrar el cuerpo")
@@ -241,7 +242,7 @@ struct ResponseViewer: View {
     private var outcomeView: some View {
         switch shown {
         case .text:
-            CodeBodyView(document: doc, controller: folds)
+            CodeBodyView(document: doc, controller: folds, memory: view.responseCode, memoryKey: shownKey)
         case .error(let e):
             VStack(alignment: .leading, spacing: 6) {
                 Label("Error en el filtro", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
@@ -278,7 +279,7 @@ struct ResponseViewer: View {
     private func render(_ r: StoredResponse) async {
         let key = renderKey(r)
         let kind = r.kind
-        if filterActive, filterKind != kind { filter = ""; return }      // re-runs through .task(id:)
+        if filterActive, view.filterKind != kind { view.filter = ""; return }      // re-runs through .task(id:)
         let q = filter
         let m = mode
         if kind.filterHint != nil && m != .raw && filterActive {

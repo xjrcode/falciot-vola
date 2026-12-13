@@ -268,17 +268,24 @@ struct ContentView: View {
 
     // MARK: detail
 
-    @ViewBuilder
+    /// What the active tab shows, with that tab's own view state (sections, filter, folds, scroll positions): going
+    /// back to a tab shows it as it was left. Every tab's views are made anew (`.id`), so nothing of one tab's view
+    /// carries over to another; whatever should is in `TabViewState`.
     private var detail: some View {
+        detailContent.environment(\.tabViewState, model.selection.map { model.viewState(for: $0) })
+    }
+
+    @ViewBuilder
+    private var detailContent: some View {
         switch model.selection {
         case .quick(let id)? where model.quickDrafts[id] != nil:
             requestSplit(AppModel.quickRequestID(id))
         case .item(let id)? where model.request(id) != nil:
             requestSplit(id)
         case .item(let id)? where model.folder(id) != nil:
-            FolderEditor(folderID: id)
+            FolderEditor(folderID: id).id(id)
         case .collection(let id)? where model.docs.contains { $0.id == id }:
-            CollectionEditor(collectionID: id, openEnvironments: { sheet = .environments(id) })
+            CollectionEditor(collectionID: id, openEnvironments: { sheet = .environments(id) }).id(id)
         default:
             VStack(spacing: 10) {
                 Image(systemName: "paperplane").font(.system(size: 40)).foregroundStyle(.tertiary)

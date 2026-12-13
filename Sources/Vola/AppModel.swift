@@ -61,7 +61,22 @@ final class AppModel: ResponseProvider {
         didSet {
             if let p = previewTab, !openTabs.contains(p) { previewTab = nil }
             recency.sync(open: openTabs)
+            // A closed tab (or the preview tab's earlier content) takes its view state with it.
+            let open = Set(openTabs)
+            if tabViews.keys.contains(where: { !open.contains($0) }) { tabViews = tabViews.filter { open.contains($0.key) } }
         }
+    }
+    /// What each open tab was showing (sections, filter, folds, scroll positions), for this session only: never saved.
+    /// Not observed: views observe the state object itself.
+    @ObservationIgnored private(set) var tabViews: [Selection: TabViewState] = [:]
+
+    /// The view state of a tab, made with the defaults the first time the tab is shown.
+    func viewState(for s: Selection) -> TabViewState {
+        if let v = tabViews[s] { return v }
+        let v = TabViewState()
+        // Kept only for an open tab, so nothing outlives its tab.
+        if openTabs.contains(s) { tabViews[s] = v }
+        return v
     }
     /// The open tabs in recently used order, for Ctrl-Tab. Not observed: no view draws it.
     @ObservationIgnored private(set) var recency = TabRecency<Selection>()
