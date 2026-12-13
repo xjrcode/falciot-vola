@@ -40,6 +40,8 @@
     {"name": "sidebar header text", "group": "sidebar", "value": 11, "unit": "pt"},
     {"name": "sidebar bar padding", "group": "sidebar", "value": "8 / 6 / 4 pt (Comfortable / Cosy / Compact)"},
     {"name": "sidebar outline", "group": "sidebar", "value": "the app's own: flat rows, own chevron, expansion in expandedFolders; no DisclosureGroup, OutlineGroup, Section or List(children:)"},
+    {"name": "sidebar multiple selection", "group": "sidebar", "value": "standard list selection (⌘-click toggles, ⇧-click extends); one row opens it, several open nothing; context menu Edit N Requests…, Duplicate, Move To (one collection), Delete N Items… (one confirmation)"},
+    {"name": "bulk edit", "group": "sidebar", "value": "opt-in rows: authentication (AuthEditor, inherit by default), add or replace a header, remove a header, the six request settings; folders count their requests at any depth; no undo, applied only by Apply to N Requests; one save per collection file"},
     {"name": "disk writes", "group": "storage", "value": "off the main actor: one ordered queue for collections, one for response history; atomic, last write wins; flushed synchronously at quit (30 s at most)"},
     {"name": "jq on cancel", "group": "network", "value": "the jq process is terminated at once when its task is cancelled; 10 s limit unchanged"},
     {"name": "sidebar outline cache", "group": "sidebar", "value": "flat rows cached per collection revision and open folders; selection and sends do not rebuild"},

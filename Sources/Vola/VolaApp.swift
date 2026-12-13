@@ -390,6 +390,12 @@ struct VolaCommands: Commands {
         CommandGroup(after: .newItem) {
             Divider()
             Button("Enviar petición") { post(.volaSendRequest) }.keyboardShortcut(.return, modifiers: .command)
+            // The sidebar's context menu has it too. Counted only with several rows selected (it walks the tree).
+            let bulk = model.sidebarItems.count > 1 ? model.bulkTargets(model.sidebarItems).requestIDs.count : 0
+            Button(bulk == 0 ? L("Editar peticiones seleccionadas…") : bulk == 1 ? L("Editar 1 petición…") : String(format: L("Editar %d peticiones…"), bulk)) {
+                post(.volaBulkEdit)
+            }
+            .disabled(bulk == 0)
             Button("Cerrar pestaña") { if let s = model.selection { model.closeTab(s) } }
                 .keyboardShortcut("w", modifiers: [.command, .option])
             Divider()

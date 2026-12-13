@@ -61,6 +61,8 @@ enum SheetKind: Identifiable {
     case cookies(String)
     case export
     case importer
+    /// "Edit N Requests…" for a sidebar selection.
+    case bulkEdit(Set<Selection>)
     var id: String {
         switch self {
         case .rename(let i, _): return "rename-\(i)"
@@ -69,6 +71,7 @@ enum SheetKind: Identifiable {
         case .cookies(let i): return "cookies-\(i)"
         case .export: return "export"
         case .importer: return "import"
+        case .bulkEdit(let items): return "bulk-" + items.map(\.key).sorted().joined(separator: ",")
         }
     }
 }
@@ -80,7 +83,7 @@ struct ContentView: View {
     /// The List owns its own selection state. Writing the model from inside the List's selection callback
     /// (which also rebuilds the tree and the tabs) made NSOutlineView drop the click, so the model is
     /// updated on the next run-loop turn and mirrored back here.
-    @State private var sidebarSelection: Selection?
+    @State private var sidebarSelection: Set<Selection> = []
     /// Left edge of the detail in the window; near zero when the sidebar is closed.
     @State private var detailMinX: CGFloat = 400
     /// Width of the vertical tab column, set by dragging its right edge.
@@ -140,8 +143,10 @@ struct ContentView: View {
                     try? await Task.sleep(for: .milliseconds(300))
                     if detailMinX >= 140 { NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil) }
                 }
-                .onChange(of: sidebarSelection) { _, new in
-                    guard let new, new != model.selection else { return }
+                .onChange(of: sidebarSelection) { _, rows in
+                    DispatchQueue.main.async { if model.sidebarItems != rows { model.sidebarItems = rows } }
+                    // Several rows (⌘-click, ⇧-click) open nothing: the tab shown stays; one row shows it.
+                    guard rows.count == 1, let new = rows.first, new != model.selection else { return }
                     DispatchQueue.main.async {
                         // A single click or an arrow key only previews; a double-click (primaryAction below)
                         // makes the tab permanent.
@@ -153,7 +158,8 @@ struct ContentView: View {
                     if case .item(let id)? = new { model.reveal(id) }
                     // Quick tabs have no row in the tree.
                     let row = (new?.isQuick ?? false) ? nil : new
-                    if sidebarSelection != row { sidebarSelection = row }
+                    let rows: Set<Selection> = row.map { [$0] } ?? []
+                    if sidebarSelection != rows { sidebarSelection = rows }
                 }
             }
         }
@@ -190,6 +196,9 @@ struct ContentView: View {
             if let r = model.selectedRequestID { model.send(r) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .volaImportFile)) { _ in sheet = .importer }
+        .onReceive(NotificationCenter.default.publisher(for: .volaBulkEdit)) { _ in
+            if model.sidebarItems.count > 1, !model.bulkTargets(model.sidebarItems).requestIDs.isEmpty { sheet = .bulkEdit(model.sidebarItems) }
+        }
         .onAppear {
             offerImport()
             // With the sidebar hidden the request name is the window's first key view and would open selected.
@@ -313,6 +322,8 @@ struct ContentView: View {
             EnvironmentEditor(collectionID: id) { sheet = nil }.environment(model)
         case .cookies(let id):
             CookieEditor(collectionID: id) { sheet = nil }.environment(model)
+        case .bulkEdit(let items):
+            BulkEditSheet(targets: model.bulkTargets(items)) { sheet = nil }.environment(model)
         case .importer:
             ImportAssistant { action in
                 sheet = nil
@@ -527,6 +538,7 @@ extension Notification.Name {
     static let volaSendRequest = Notification.Name("vola.sendRequest")
     static let volaImportFile = Notification.Name("vola.importFile")
     static let volaExportAll = Notification.Name("vola.exportAll")
+    static let volaBulkEdit = Notification.Name("vola.bulkEdit")
 }
 
 /// Where collections can come from. Only Insomnia keeps its data where another app can read it:
