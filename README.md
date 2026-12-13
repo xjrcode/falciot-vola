@@ -59,6 +59,12 @@ How each part of the app behaves is written down in [MECHANICS.md](MECHANICS.md)
 No account, no analytics, no crash reporting. Collections, environments and history are files on your disk. The only
 network traffic is the requests you send.
 
+## Support
+
+Vola is free and open source. If it is useful to you, you can buy me a coffee:
+
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/xjrcode)
+
 ## Licence
 
 [Apache License 2.0](LICENSE). Falciot Vola is an independent project, not affiliated with any of the products it
