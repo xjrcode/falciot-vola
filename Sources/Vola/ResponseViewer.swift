@@ -1324,6 +1324,7 @@ struct NetworkSettings: View {
 struct MCPSettings: View {
     @Environment(AppModel.self) var model
     var mcp: MCPServer
+    @State private var clients = MCPClientsModel(mode: MCPClientsModel.appMode)
 
     var body: some View {
         SettingsPage {
@@ -1353,6 +1354,7 @@ struct MCPSettings: View {
                     }
                 }
             }
+            clientSetup
             if model.settings.mcpEnabled {
                 SettingCard(title: L("Conexión")) {
                     SettingRow(title: L("Conectar un cliente"),
@@ -1362,7 +1364,7 @@ struct MCPSettings: View {
                                 copy("claude mcp add --transport http vola \(model.mcpURL) --header \"Authorization: Bearer \(model.settings.mcpToken)\"")
                             }
                             Button("Copiar configuración JSON") {
-                                copy("{\n  \"mcpServers\": {\n    \"vola\": {\n      \"type\": \"http\",\n      \"url\": \"\(model.mcpURL)\",\n      \"headers\": { \"Authorization\": \"Bearer \(model.settings.mcpToken)\" }\n    }\n  }\n}")
+                                copy(jsonConfig(token: model.settings.mcpToken))
                             }
                         }
                     }
@@ -1373,6 +1375,22 @@ struct MCPSettings: View {
                 }
             }
         }
+    }
+
+    /// Client setup: this server added to Claude Code, Codex… in one click (MCPClientsSection.swift). The JSON it
+    /// shows has dots in place of the token (this page never draws it); the copy carries it.
+    private var clientSetup: some View {
+        MCPClientsSection(model: clients,
+                          target: MCPClientTarget(name: "vola", url: model.mcpURL, token: model.settings.mcpToken),
+                          serverOn: model.settings.mcpEnabled,
+                          turnOn: { model.settings.mcpEnabled = true; model.saveSettings(); model.applyMCP() },
+                          manualJSON: jsonConfig(token: "••••••"),
+                          copyJSON: { copy(jsonConfig(token: model.settings.mcpToken)) })
+    }
+
+    /// The client configuration (JSON) that "Copiar configuración JSON" copies.
+    private func jsonConfig(token: String) -> String {
+        "{\n  \"mcpServers\": {\n    \"vola\": {\n      \"type\": \"http\",\n      \"url\": \"\(model.mcpURL)\",\n      \"headers\": { \"Authorization\": \"Bearer \(token)\" }\n    }\n  }\n}"
     }
 
     private func copy(_ s: String) {

@@ -13,7 +13,8 @@ let screenshotPath: String? = {
 /// the caret at `<caret>` (UTF-16) and opens the list (or the help), or opens the window; prints the window numbers
 /// (for `screencapture -l`) and quits 6 s later. Nothing is stored (the model is read-only, as in `--screenshot`).
 /// One argument: AppKit takes loose arguments for files to open, and then opens no window.
-/// Also `settings-scroll`, `ctrltab` and `sidebar-scroll` (frame times while the sidebar scrolls, SidebarScrollScene.swift),
+/// Also `settings-scroll`, `ctrltab`, `titlezoom` (the title bar's double-click, TitleZoomScene.swift) and
+/// `sidebar-scroll` (frame times while the sidebar scrolls, SidebarScrollScene.swift),
 /// and `open:environments | open:collections | open:graphql | open:graphql-assistant`: the main window with that sheet or
 /// popover open, or a GraphQL request on its query (`UIDemoOpen`), for the website's pictures.
 let uiDemo: [String]? = {
@@ -163,6 +164,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "ctrltab":
             // `ctrltab`: Ctrl-Tab with real key events posted to the main window; exits 0 when all checks pass.
             await runCtrlTabTest(main)
+            return
+        case "titlezoom":
+            // `titlezoom`: the title bar's double-click on the empty top band (TitleZoomScene.swift); exits 0 when all pass.
+            await TitleZoomScene.run(main)
             return
         case "sidebar-scroll":
             // `sidebar-scroll`: frame times while the sidebar scrolls (SidebarScrollScene.swift); in front, on screen.

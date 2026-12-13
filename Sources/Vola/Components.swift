@@ -390,7 +390,8 @@ func nonOptional(_ b: Binding<[KV]?>) -> Binding<[KV]> {
     Binding(get: { b.wrappedValue ?? [] }, set: { b.wrappedValue = $0.isEmpty ? nil : $0 })
 }
 
-/// A request's method badge in the sidebar, sized by the sidebar's density (`SidebarDensity.methodFont`).
+/// A request's method badge in the sidebar, sized by the sidebar's density (`SidebarDensity.methodFont`); placed by
+/// `MethodRowLabel`.
 struct MethodLabel: View {
     let method: String
     @Environment(\.sidebarDensity) private var density
@@ -401,7 +402,8 @@ struct MethodLabel: View {
         Text(shortMethod(method))
             .font(.system(size: density.methodFont, weight: .bold, design: .monospaced))
             .foregroundStyle(prominence == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(methodColor(method)))
-            .frame(width: density.methodWidth, alignment: .trailing)
+            // Its own width, never cut: in a row it may be wider than the icon slot it is right-aligned on.
+            .fixedSize()
     }
 }
 

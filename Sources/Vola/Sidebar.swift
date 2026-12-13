@@ -112,11 +112,8 @@ struct SidebarList: View {
         headerRow(Text(hits.isEmpty ? L("Sin resultados") : String(format: L("%d resultados"), hits.count)))
         ForEach(hits) { h in
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    MethodLabel(method: h.method)
-                    Text(h.name).lineLimit(1)
-                }
-                Text(h.path).font(.caption).foregroundStyle(.secondary).lineLimit(1).padding(.leading, density.methodWidth + 6)
+                MethodRowLabel(method: h.method) { Text(h.name).lineLimit(1) }
+                Text(h.path).font(.caption).foregroundStyle(.secondary).lineLimit(1).padding(.leading, density.iconSlot + density.iconGap)
             }
             .sidebarIndent(level: 1, fixedHeight: false)
             .sidebarDensityRow()
@@ -149,7 +146,7 @@ struct SidebarList: View {
         if let d = model.currentDoc {
             headerRow(Text("Peticiones"))
             Group {
-                Label(d.file.displayName, systemImage: "shippingbox")
+                Label { Text(d.file.displayName) } icon: { Image(systemName: "shippingbox").sidebarRowIcon() }
                     .sidebarIndent(level: 1)
                     .sidebarDensityRow()
                     .tag(Selection.collection(d.id))
@@ -424,14 +421,13 @@ struct SidebarItemRow: View {
     var body: some View {
         switch kind {
         case .request(let m):
-            HStack(spacing: 6) {
-                MethodLabel(method: m)
+            MethodRowLabel(method: m) {
                 Text(name).lineLimit(1)
                 Spacer(minLength: 0)
                 if model.sending.contains(id) { ProgressView().controlSize(.mini) }
             }
         case .folder:
-            Label(name, systemImage: "folder")
+            Label { Text(name) } icon: { Image(systemName: "folder").sidebarRowIcon() }
         case .other:
             Label(name, systemImage: "bolt.horizontal").foregroundStyle(.secondary)
                 .help("gRPC / WebSocket: se conserva en el archivo, no se puede enviar desde aquí")
