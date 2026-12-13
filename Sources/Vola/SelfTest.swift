@@ -1053,6 +1053,8 @@ enum SelfTest {
         let tabs = await SelfTestTabs.run()
         for line in tabs.info { if line.hasPrefix("SKIP ") { skip(String(line.dropFirst(5))) } else { print(line) } }
         for r in tabs.results { check(r.ok, r.what) }
+        // The title bar's double-click on the empty top band, in a window never shown (SelfTestTitleBar.swift).
+        for r in await SelfTestTitleBar.run() { check(r.ok, r.what) }
         // Several requests at once: bulk edit, duplicate, move, delete; the sidebar's multiple selection (SelfTestBulkEdit.swift).
         let bulk = await SelfTestBulkEdit.run(folder: folder)
         for line in bulk.info { if line.hasPrefix("SKIP ") { skip(String(line.dropFirst(5))) } else { print(line) } }
