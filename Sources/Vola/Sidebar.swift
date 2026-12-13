@@ -220,12 +220,15 @@ struct SidebarList: View {
             }
             .buttonStyle(.borderless)
             .help("Cambiar de colección")
-            // Test aid (`--ui-demo open:collections | open:environments`, read-only run): open it for a picture.
+            // Test aid (`--ui-demo open:collections | open:environments | open:import | open:import-paste`, read-only
+            // run): open it for a picture.
             .task {
                 guard UIDemoOpen.target != nil else { return }
                 try? await Task.sleep(for: .milliseconds(700))
                 if UIDemoOpen.wants("collections") { showCollections = true }
                 if UIDemoOpen.wants("environments"), let id = model.currentDoc?.id { sheet = .environments(id) }
+                if UIDemoOpen.wants("import") { sheet = .importer }
+                if UIDemoOpen.wants("import-paste") { sheet = .importPaste }
             }
             .popover(isPresented: $showCollections, arrowEdge: .bottom) {
                 CollectionPicker(close: { showCollections = false }) { action in

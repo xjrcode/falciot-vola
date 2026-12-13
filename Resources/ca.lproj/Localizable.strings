@@ -373,7 +373,6 @@
 "Al lado" = "Al costat";
 "En una fila sobre la petición" = "En una fila sobre la petició";
 "En una columna junto a la barra lateral" = "En una columna al costat de la barra lateral";
-"El JSON no es una exportación de Insomnia ni una colección o entorno de Postman." = "El JSON no és una exportació d'Insomnia ni una col·lecció o entorn de Postman.";
 "Formato no reconocido. Se aceptan exportaciones de Insomnia (JSON v4 o YAML v5) y colecciones de Postman v2 (también las de RapidAPI)." = "Format no reconegut. S'accepten exportacions d'Insomnia (JSON v4 o YAML v5) i col·leccions de Postman v2 (també les de RapidAPI).";
 " %d entorno(s) en archivos aparte, junto a la colección." = " %d entorn(s) en fitxers a part, al costat de la col·lecció.";
 " Sin equivalente en Postman, no exportado: " = " Sense equivalent a Postman, no exportat: ";
@@ -410,7 +409,6 @@
 "El documento de RapidAPI no se puede leer (no contiene registros)." = "El document de RapidAPI no es pot llegir (no conté registres).";
 "El archivo es un almacén Core Data, pero no un documento de RapidAPI." = "El fitxer és un magatzem Core Data, però no un document de RapidAPI.";
 "El archivo no es texto UTF-8 ni un documento de RapidAPI." = "El fitxer no és text UTF-8 ni un document de RapidAPI.";
-"Formato no reconocido. Se aceptan exportaciones de Insomnia (JSON v4 o YAML v5), colecciones de Postman v2 y documentos de RapidAPI (.paw)." = "Format no reconegut. S'accepten exportacions d'Insomnia (JSON v4 o YAML v5), col·leccions de Postman v2 i documents de RapidAPI (.paw).";
 " Valores dinámicos de RapidAPI sin equivalente (quedan vacíos): " = " Valors dinàmics de RapidAPI sense equivalent (queden buits): ";
 "Importar…" = "Importa…";
 "Importar colecciones" = "Importa col·leccions";
@@ -497,7 +495,6 @@
 "Las variables marcadas se tratan como secretos: se guardan cifradas y no se exportan en claro." = "Les variables marcades es tracten com a secrets: es desen xifrades i no s'exporten en clar.";
 "Colecciones" = "Col·leccions";
 "Importar y exportar" = "Importa i exporta";
-"Trae colecciones de Vola, Insomnia, Postman o RapidAPI, o escribe las tuyas en esos formatos. También en el menú Archivo." = "Porta col·leccions de Vola, Insomnia, Postman o RapidAPI, o escriu les teves en aquests formats. També al menú Arxiu.";
 "El campo «%@» de la autenticación vino cifrado en el archivo importado y no se puede enviar. Escríbelo de nuevo o usa una variable de entorno." = "El camp «%@» de l'autenticació venia xifrat al fitxer importat i no es pot enviar. Torna'l a escriure o fes servir una variable d'entorn.";
 "El campo «%@» de la autenticación está cifrado con otra clave y no se puede enviar. Pon la clave correcta en Configuración › General." = "El camp «%@» de l'autenticació està xifrat amb una altra clau i no es pot enviar. Posa la clau correcta a Configuració › General.";
 "* %d cookie(s) cifradas no se envían" = "* %d cookie(s) xifrades no s'envien";
@@ -611,3 +608,37 @@
 "Negra" = "Negra";
 "Cursiva" = "Cursiva";
 "%@ cursiva" = "%@ cursiva";
+
+/* Import of OpenAPI / Swagger, cURL, HAR and WSDL */
+"El archivo es demasiado grande para importarlo (máximo %d MB)." = "El fitxer és massa gran per importar-lo (%d MB com a màxim).";
+"El archivo está anidado a demasiada profundidad para importarlo." = "El fitxer està niat a massa profunditat per importar-lo.";
+"El YAML se expande a demasiados valores (alias repetidos) para importarlo." = "El YAML s'expandeix a massa valors (àlies repetits) per importar-lo.";
+"El JSON no es una exportación de Insomnia, una colección o entorno de Postman, una especificación OpenAPI o Swagger ni un archivo HAR." = "El JSON no és una exportació d'Insomnia, una col·lecció o entorn de Postman, una especificació OpenAPI o Swagger ni un fitxer HAR.";
+"Formato no reconocido. Se aceptan exportaciones de Insomnia (JSON v4 o YAML v5), colecciones de Postman v2, documentos de RapidAPI (.paw), especificaciones OpenAPI 3 y Swagger 2 (JSON o YAML), comandos cURL, archivos HAR y WSDL 1.1." = "Format no reconegut. S'accepten exportacions d'Insomnia (JSON v4 o YAML v5), col·leccions de Postman v2, documents de RapidAPI (.paw), especificacions OpenAPI 3 i Swagger 2 (JSON o YAML), ordres cURL, fitxers HAR i WSDL 1.1.";
+"Otros" = "Altres";
+"No se encontró ningún comando curl con una URL." = "No s'ha trobat cap ordre curl amb una URL.";
+"El XML declara un DTD (<!DOCTYPE> o <!ENTITY>) y no se importa: un WSDL no lo necesita." = "L'XML declara un DTD (<!DOCTYPE> o <!ENTITY>) i no s'importa: un WSDL no en necessita cap.";
+"El XML no se puede leer: " = "No es pot llegir l'XML: ";
+"WSDL 2.0 no se puede importar; solo WSDL 1.1." = "WSDL 2.0 no es pot importar; només WSDL 1.1.";
+"El XML no es una descripción WSDL 1.1." = "L'XML no és una descripció WSDL 1.1.";
+"El WSDL no tiene ningún puerto SOAP 1.1 ni 1.2." = "El WSDL no té cap port SOAP 1.1 ni 1.2.";
+"Especificaciones OpenAPI 3.0 y 3.1 y Swagger 2.0, en JSON o YAML: una petición por operación, carpetas por etiqueta y el servidor como variable base_url. Las referencias a otros archivos no se siguen." = "Especificacions OpenAPI 3.0 i 3.1 i Swagger 2.0, en JSON o YAML: una petició per operació, carpetes per etiqueta i el servidor com a variable base_url. Les referències a altres fitxers no se segueixen.";
+"Uno o varios comandos curl, pegados o en un archivo de texto. Solo se lee el texto: no se ejecuta nada." = "Una o diverses ordres curl, enganxades o en un fitxer de text. Només es llegeix el text: no s'executa res.";
+"Archivos HAR exportados desde el navegador: una petición por entrada, en carpetas por servidor. Las cookies y credenciales se guardan como secretos." = "Fitxers HAR exportats des del navegador: una petició per entrada, en carpetes per servidor. Les galetes i les credencials es desen com a secrets.";
+"Servicios SOAP (WSDL 1.1, SOAP 1.1 y 1.2): una petición por operación con un sobre XML de ejemplo. Los esquemas externos no se descargan." = "Serveis SOAP (WSDL 1.1, SOAP 1.1 i 1.2): una petició per operació amb un sobre XML d'exemple. Els esquemes externs no es baixen.";
+"Especificación OpenAPI o Swagger (.json, .yaml)." = "Especificació OpenAPI o Swagger (.json, .yaml).";
+"Comandos curl en un archivo de texto." = "Ordres curl en un fitxer de text.";
+"Archivo HAR (.har)." = "Fitxer HAR (.har).";
+"Descripción de servicio WSDL (.wsdl, .xml)." = "Descripció de servei WSDL (.wsdl, .xml).";
+"Pegar…" = "Enganxa…";
+"Pegar para importar" = "Enganxa per importar";
+"Pega uno o varios comandos curl (sirve también el texto de una especificación OpenAPI, un archivo HAR o un WSDL). Solo se lee el texto: no se ejecuta nada." = "Enganxa una o diverses ordres curl (també serveix el text d'una especificació OpenAPI, un fitxer HAR o un WSDL). Només es llegeix el text: no s'executa res.";
+"texto pegado" = "text enganxat";
+" %d referencia(s) a otros archivos, a URLs o a sitios que no existen no se han seguido (nunca se descargan)." = " %d referència(es) a altres fitxers, a URL o a llocs que no existeixen no s'han seguit (mai no es baixen).";
+" %d credencial(es) (cookies, Authorization, claves) se guardan como secretos: variables confidenciales del entorno base y cookies de la colección." = " %d credencial(s) (galetes, Authorization, claus) es desen com a secrets: variables confidencials de l'entorn base i galetes de la col·lecció.";
+" %d credencial(es) parecen una plantilla o un valor cifrado y no se importan: escríbelas de nuevo si hacen falta." = " %d credencial(s) semblen una plantilla o un valor xifrat i no s'importen: torna-les a escriure si cal.";
+" %d comando(s) que no son curl se han ignorado (no se ejecuta nada)." = " %d ordre(s) que no són curl s'han ignorat (no s'executa res).";
+" %d expansión(es) de shell ($(…), `…`, $VAR) quedan como texto: no se ejecutan; revisa esos valores." = " %d expansió(ns) de shell ($(…), `…`, $VAR) queden com a text: no s'executen; revisa aquests valors.";
+" Opciones de curl sin uso aquí (ignoradas): " = " Opcions de curl sense ús aquí (ignorades): ";
+" %d entrada(s) del HAR sin URL o por encima del límite no se han importado." = " %d entrada(es) del HAR sense URL o per sobre del límit no s'han importat.";
+"Trae colecciones de Vola, Insomnia, Postman o RapidAPI, especificaciones OpenAPI y Swagger, comandos cURL, archivos HAR y servicios WSDL; exporta a Vola, Insomnia o Postman. También en el menú Archivo." = "Porta col·leccions de Vola, Insomnia, Postman o RapidAPI, especificacions OpenAPI i Swagger, ordres cURL, fitxers HAR i serveis WSDL; exporta a Vola, Insomnia o Postman. També al menú Arxiu.";

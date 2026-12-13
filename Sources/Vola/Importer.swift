@@ -1,7 +1,9 @@
 import Foundation
 import Yams
 
-/// Imports from the installed Insomnia database (NeDB files), Insomnia v4 JSON exports, v5 YAML files, Postman v2 files (see `Postman`) and RapidAPI documents (see `Paw`).
+/// Imports from the installed Insomnia database (NeDB files), Insomnia v4 JSON exports, v5 YAML files, Postman v2
+/// files (see `Postman`), RapidAPI documents (see `Paw`), OpenAPI 3 / Swagger 2 (`OpenAPI`), cURL commands (`Curl`),
+/// HAR archives (`HAR`) and WSDL 1.1 (`WSDL`). The format is read from the content, never from the file name.
 enum Importer {
     struct Report {
         var collections: [CollectionFile] = []
@@ -9,12 +11,27 @@ enum Importer {
         var folders = 0
         var skippedKinds: [String: Int] = [:]
         var privateEnvironments = 0
-        /// Postman auth types with no equivalent here (the request inherits instead).
+        /// Auth types with no equivalent here (Postman, OpenAPI, cURL): the request inherits instead.
         var unsupportedAuth: [String: Int] = [:]
         /// RapidAPI dynamic values with no equivalent here (left empty).
         var unsupportedValues: [String: Int] = [:]
         /// Postman environment files: added to the selected collection.
         var environments: [SubEnvironment] = []
+        /// References to other files or URLs (`$ref`, XML Schema / WSDL imports) or to places that do not exist:
+        /// never fetched, never followed.
+        var skippedRefs = 0
+        /// Credentials of a HAR or cURL import moved to secret variables and the cookie list.
+        var credentialsMoved = 0
+        /// Credentials left out because they look like a template or a sealed value.
+        var credentialsDropped = 0
+        /// cURL options with no use here, by name.
+        var ignoredOptions: [String: Int] = [:]
+        /// Commands of a cURL text that are not `curl`: never run, not imported.
+        var ignoredCommands = 0
+        /// Shell expansions (`$(…)`, backticks, `$VAR`) in a cURL command: kept as plain text, never run.
+        var shellExpansions = 0
+        /// HAR entries left out (no URL, or past `ImportLimits.maxRequests`).
+        var skippedEntries = 0
     }
 
     static var insomniaDataFolder: URL {
@@ -47,30 +64,45 @@ enum Importer {
         return convert(docs)
     }
 
+    /// Reads only the picked file, and only up to `ImportLimits.maxFileSize`.
     static func fromFile(_ url: URL) throws -> Report {
+        if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > ImportLimits.maxFileSize { throw ImportLimits.tooLarge() }
         let data = try Data(contentsOf: url)
-        if Paw.isPaw(data) { return try Paw.importDocument(data, name: url.deletingPathExtension().lastPathComponent) }
+        if data.count > ImportLimits.maxFileSize { throw ImportLimits.tooLarge() }
+        let name = url.deletingPathExtension().lastPathComponent
+        if Paw.isPaw(data) { return try Paw.importDocument(data, name: name) }
         guard let text = String(data: data, encoding: .utf8) else { throw RenderError(message: L("El archivo no es texto UTF-8 ni un documento de RapidAPI.")) }
+        return try fromText(text, name: name)
+    }
+
+    /// Text from a file or pasted in the import sheet; `name` (the file's name) names collections that carry none.
+    static func fromText(_ text: String, name: String?) throws -> Report {
+        if text.utf8.count > ImportLimits.maxFileSize { throw ImportLimits.tooLarge() }
         let trimmed = text.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}")))
         if trimmed.hasPrefix("{") {
+            try ImportLimits.checkJSONDepth(trimmed)
             let json = try OrderedJSON.parse(trimmed)
             if Postman.isCollection(json) { return Postman.importCollection(json) }
             if Postman.isEnvironment(json) {
                 var rep = Report(); rep.environments = [Postman.importEnvironment(json)]
                 return rep
             }
-            guard case .array(let resources)? = json["resources"] else {
-                throw RenderError(message: L("El JSON no es una exportación de Insomnia ni una colección o entorno de Postman."))
+            if case .array(let resources)? = json["resources"] {
+                let typeMap = ["workspace": "Workspace", "request_group": "RequestGroup", "request": "Request", "environment": "Environment",
+                               "cookie_jar": "CookieJar", "api_spec": "ApiSpec", "grpc_request": "GrpcRequest", "websocket_request": "WebSocketRequest"]
+                let docs: [JSONValue] = resources.map { r in
+                    var d = r
+                    if let t = r["_type"]?.string { d["type"] = .string(typeMap[t] ?? t) }
+                    return d
+                }
+                return convert(docs)
             }
-            let typeMap = ["workspace": "Workspace", "request_group": "RequestGroup", "request": "Request", "environment": "Environment",
-                           "cookie_jar": "CookieJar", "api_spec": "ApiSpec", "grpc_request": "GrpcRequest", "websocket_request": "WebSocketRequest"]
-            let docs: [JSONValue] = resources.map { r in
-                var d = r
-                if let t = r["_type"]?.string { d["type"] = .string(typeMap[t] ?? t) }
-                return d
-            }
-            return convert(docs)
+            if OpenAPI.isDocument(json) { return OpenAPI.importDocument(json) }
+            if HAR.isArchive(json) { return HAR.importArchive(json, name: name) }
+            throw RenderError(message: L("El JSON no es una exportación de Insomnia, una colección o entorno de Postman, una especificación OpenAPI o Swagger ni un archivo HAR."))
         }
+        if trimmed.hasPrefix("<") { return try WSDL.importDocument(trimmed, name: name) }
+        if Curl.looksLikeCurl(trimmed) { return try Curl.importText(trimmed, name: name) }
         let t = YAMLIO.peekType(text) ?? ""
         if t == CollectionFile.fileType || InsomniaFormat.fileTypes.contains(t) {
             let c = try YAMLIO.decode(text)
@@ -78,7 +110,11 @@ enum Importer {
             rep.requests = (c.collection ?? []).allRequests.count
             return rep
         }
-        throw RenderError(message: L("Formato no reconocido. Se aceptan exportaciones de Insomnia (JSON v4 o YAML v5) colecciones de Postman v2 y documentos de RapidAPI (.paw)."))
+        if OpenAPI.looksLikeYAML(text) {
+            let json = try ImportLimits.yamlValue(text)
+            if OpenAPI.isDocument(json) { return OpenAPI.importDocument(json) }
+        }
+        throw RenderError(message: L("Formato no reconocido. Se aceptan exportaciones de Insomnia (JSON v4 o YAML v5), colecciones de Postman v2, documentos de RapidAPI (.paw), especificaciones OpenAPI 3 y Swagger 2 (JSON o YAML), comandos cURL, archivos HAR y WSDL 1.1."))
     }
 
     // MARK: conversion

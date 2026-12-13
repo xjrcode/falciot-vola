@@ -373,7 +373,6 @@
 "Al lado" = "On the Side";
 "En una fila sobre la petición" = "In a row above the request";
 "En una columna junto a la barra lateral" = "In a column next to the sidebar";
-"El JSON no es una exportación de Insomnia ni una colección o entorno de Postman." = "The JSON is neither an Insomnia export nor a Postman collection or environment.";
 "Formato no reconocido. Se aceptan exportaciones de Insomnia (JSON v4 o YAML v5) y colecciones de Postman v2 (también las de RapidAPI)." = "Unrecognised format. Insomnia exports (JSON v4 or YAML v5) and Postman v2 collections (RapidAPI's too) are accepted.";
 " %d entorno(s) en archivos aparte, junto a la colección." = " %d environment(s) in separate files, next to the collection.";
 " Sin equivalente en Postman, no exportado: " = " No Postman equivalent, not exported: ";
@@ -410,7 +409,6 @@
 "El documento de RapidAPI no se puede leer (no contiene registros)." = "The RapidAPI document cannot be read (it holds no records).";
 "El archivo es un almacén Core Data, pero no un documento de RapidAPI." = "The file is a Core Data store, but not a RapidAPI document.";
 "El archivo no es texto UTF-8 ni un documento de RapidAPI." = "The file is neither UTF-8 text nor a RapidAPI document.";
-"Formato no reconocido. Se aceptan exportaciones de Insomnia (JSON v4 o YAML v5), colecciones de Postman v2 y documentos de RapidAPI (.paw)." = "Unrecognised format. Insomnia exports (JSON v4 or YAML v5), Postman v2 collections and RapidAPI documents (.paw) are accepted.";
 " Valores dinámicos de RapidAPI sin equivalente (quedan vacíos): " = " RapidAPI dynamic values with no equivalent (left empty): ";
 "Importar…" = "Import…";
 "Importar colecciones" = "Import Collections";
@@ -497,7 +495,6 @@
 "Las variables marcadas se tratan como secretos: se guardan cifradas y no se exportan en claro." = "Marked variables are treated as secrets: they are saved encrypted and never exported in the clear.";
 "Colecciones" = "Collections";
 "Importar y exportar" = "Import and Export";
-"Trae colecciones de Vola, Insomnia, Postman o RapidAPI, o escribe las tuyas en esos formatos. También en el menú Archivo." = "Bring in collections from Vola, Insomnia, Postman or RapidAPI, or write yours in those formats. Also in the File menu.";
 "El campo «%@» de la autenticación vino cifrado en el archivo importado y no se puede enviar. Escríbelo de nuevo o usa una variable de entorno." = "The authentication field “%@” came encrypted in the imported file and cannot be sent. Type it again or use an environment variable.";
 "El campo «%@» de la autenticación está cifrado con otra clave y no se puede enviar. Pon la clave correcta en Configuración › General." = "The authentication field “%@” is encrypted with another key and cannot be sent. Set the right key in Settings › General.";
 "* %d cookie(s) cifradas no se envían" = "* %d encrypted cookie(s) are not sent";
@@ -611,3 +608,37 @@
 "Negra" = "Black";
 "Cursiva" = "Italic";
 "%@ cursiva" = "%@ Italic";
+
+/* Import of OpenAPI / Swagger, cURL, HAR and WSDL */
+"El archivo es demasiado grande para importarlo (máximo %d MB)." = "The file is too large to import (%d MB at most).";
+"El archivo está anidado a demasiada profundidad para importarlo." = "The file is nested too deeply to import.";
+"El YAML se expande a demasiados valores (alias repetidos) para importarlo." = "The YAML expands to too many values (repeated aliases) to import.";
+"El JSON no es una exportación de Insomnia, una colección o entorno de Postman, una especificación OpenAPI o Swagger ni un archivo HAR." = "The JSON is not an Insomnia export, a Postman collection or environment, an OpenAPI or Swagger specification or a HAR file.";
+"Formato no reconocido. Se aceptan exportaciones de Insomnia (JSON v4 o YAML v5), colecciones de Postman v2, documentos de RapidAPI (.paw), especificaciones OpenAPI 3 y Swagger 2 (JSON o YAML), comandos cURL, archivos HAR y WSDL 1.1." = "Unrecognised format. Insomnia exports (JSON v4 or YAML v5), Postman v2 collections, RapidAPI documents (.paw), OpenAPI 3 and Swagger 2 specifications (JSON or YAML), cURL commands, HAR files and WSDL 1.1 are accepted.";
+"Otros" = "Other";
+"No se encontró ningún comando curl con una URL." = "No curl command with a URL was found.";
+"El XML declara un DTD (<!DOCTYPE> o <!ENTITY>) y no se importa: un WSDL no lo necesita." = "The XML declares a DTD (<!DOCTYPE> or <!ENTITY>) and is not imported: a WSDL does not need one.";
+"El XML no se puede leer: " = "The XML cannot be read: ";
+"WSDL 2.0 no se puede importar; solo WSDL 1.1." = "WSDL 2.0 cannot be imported; only WSDL 1.1.";
+"El XML no es una descripción WSDL 1.1." = "The XML is not a WSDL 1.1 description.";
+"El WSDL no tiene ningún puerto SOAP 1.1 ni 1.2." = "The WSDL has no SOAP 1.1 or 1.2 port.";
+"Especificaciones OpenAPI 3.0 y 3.1 y Swagger 2.0, en JSON o YAML: una petición por operación, carpetas por etiqueta y el servidor como variable base_url. Las referencias a otros archivos no se siguen." = "OpenAPI 3.0 and 3.1 and Swagger 2.0 specifications, in JSON or YAML: one request per operation, folders by tag and the server as the base_url variable. References to other files are not followed.";
+"Uno o varios comandos curl, pegados o en un archivo de texto. Solo se lee el texto: no se ejecuta nada." = "One or more curl commands, pasted or in a text file. Only the text is read: nothing is run.";
+"Archivos HAR exportados desde el navegador: una petición por entrada, en carpetas por servidor. Las cookies y credenciales se guardan como secretos." = "HAR files exported from the browser: one request per entry, in folders by server. Cookies and credentials are kept as secrets.";
+"Servicios SOAP (WSDL 1.1, SOAP 1.1 y 1.2): una petición por operación con un sobre XML de ejemplo. Los esquemas externos no se descargan." = "SOAP services (WSDL 1.1, SOAP 1.1 and 1.2): one request per operation with a sample XML envelope. External schemas are not downloaded.";
+"Especificación OpenAPI o Swagger (.json, .yaml)." = "OpenAPI or Swagger specification (.json, .yaml).";
+"Comandos curl en un archivo de texto." = "curl commands in a text file.";
+"Archivo HAR (.har)." = "HAR file (.har).";
+"Descripción de servicio WSDL (.wsdl, .xml)." = "WSDL service description (.wsdl, .xml).";
+"Pegar…" = "Paste…";
+"Pegar para importar" = "Paste to Import";
+"Pega uno o varios comandos curl (sirve también el texto de una especificación OpenAPI, un archivo HAR o un WSDL). Solo se lee el texto: no se ejecuta nada." = "Paste one or more curl commands (the text of an OpenAPI specification, a HAR file or a WSDL works too). Only the text is read: nothing is run.";
+"texto pegado" = "pasted text";
+" %d referencia(s) a otros archivos, a URLs o a sitios que no existen no se han seguido (nunca se descargan)." = " %d reference(s) to other files, to URLs or to places that do not exist were not followed (they are never downloaded).";
+" %d credencial(es) (cookies, Authorization, claves) se guardan como secretos: variables confidenciales del entorno base y cookies de la colección." = " %d credential(s) (cookies, Authorization, keys) are kept as secrets: confidential variables of the base environment and the collection's cookies.";
+" %d credencial(es) parecen una plantilla o un valor cifrado y no se importan: escríbelas de nuevo si hacen falta." = " %d credential(s) look like a template or an encrypted value and are not imported: type them again if needed.";
+" %d comando(s) que no son curl se han ignorado (no se ejecuta nada)." = " %d command(s) that are not curl were ignored (nothing is run).";
+" %d expansión(es) de shell ($(…), `…`, $VAR) quedan como texto: no se ejecutan; revisa esos valores." = " %d shell expansion(s) ($(…), `…`, $VAR) are kept as text: they are not run; check those values.";
+" Opciones de curl sin uso aquí (ignoradas): " = " curl options with no use here (ignored): ";
+" %d entrada(s) del HAR sin URL o por encima del límite no se han importado." = " HAR entries not imported (no URL, or over the limit): %d.";
+"Trae colecciones de Vola, Insomnia, Postman o RapidAPI, especificaciones OpenAPI y Swagger, comandos cURL, archivos HAR y servicios WSDL; exporta a Vola, Insomnia o Postman. También en el menú Archivo." = "Bring in collections from Vola, Insomnia, Postman or RapidAPI, OpenAPI and Swagger specifications, cURL commands, HAR files and WSDL services; export to Vola, Insomnia or Postman. Also in the File menu.";

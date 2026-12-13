@@ -995,7 +995,7 @@ struct GeneralSettings: View {
         SettingsPage {
             SettingCard(title: L("Colecciones")) {
                 SettingRow(title: L("Importar y exportar"),
-                           detail: L("Trae colecciones de Vola, Insomnia, Postman o RapidAPI, o escribe las tuyas en esos formatos. También en el menú Archivo.")) {
+                           detail: L("Trae colecciones de Vola, Insomnia, Postman o RapidAPI, especificaciones OpenAPI y Swagger, comandos cURL, archivos HAR y servicios WSDL; exporta a Vola, Insomnia o Postman. También en el menú Archivo.")) {
                     HStack(spacing: 6) {
                         Button("Importar…") { inMainWindow(.volaImportFile) }
                         Button("Exportar…") { inMainWindow(.volaExportAll) }
