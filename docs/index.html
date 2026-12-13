@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vola — Visual Operations Lab for APIs, a native macOS API client</title>
+<meta name="description" content="Vola (Visual Operations Lab for APIs) is a native macOS client for REST and GraphQL APIs, from the Falciot Vola project. Collections are plain files in a folder, with no account, no cloud and no telemetry.">
+<link rel="icon" href="img/icon.png">
+<script>
+  // Theme: the visitor's saved choice, else the system's. Set before the first paint.
+  (function () {
+    var saved = null;
+    try { saved = localStorage.getItem('vola-theme'); } catch (e) {}
+    var dark = saved ? saved === 'dark' : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  })();
+</script>
+<style>
+  :root {
+    --bg: #fbfbfd; --bg-alt: #f2f2f6; --card: #ffffff; --text: #1d1d1f; --muted: #6e6e73;
+    --line: #e2e2e7; --accent: #5b5bd6; --accent-text: #ffffff; --shadow: 0 30px 80px -30px rgba(20, 20, 60, .35);
+  }
+  /* Dark: chosen by hand (data-theme, set by the script in <head>) or, without JavaScript, by the system. */
+  :root[data-theme="dark"] {
+    --bg: #0f0f12; --bg-alt: #17171c; --card: #1c1c22; --text: #f5f5f7; --muted: #a1a1a8;
+    --line: #2c2c34; --accent: #8e8cf0; --accent-text: #0f0f12; --shadow: 0 30px 80px -30px rgba(0, 0, 0, .8);
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) {
+      --bg: #0f0f12; --bg-alt: #17171c; --card: #1c1c22; --text: #f5f5f7; --muted: #a1a1a8;
+      --line: #2c2c34; --accent: #8e8cf0; --accent-text: #0f0f12; --shadow: 0 30px 80px -30px rgba(0, 0, 0, .8);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 17px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+  header.top { display: flex; align-items: center; gap: 12px; padding: 20px 0; }
+  header.top img { width: 36px; height: 36px; }
+  header.top strong { font-size: 19px; }
+  header.top nav { margin-left: auto; display: flex; gap: 22px; font-size: 15px; }
+  header.top nav a { color: var(--muted); }
+
+  .hero { text-align: center; padding: 56px 0 24px; }
+  .hero h1 { font-size: clamp(38px, 6vw, 64px); line-height: 1.05; letter-spacing: -0.02em; margin: 0 0 18px; }
+  .hero p.lead { font-size: clamp(18px, 2.2vw, 22px); color: var(--muted); max-width: 720px; margin: 0 auto 28px; }
+  .buttons { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .btn { display: inline-block; padding: 11px 22px; border-radius: 999px; font-weight: 600; font-size: 16px; border: 1px solid var(--line); color: var(--text); background: var(--card); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  .btn:hover { text-decoration: none; filter: brightness(1.05); }
+  .meta { margin-top: 16px; font-size: 14px; color: var(--muted); }
+
+  .shot { display: block; width: 100%; height: auto; border-radius: 14px; box-shadow: var(--shadow); }
+  .hero-shot { margin: 44px auto 0; max-width: 1060px; }
+
+  section { padding: 72px 0; }
+  section.alt { background: var(--bg-alt); }
+  h2 { font-size: clamp(28px, 3.6vw, 40px); letter-spacing: -0.015em; line-height: 1.15; margin: 0 0 14px; }
+  .sub { color: var(--muted); max-width: 680px; margin: 0 0 36px; }
+  .feature { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: center; }
+  .feature.flip > .text { order: 2; }
+  .feature .sub { margin-bottom: 0; }
+  .sub:has(+ .sub) { margin-bottom: 14px; }
+  .feature ul { padding-left: 20px; margin: 16px 0 0; color: var(--muted); }
+  .feature li { margin: 6px 0; }
+  .feature li strong { color: var(--text); font-weight: 600; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  figure { margin: 0; }
+  figcaption { font-size: 14px; color: var(--muted); margin-top: 12px; text-align: center; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 18px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 22px; }
+  .card h3 { margin: 0 0 6px; font-size: 18px; }
+  .card p { margin: 0; color: var(--muted); font-size: 15.5px; }
+  code { font: 0.88em ui-monospace, "SF Mono", Menlo, monospace; background: var(--bg-alt); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; }
+  .pill { font: 600 0.82em ui-monospace, "SF Mono", Menlo, monospace; color: #3f51b5; background: rgba(91, 91, 214, .14); border-radius: 6px; padding: 2px 7px; }
+  :root[data-theme="dark"] .pill { color: #b9b8ff; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme]) .pill { color: #b9b8ff; } }
+  /* Screenshots that exist in both appearances follow the page theme. */
+  :root[data-theme="dark"] [data-shot="light"], :root[data-theme="light"] [data-shot="dark"], :root:not([data-theme]) [data-shot="dark"] { display: none; }
+  .theme-btn { font: inherit; font-size: 14px; font-weight: 600; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; margin-left: 22px; }
+  .grid.three { grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); }
+
+  .term { background: #16161c; color: #e8e8ee; border-radius: 14px; padding: 22px 24px; box-shadow: var(--shadow); font: 14px/1.6 ui-monospace, "SF Mono", Menlo, monospace; overflow-x: auto; }
+  .term .c { color: #8b8b98; }
+  .term .p { color: #9d9bf5; }
+  .term pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: inherit; }
+  .big { font-size: clamp(19px, 2.2vw, 23px); color: var(--text); max-width: 780px; margin: 0 0 36px; }
+  footer { padding: 40px 0 64px; font-size: 13.5px; color: var(--muted); border-top: 1px solid var(--line); }
+  footer p { margin: 0 0 10px; max-width: 900px; }
+
+  @media (max-width: 860px) {
+    .feature, .pair { grid-template-columns: 1fr; gap: 28px; }
+    .feature.flip > .text { order: 0; }
+    header.top nav { display: none; }
+    .theme-btn { margin-left: auto; }
+    section { padding: 52px 0; }
+  }
+  /* Click a screenshot to see it large. */
+  .shot { cursor: zoom-in; }
+  .shot:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  dialog.zoom { border: 0; padding: 0; margin: 0; background: transparent; width: 100vw; height: 100vh; max-width: none; max-height: none; overflow: auto; cursor: zoom-out; }
+  dialog.zoom::backdrop { background: rgba(0, 0, 0, .9); }
+  dialog.zoom .zoom-in { min-width: 100%; min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box; }
+  dialog.zoom img { display: block; max-width: 100%; max-height: calc(100vh - 48px); width: auto; height: auto; border-radius: 10px; box-shadow: 0 20px 60px rgba(0, 0, 0, .5); }
+  dialog.zoom.full .zoom-in { display: block; width: max-content; }
+  dialog.zoom.full img { max-width: none; max-height: none; cursor: zoom-out; }
+  dialog.zoom .zoom-close { position: fixed; top: 14px; right: 16px; width: 38px; height: 38px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .16); color: #fff; font-size: 22px; line-height: 1; cursor: pointer; }
+  dialog.zoom .zoom-close:hover { background: rgba(255, 255, 255, .3); }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="top">
+    <img src="img/icon.png" alt="">
+    <strong>Vola</strong>
+    <nav>
+      <a href="#collections">Collections</a>
+      <a href="#quick">Quick Request</a>
+      <a href="#graphql">GraphQL</a>
+      <a href="#mcp">AI</a>
+      <a href="#privacy">Privacy</a>
+      <a href="#more">More</a>
+      <a href="https://github.com/xjrcode/falciot-vola">GitHub</a>
+    </nav>
+    <button type="button" class="theme-btn" id="theme-btn" aria-label="Switch between light and dark">Dark</button>
+  </header>
+
+  <div class="hero">
+    <h1>Vola<br>Visual Operations Lab for APIs</h1>
+    <p class="lead">A native API client for macOS. Sends REST and GraphQL requests from a real Mac app. Your collections are plain files in a folder you choose: no account, no cloud, no telemetry.</p>
+    <div class="buttons">
+      <a class="btn primary" href="https://github.com/xjrcode/falciot-vola/releases">Download</a>
+      <a class="btn" href="https://github.com/xjrcode/falciot-vola">View the source</a>
+    </div>
+    <p class="meta">Open source (Apache 2.0) · Requires macOS 26 or later · English, Spanish and Catalan</p>
+
+    <div class="hero-shot">
+      <img class="shot" data-shot="light" src="img/hero-light.png" width="2200" height="1286"
+           alt="Vola in light mode showing a request to a public API with the JSON response next to it">
+      <img class="shot" data-shot="dark" src="img/hero-dark.png" width="2200" height="1286"
+           alt="Vola in dark mode showing a request to a public API with the JSON response next to it">
+    </div>
+  </div>
+</div>
+
+<section class="alt" id="collections">
+  <div class="wrap">
+    <div class="feature">
+      <div class="text">
+        <h2>Collections are files, not a database</h2>
+        <p class="sub">Each collection is one YAML file stored in a folder you pick. Keep it in a git repository or a synced folder.</p>
+        <ul>
+          <li><strong>Folders and inheritance.</strong> Headers and authentication flow from the collection to folders to requests.</li>
+          <li><strong>Find things quickly.</strong> Search requests in the sidebar and collections in the picker.</li>
+          <li><strong>Import and export.</strong> Reads Insomnia, Postman and RapidAPI files; exports to Insomnia v5 and to Postman v2.1.</li>
+        </ul>
+      </div>
+      <figure>
+        <img class="shot" src="img/collections-light.png" alt="The collection picker with its search field" loading="lazy">
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section id="environments">
+  <div class="wrap">
+    <div class="feature flip">
+      <div class="text">
+        <h2>Environments you can see</h2>
+        <p class="sub">Keep shared values in the base environment and override them per environment. Variables such as <span class="pill">_.base_url</span> appear as pills in the URL, headers, body and authentication.</p>
+        <ul>
+          <li><strong>The real URL, always visible.</strong> The resolved address is shown under the URL field before you send.</li>
+          <li><strong>Mistakes are flagged.</strong> An undefined variable turns orange, and the resolved URL says which one is missing.</li>
+          <li><strong>Autocomplete.</strong> Variables and template tags are suggested while you type.</li>
+          <li><strong>Chain requests.</strong> Use the response of one request as a value in another: pick the request and the field from the list, or write your own jq or JSONPath filter.</li>
+        </ul>
+      </div>
+      <figure>
+        <img class="shot" src="img/environments-light.png" alt="The environment editor with three environments" loading="lazy">
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="quick">
+  <div class="wrap">
+    <div class="feature">
+      <div class="text">
+        <h2>Just try the endpoint</h2>
+        <p class="sub">Press ⌘T, paste a URL and send. A Quick Request needs no collection, no folder and no name: it opens in its own tab with the full editor, so params, body, headers and authentication are all there.</p>
+        <ul>
+          <li><strong>As many as you like.</strong> Every ⌘T opens a new blank one next to your other tabs.</li>
+          <li><strong>Nothing to tidy up.</strong> Close the tab and the draft is gone.</li>
+          <li><strong>Nothing is lost either.</strong> What you send is kept under “Quick Requests”, ready to find again later.</li>
+        </ul>
+      </div>
+      <figure>
+        <img class="shot" src="img/quick-light.png" alt="A Quick Request tab with a URL and its JSON response" loading="lazy">
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section id="graphql">
+  <div class="wrap">
+    <h2>GraphQL that knows your schema</h2>
+    <p class="sub">Load the schema once and the editor colours your query, underlines names that do not exist and suggests fields, arguments and enum values with Control‑Space. The assistant builds queries by ticking fields, and opens with what your request already contains.</p>
+    <div class="pair">
+      <figure>
+        <img class="shot" data-shot="light" src="img/graphql-light.png" alt="The GraphQL editor with a coloured query, variables and the response" loading="lazy">
+        <img class="shot" data-shot="dark" src="img/graphql-dark.png" alt="The GraphQL editor with a coloured query, variables and the response" loading="lazy">
+        <figcaption>Query and variables next to the response.</figcaption>
+      </figure>
+      <figure>
+        <img class="shot" src="img/graphql-assistant-light.png" alt="The GraphQL assistant with a tree of fields and the generated query" loading="lazy">
+        <figcaption>The assistant: pick fields, fill arguments, get the query.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="responses">
+  <div class="wrap">
+    <div class="feature">
+      <div class="text">
+        <h2>Responses you can actually read</h2>
+        <p class="sub">Formatted and coloured JSON, XML, HTML and YAML with line numbers and folding, plus previews for HTML, images and PDF.</p>
+        <ul>
+          <li><strong>Filter in place.</strong> jq or JSONPath for JSON, XPath for XML and HTML.</li>
+          <li><strong>History per request.</strong> Go back to earlier responses and see which environment produced them.</li>
+          <li><strong>Headers, cookies and timeline.</strong> Export the body, an HTTP debug log or a HAR file.</li>
+        </ul>
+      </div>
+      <figure>
+        <img class="shot" data-shot="light" src="img/tabs-light.png" alt="A forecast request with its JSON response and tabs listed on the side" loading="lazy">
+        <img class="shot" data-shot="dark" src="img/tabs-dark.png" alt="A forecast request with its JSON response and tabs listed on the side" loading="lazy">
+        <figcaption>Tabs on the side, grouped by collection.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section id="mcp">
+  <div class="wrap">
+    <div class="feature flip">
+      <div class="text">
+        <h2>Let your AI assistant use it</h2>
+        <p class="sub">Vola includes a local <a href="https://modelcontextprotocol.io/">Model Context Protocol</a> server. Switch it on and an assistant running on your Mac can work with the same collections you do, and everything it sends shows up in the app like any other request.</p>
+        <ul>
+          <li><strong>What it can do.</strong> Find and read requests, list and switch environments, send requests and read the responses, open a Quick Request, create and update requests.</li>
+          <li><strong>What it cannot do.</strong> There are no tools to delete or move anything.</li>
+          <li><strong>Secrets stay hidden.</strong> Confidential variables, credential-looking names, authorization and cookie headers, and password-like fields in request bodies reach the assistant as <code>(hidden)</code>; editing a request keeps the values it was not shown. Response bodies are passed on as received.</li>
+          <li><strong>No local files unless you say so.</strong> Requests sent by the assistant, and the ones they chain to, read no file from your Mac until you allow it in Settings.</li>
+          <li><strong>Local and off by default.</strong> It listens on the loopback address only and every call needs a token that Vola generates.</li>
+        </ul>
+      </div>
+      <figure>
+        <div class="term"><pre><span class="c"># Settings › MCP has a button that copies this line with your token</span>
+<span class="p">$</span> claude mcp add --transport http vola \
+    http://127.0.0.1:7397/mcp \
+    --header "Authorization: Bearer &lt;token&gt;"
+
+<span class="c"># then just ask</span>
+<span class="p">&gt;</span> Send “7-day forecast” with the Tokyo
+  environment and tell me the warmest day.</pre></div>
+        <figcaption>Shown with Claude Code; any MCP client that speaks Streamable HTTP can connect.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="privacy">
+  <div class="wrap">
+    <h2>Private by design, open by default</h2>
+    <p class="big">There is no Vola server. The app does not know who you are, does not report what you do and has nothing to sync to. It only connects to the addresses in your own requests (and, for OAuth 2.0, the token endpoints you set).</p>
+    <div class="grid three">
+      <div class="card"><h3>No account</h3><p>Nothing to sign up for and nothing to sign in to. Download it and use it.</p></div>
+      <div class="card"><h3>No telemetry</h3><p>No analytics, no crash reporting and no usage tracking of any kind.</p></div>
+      <div class="card"><h3>No cloud</h3><p>Collections, environments and response history are files on your disk, in folders you control.</p></div>
+      <div class="card"><h3>Secrets stay sealed</h3><p>Passwords and tokens are kept encrypted, never in the clear in your collection files. Vola's own exports seal them with a password you choose, and encrypted values in an imported file are never opened with your Mac's key.</p></div>
+      <div class="card"><h3>Credentials stay with their server</h3><p>Digest and NTLM answer only the server the request was sent to, credentials are not forwarded when a redirect leads elsewhere, and cookies go only to their own domain.</p></div>
+      <div class="card"><h3>Your files, your call</h3><p>A request that would read a file from your Mac, including loading a GraphQL schema, asks first; files you picked yourself are already allowed.</p></div>
+      <div class="card"><h3>Careful previews</h3><p>HTML responses are previewed with JavaScript turned off and without a persistent store; XML is read without external entities.</p></div>
+      <div class="card"><h3>AI on your terms</h3><p>The MCP server is off until you enable it, never leaves your Mac and hides your secrets.</p></div>
+      <div class="card"><h3>Open source</h3><p>You do not have to take our word for any of this: <a href="https://github.com/xjrcode/falciot-vola">read the code</a>, build it yourself, change it. Licensed under <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache 2.0</a>.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="appearance">
+  <div class="wrap">
+    <div class="feature flip">
+      <div class="text">
+        <h2>Light, dark, or whatever macOS says</h2>
+        <p class="sub">Vola is built with SwiftUI and AppKit, so it looks and behaves like the rest of your Mac. Follow the system appearance or force one, and put the tabs on top or on the side.</p>
+        <ul>
+          <li><strong>Three languages.</strong> English, Spanish and Catalan, switchable in Settings.</li>
+          <li><strong>Your code font.</strong> Any installed monospaced family, in the style and size you like.</li>
+        </ul>
+      </div>
+      <figure>
+        <img class="shot" src="img/settings-light.png" alt="Appearance settings: language, theme, tab layout, sidebar density and the code font with its style and size" loading="lazy">
+      </figure>
+    </div>
+    <div class="pair" style="margin-top:48px">
+      <figure>
+        <img class="shot" src="img/tabs-light.png" alt="Vola in light mode showing a REST request" loading="lazy">
+        <figcaption>Light</figcaption>
+      </figure>
+      <figure>
+        <img class="shot" src="img/graphql-dark.png" alt="Vola in dark mode showing the GraphQL editor" loading="lazy">
+        <figcaption>Dark</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="more">
+  <div class="wrap">
+    <h2>And the rest</h2>
+    <p class="sub">What an API client is expected to do, without the parts you did not ask for.</p>
+    <div class="grid">
+      <div class="card"><h3>Authentication</h3><p>Basic, Bearer, API key, OAuth 2.0, Digest and NTLM, set per request or inherited from a folder or the collection.</p></div>
+      <div class="card"><h3>Body types</h3><p>JSON, XML, URL‑encoded and multipart forms, binary files and plain text, with template variables anywhere.</p></div>
+      <div class="card"><h3>QUERY method</h3><p>Send safe requests with a body using the HTTP <code>QUERY</code> method, alongside the usual verbs.</p></div>
+      <div class="card"><h3>Cookies</h3><p>A cookie jar per collection, with per‑request control over sending and storing.</p></div>
+      <div class="card"><h3>Notes</h3><p>Markdown notes on every request, saved in the collection file.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="name">
+  <div class="wrap">
+    <h2>Why “Vola”?</h2>
+    <p class="sub">Vola belongs to the Falciot family. A <em>falciot</em> is a swift, the bird that lives on the wing and hardly ever lands. Vola means “it flies” in Catalan: it works up near the clouds, where APIs live. Its sibling, <a href="https://github.com/xjrcode/falciot-niu">Niu</a> (“nest”), is the database client, where the data rests.</p>
+    <p class="sub">And if you prefer an acronym, VOLA also reads as <strong>V</strong>isual <strong>O</strong>perations <strong>L</strong>ab for <strong>A</strong>PIs.</p>
+  </div>
+</section>
+
+<div class="wrap">
+  <footer>
+    <p>Falciot Vola is open source software, released under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>.</p>
+    <p>Falciot Vola is an independent project. It is not affiliated with, endorsed by or sponsored by any of the companies or projects mentioned on this page.</p>
+    <p><a href="https://insomnia.rest/">Insomnia</a> is a trademark of Kong Inc. <a href="https://www.postman.com/">Postman</a> is a trademark of Postman, Inc. <a href="https://paw.cloud/">RapidAPI and Paw</a> are trademarks of their respective owner. <a href="https://graphql.org/">GraphQL</a> is a trademark of The GraphQL Foundation. Claude is a trademark of <a href="https://www.anthropic.com/">Anthropic, PBC</a>. Apple, Mac and macOS are trademarks of Apple Inc. GitHub is a trademark of GitHub, Inc. All other names are the property of their respective owners and are used only to describe compatibility.</p>
+    <p>The screenshots show the demo collections from the <code>demo</code> folder of the repository, written for public APIs: the <a href="https://docs.github.com/en/rest">GitHub REST API</a>, the <a href="https://github.com/trevorblades/countries">Countries GraphQL API</a> by Trevor Blades, <a href="https://open-meteo.com/">Open‑Meteo</a> and <a href="https://httpbin.org/">httpbin</a>. The responses shown are sample data in the shape of each API's answers.</p>
+  </footer>
+</div>
+
+<script>
+  // Manual light / dark switch; the choice is remembered on this device.
+  (function () {
+    var root = document.documentElement, btn = document.getElementById('theme-btn');
+    function label() { btn.textContent = root.dataset.theme === 'dark' ? 'Light' : 'Dark'; }
+    btn.addEventListener('click', function () {
+      root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+      try { localStorage.setItem('vola-theme', root.dataset.theme); } catch (e) {}
+      label();
+    });
+    label();
+  })();
+</script>
+<dialog class="zoom" id="zoom" aria-label="Screenshot, enlarged">
+  <button class="zoom-close" type="button" aria-label="Close">&times;</button>
+  <div class="zoom-in"><img alt=""></div>
+</dialog>
+<script>
+  // Screenshots open large on click: first fitted to the window, a second click on the picture shows it at full size
+  // (scrollable), and a click outside it, the close button or Esc closes.
+  (function () {
+    var dlg = document.getElementById('zoom');
+    if (!dlg || !dlg.showModal) return;
+    var big = dlg.querySelector('img');
+    function open(img) {
+      big.src = img.currentSrc || img.src; big.alt = img.alt;
+      dlg.classList.remove('full'); dlg.showModal(); dlg.scrollTop = 0; dlg.scrollLeft = 0;
+    }
+    document.querySelectorAll('img.shot').forEach(function (img) {
+      img.tabIndex = 0; img.setAttribute('role', 'button');
+      img.title = 'Click to enlarge';
+      img.addEventListener('click', function () { open(img); });
+      img.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(img); }
+      });
+    });
+    dlg.addEventListener('click', function (e) {
+      if (e.target === big && !dlg.classList.contains('full') && big.naturalWidth > big.clientWidth + 1) dlg.classList.add('full');
+      else dlg.close();
+    });
+  })();
+</script>
+</body>
+</html>
