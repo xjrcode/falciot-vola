@@ -91,7 +91,9 @@ struct ContentView: View {
     /// Width of the vertical tab column, set by dragging its right edge.
     @AppStorage("verticalTabsWidth") private var tabColumnWidth = TabColumnDivider.standard
 
-    var body: some View {
+    /// The window's content, apart from `body`'s sheets, alerts and menu commands: one long modifier chain took the
+    /// type checker over its limit on an older compiler (Swift 6.3), so it is checked in two halves.
+    private var root: some View {
         Group {
             if model.needsSetup {
                 WelcomeView()
@@ -165,22 +167,38 @@ struct ContentView: View {
                 }
             }
         }
+    }
+
+    private var plainSheet: Binding<SheetKind?> {
+        Binding(get: { sheet.flatMap { $0.isEnvironments ? nil : $0 } }, set: { sheet = $0 })
+    }
+
+    private var secretImport: Binding<AppModel.SecretImport?> {
+        Binding(get: { sheet == nil ? model.secretImports.first : nil },
+                set: { if $0 == nil, let p = model.secretImports.first { model.cancelSecretImport(p) } })
+    }
+
+    private var fileApprovalShown: Binding<Bool> {
+        Binding(get: { model.fileApproval != nil }, set: { if !$0 { model.fileApproval = nil } })
+    }
+
+    var body: some View {
+        root
         // The window title is kept for the Window menu and Mission Control, but not drawn.
         .navigationTitle(navTitle)
         .toolbar(removing: .title)
         .toolbar(removing: .sidebarToggle)
         // Environments open in a sheet resizable by its edges (`ResizableSheet`); the rest are plain SwiftUI sheets.
-        .sheet(item: Binding(get: { sheet.flatMap { $0.isEnvironments ? nil : $0 } }, set: { sheet = $0 })) { s in sheetView(s) }
+        .sheet(item: plainSheet) { s in sheetView(s) }
         .background(ResizableSheet(isPresented: sheet?.isEnvironments == true, sizeKey: "envSheetSize") {
             if case .environments(let id)? = sheet { EnvironmentEditor(collectionID: id) { sheet = nil }.environment(model) }
         })
-        .sheet(item: Binding(get: { sheet == nil ? model.secretImports.first : nil },
-                             set: { if $0 == nil, let p = model.secretImports.first { model.cancelSecretImport(p) } })) { p in
+        .sheet(item: secretImport) { p in
             SecretImportPrompt(pending: p).environment(model)
         }
         .overlay(alignment: .bottom) { bannerView }
         .alert(L("¿Permitir que la petición lea este archivo?"),
-               isPresented: Binding(get: { model.fileApproval != nil }, set: { if !$0 { model.fileApproval = nil } }),
+               isPresented: fileApprovalShown,
                presenting: model.fileApproval) { a in
             Button(L("Permitir y enviar")) { model.approveFile(a) }
             Button(L("Cancelar"), role: .cancel) { model.fileApproval = nil }
