@@ -42,7 +42,7 @@ describes Vola's own behaviour.
 - Query string joined with `?` or `&` before any `#fragment`.
 
 ## No telemetry, no cloud
-- Vola has no analytics, no crash reporting, no account or cloud sync and no auto-update. It only connects to the URLs of the requests (and, for OAuth 2.0, to the endpoints set in the request).
+- Vola has no analytics, no crash reporting and no account or cloud sync. It only connects to the URLs of the requests (and, for OAuth 2.0, to the endpoints set in the request) and, if the person allows it, to GitHub to look for a new version ("Updates").
 
 ## Vola-specific decisions
 - Export: "Export Collections…" (File menu and the + menu) lists every collection with checkboxes; one chosen collection goes to a file the person names, several go to a folder, one Insomnia v5 YAML each (names made unique, nothing is overwritten).
@@ -276,6 +276,120 @@ describes Vola's own behaviour.
 - State is `@Observable` (`AppModel`, `CollectionDoc`, `GQLSchemaStore`, `MCPServer`), read with `@Environment(AppModel.self)`. A view is redrawn only by what it reads, so anything a view shows must live in an observed property; caches a view must not react to are `@ObservationIgnored`.
 - The sidebar is its own view (`SidebarList`, Sidebar.swift), so a change the main window reads (tabs, the response, the editor) does not rebuild it. Each request row (`SidebarItemRow`) reads `model.sending` itself: a send redraws that row only. The outline's flat rows are cached per collection (`SidebarCache`, keyed by the document, its `revision`, bumped on every change of `CollectionDoc.file`, and the open folders), and so are search hits; selecting a row or sending does not build the tree again.
 
+## Updates
+
+Vola updates itself with [Sparkle](https://sparkle-project.org) 2.10.1 (SwiftPM, pinned exactly in `Package.swift`) and
+Sparkle's standard windows. Code: `Sources/Vola/Updates.swift`; build: `build-app.sh`; release:
+`.github/workflows/build.yml`, `tools/make-appcast.py`.
+
+### Where it looks, and what it sends
+
+- Feed: `SUFeedURL` = `https://github.com/xjrcode/falciot-vola/releases/latest/download/appcast.xml`. GitHub answers
+  that address with a 302 to `/releases/download/v<version>/appcast.xml` of the release marked latest, which answers
+  with a 302 to a signed, short-lived address on `release-assets.githubusercontent.com`; the zip of an update comes
+  the same way. Checked with `curl -IL` (December 2026): those are the only hosts. While the latest release has no
+  `appcast.xml`, the first address answers 404 and no update is found.
+- Each check is one `GET` of the feed. The request carries `User-Agent: Vola/<version> Sparkle/2.10.1` and the
+  system's `Accept-Language`, nothing else (seen in the end-to-end test below); GitHub also sees the address it comes
+  from. `SUEnableSystemProfiling` is false: no system profile, no query string.
+- When: `SUEnableAutomaticChecks` is left out of Info.plist, so Sparkle asks on the second launch whether to check
+  automatically (its own question; per its documentation nothing is checked before that answer or Vola › Check for
+  Updates…). The choice is the person's; Settings › General › Updates changes it later. Asking rather than checking by default: Vola
+  otherwise only connects to the URLs of your requests, and a silent request to GitHub would change that without telling
+  anyone. Automatic checks run once a day (Sparkle's default interval, 86 400 s).
+- "Automatically download and install" (`SUAutomaticallyUpdate`, off unless turned on there): a new version is
+  downloaded in the background and installed when Vola quits; otherwise Sparkle's window offers it.
+
+### Versions: only a new version is offered
+
+- Sparkle compares the appcast item's `sparkle:version` with the running copy's `CFBundleVersion`
+  (`SUStandardVersionComparator`: numbers part by part, so 1.10 is newer than 1.9) and offers the item only when it
+  is newer.
+- `CFBundleVersion` is therefore the version (`VERSION` in `build-app.sh`, also `CFBundleShortVersionString`), never
+  the build number. The build number (`BUILD`, the workflow's run number) is `VolaBuildNumber`, shown in About as
+  "Version 1.2.0 (57)". `build-app.sh` accepts only `1.2` or `1.2.3` as `VERSION`, and `tools/make-appcast.py` refuses
+  a zip whose `CFBundleVersion` is not that version.
+- A push to main that keeps the version rebuilds the same release (`v<version>`): its zip is replaced and so is its
+  appcast, whose `sparkle:version` is still the version already installed. Not newer, not offered. Changing `VERSION`
+  makes a new release, which becomes the latest, and its appcast is what every copy reads next.
+- The same release's zip is replaced in place (`gh release upload --clobber`, then `appcast.xml`, uploaded last).
+  For the few seconds between the two uploads the old appcast describes the new zip: a copy of an older version that
+  downloads it then finds the signature does not match, refuses it ("improperly signed") and gets it on a later
+  check. A copy of the same version never downloads anything. No combination installs a file the key did not sign.
+- Self-tests (`make test`): `UpdatePolicy.isOffered` (same version with a higher build not offered, 1.3.0 over 1.2.0, 1.10.0 over 1.9.0,
+  older not offered) and, run from the app bundle, its Info.plist (`--selftest`, "actualizaciones:" lines); `tools/test-appcast.py` (in
+  `make test`) runs the appcast script on sample zips.
+
+### Signing the update
+
+- EdDSA (ed25519). The public key is one line in `Resources/sparkle-public-key.txt` (the base64 of 32 bytes), written
+  by `build-app.sh` as `SUPublicEDKey`. The private key is the repository secret `SPARKLE_PRIVATE_KEY`.
+- While the file holds the placeholder (or anything that is not a key) the copy is built with updates off: the updater
+  is not started, Vola › Check for Updates… is disabled and says why (also in Settings), and the build says so. The
+  release workflow sets `UPDATES_RELEASE=1` when the secret exists and this is a push to main; then `build-app.sh`
+  fails while the placeholder is there.
+- Making the pair (no Keychain; Sparkle's own `generate_keys` keeps the key in the login Keychain):
+
+  ```bash
+  swift tools/update-key.swift new ~/vola-update-key.txt   # a new file, mode 0600; prints the public key
+  ```
+
+  Put the printed line in `Resources/sparkle-public-key.txt`, and the file's single line (the base64 of the 32-byte
+  seed, the format Sparkle's `sign_update --ed-key-file` reads) in the `SPARKLE_PRIVATE_KEY` secret. Keep the file
+  somewhere safe: a lost key means copies already installed can never accept another update.
+- The workflow signs the zip with Sparkle's `sign_update` (from the SwiftPM artifact the build resolved), the key on
+  standard input only, and checks the signature against the public key inside the zip's app before publishing
+  (`tools/update-key.swift verify`). Without the secret (forks, pull requests, a repository without it) the app is
+  built and published as before, with no appcast, and an `appcast.xml` an earlier run left on that release is removed.
+- In the app: `SUVerifyUpdateBeforeExtraction` makes Sparkle check the EdDSA signature of the zip before unzipping
+  it. A zip changed after signing, or signed with another key, is refused (end-to-end test below). Vola is signed ad
+  hoc, so Sparkle cannot compare a Developer ID; from its source (`SUUpdateValidator.m`), a valid EdDSA signature is
+  required and the new app's own code signature must be valid.
+- The Sparkle framework is copied by `build-app.sh` from the SwiftPM artifact into `Contents/Frameworks` with
+  `ditto` (symlinks kept), without its XPC services (only sandboxed apps need them, per Sparkle's documentation),
+  and signed ad hoc from the inside out as that documentation shows (`Autoupdate`, `Updater.app`, the framework,
+  then the app; `codesign --verify --deep --strict` must pass). The rpath `@executable_path/../Frameworks` comes from
+  `Package.swift`. Sparkle's Spanish, Catalan and English texts ship with it (`CFBundleLocalizations` lists all three).
+
+### Never in tests
+
+`UpdatePolicy.off` keeps the updater from being created (no Sparkle object, no network) with `--selftest`,
+`--screenshot`, `--ui-demo` or `--profile`, and without a key or a feed. The
+self-test checks this and that its own run started nothing.
+
+### Testing an update end to end
+
+Only a build made for it can point anywhere else: `UPDATE_TEST=1` with `UPDATE_FEED_URL`, `UPDATE_PUBLIC_KEY_FILE`
+and `UPDATE_BUNDLE_ID` builds a copy whose Info.plist carries that feed, that key and that bundle id, plus
+`VolaUpdateTest`; such a copy runs its updater with a throwaway `--profile` and never relaunches itself (Sparkle's
+relaunch would drop the arguments and open the real data). `UPDATES_RELEASE=1` refuses these variables. There is no
+argument, environment variable or setting that changes the key, and changing the feed alone gets nothing past the
+signature. (Sparkle itself also reads `SUFeedURL` from the app's defaults; anyone who can write those can also replace
+the app.)
+
+What was run (December 2026, macOS 27.2, on 127.0.0.1 with throwaway keys; the script is not kept here): copies
+1.2.0 (build 101), 1.3.0 (build 102) and 1.2.0 (build 103), appcasts written by `tools/make-appcast.py`, copy 1.2.0 started
+with `-SUEnableAutomaticChecks YES -SUAutomaticallyUpdate YES`. Seen: the 1.2.0/103 feed → "no update"; a 1.3.0 zip with
+one byte changed → refused before unzipping (Sparkle error 4005); the 1.3.0 zip signed with another key → refused
+(4005); the real 1.3.0 → downloaded, "installed on quit"; after quitting, the copy in place was 1.3.0 (build 102), passed
+`codesign --verify --deep --strict`, and started again reporting 1.3.0.
+
+### What a person sees (ad-hoc signed, not notarised)
+
+- First install: the downloaded app is quarantined, and Gatekeeper blocks it until "Open Anyway" (or
+  `xattr -dr com.apple.quarantine`), as before.
+- An update: Sparkle downloads the zip itself and removes the quarantine attribute from the new app before moving it
+  into place (`SUPlainInstaller.m`, `releaseItemFromQuarantineAtRootURL`), so the updated app opens without that
+  prompt. Seen in the test: the installed copy had no quarantine attribute (the copy it replaced had none either, so
+  the test does not show the removal). Not tried: opening the updated copy from Finder on a Mac where the first copy
+  was approved with "Open Anyway".
+- Run from where it was downloaded (macOS moves a quarantined app it opens to a random read-only place: translocation)
+  or from the disk image, Vola cannot update: Sparkle says it "can't be updated if it's running from the location it was
+  downloaded to" and asks to move it to Applications (`SPUBasicUpdateDriver.m`). Read in the source, not tried.
+- Updating needs write access to the folder holding Vola; in /Applications an administrator's account normally has it.
+  When the account does not, Sparkle asks for an administrator's password (it submits its installer to the system
+  launchd domain with an authorization; `SUInstallerLauncher.m`). Read in the source, not tried.
+
 ## Self-test notes
 
 - `make test` runs `tools/selftest.sh`: a temporary home (`CFFIXED_USER_HOME`), profile and data folder made with `mktemp` and removed at the end, so it never reads or creates the person's support folder; a local echo server (`tools/echo_server.py`, Python standard library from the developer tools: 127.0.0.1 only, a free port the system picks, written to a file in the temporary folder) that answers with the request line and body and sets a `sid` cookie. The server is stopped when the script ends, also on a failure or an interrupt; if the script itself is killed outright, the server sees its process gone and stops within a second (and after ten minutes in any case). The exit status is the self-test's: non-zero on any FAIL. `make test-offline` runs it with no server (`--selftest <folder> offline`): the four checks that need one (send, server received, cookie stored, cookie resent) print `SKIP` and the last line says how many were skipped.
@@ -290,6 +404,15 @@ describes Vola's own behaviour.
 - The background checks (SelfTestBackground.swift, before the sidebar checks; writes only in `<folder>/background-<uuid>`, removed afterwards): 40 writes of one response file (2 MB and small in turn) leave the last one on disk; a removal stays removed and a write after it is kept; 20 collection saves leave the last on disk with results in order, and a save with the same text is not written; `flushSaves` on a writable model leaves the last of six debounced saves and a queued 3 MB response on disk when it returns (it restores the secret-store setting it found); jq `last(range(1e12))` cancelled after 0.4 s returns at once and leaves no jq child (`pgrep -P`), and the 10 s limit, given as 0.5 s, stops it too (skipped without jq); a send chained to a request whose server never answers (a local socket that listens and never accepts) ends within a second of cancelling the outer send instead of at the 20 s timeout. The sidebar checks also count `SidebarCache` builds: selecting and sending build nothing, a rename builds once.
 - The tab view checks (SelfTestTabs.swift, after the sidebar checks): as data, each open tab gets its own state with the first sections, finds it again after another tab, keeps it over a collection switch, loses it when closed (and starts afresh when opened again), the preview tab's earlier content and a closed quick tab take theirs with them, nothing is kept for a tab that is not open, and a new tab starts with the remembered preview mode, headers view and GraphQL view (a private defaults suite, removed afterwards; the person's preferences are never touched); the code view gives back folds for the same text only; then the real `ContentView` on a read-only model with demo data, in a window that is never shown: sections picked in the request editor's and the response's segmented controls (sent as control actions) are found again after visiting another tab, with the tabs on top and on the side, a body editor and a response body scrolled 1200 pt down open there again, and a closed tab opened again starts on the first sections.
 - The multiple-selection checks (SelfTestBulkEdit.swift): one request (nothing checked changes nothing; inherit; header replaced into one enabled row at the first one's place, added at the end, removed in any case; only checked settings; a value already there is no change); the bulk text of a key-value list made again after an outside change; a writable model with two collection files in the test folder: which requests a selection reaches (inside folders once, the collection row ignored, two collections), what duplicate / move / delete act on, applying a bearer token and a header to five requests in two collections (open tab reads the change, others untouched, one save per file, the token sealed in the file or `.secrets` and never in clear, opened again after a reload, nothing saved without a real change), duplicate (one save), move (order, a folder never into its own subfolder), delete (tabs of what went away, inside folders too, closed); the translations; then the real window: one row selected opens its tab, two rows keep the tab and both rows.
+- The update checks (SelfTestUpdates.swift, last): when the updater runs and when not, version comparisons, and that the self-test started nothing; the Info.plist and Sparkle.framework checks run only from the app bundle (`tools/selftest.sh build/Vola.app/Contents/MacOS/Vola`), otherwise an INFO line says they were skipped. `make test` first runs `tools/test-appcast.py` ("Updates").
 - The client setup checks (SelfTestMCPClients.swift, at the end; files in `<folder>/mcpclients-<uuid>`, removed afterwards): a temporary home and fake `claude` / `codex` / login-shell scripts that record their arguments, standard input and `HOME`; never a real client or the person's files, every token invented. Covers add, already added, stale and update, remove, not installed, a failing tool, a `config.toml` that does not parse or writes `mcp_servers` inline, the rest of the file kept byte for byte, backup, permissions, symbolic link, `CODEX_HOME`, the token never on a command line nor in a message, the time limit, that the page appearing runs nothing (no client tool, no login shell), and every text of the feature translated (en, ca; keys read from the three source files). Messages are compared through `L`, so the checks hold in any language. Checked against a real tool: Claude Code 2.1.345 run once with a temporary `HOME` (`add-json … -` from standard input, `get`, `remove` of an entry there and not there; the fake reproduces those outputs); Codex only from its documentation and its `mcp` command's source.
 - Section 2g checks `TabRecency` (Ctrl-Tab order: the walk with Ctrl held, close, reopen, new tabs during a walk, single tab, wrap-around) and which keys count as Ctrl-(Shift-)Tab.
 - The test folder `/tmp/vola-selftest/data` outlives a run. The import check clears its `import` subfolder first; before that every run added the collections again under new names and the count read back was a multiple of the expected one.
+
+## Identifier
+
+The bundle identifier is `xjrcode.vola` (it was `local.vola.app` before the first signed release). The app's files do not depend on it: they are in `Application Support/Vola`. The saved preferences do, so on the first ordinary launch under the new identifier `DefaultsMigration` copies the old ones over once (keys already set win; the old ones are left in place; never in a run with a `--flag`). The interface language chosen in Settings is read by the system before the app starts, so it applies from the second launch.
+
+## Signing and notarization
+
+`build-app.sh` signs ad hoc by default. With `SIGN_IDENTITY="Developer ID Application: …"` (an identity in the keychain) the app and the embedded Sparkle code are signed with it, with the hardened runtime and a secure timestamp. With `NOTARY_PROFILE=<name>` as well (a profile saved with `xcrun notarytool store-credentials <name>`), the app is sent to the notary service, the ticket is stapled and `spctl` must accept it. `make test` rebuilds and re-signs the app it is given, so pass the same `SIGN_IDENTITY` to test a signed build. The app needs no entitlements under the hardened runtime.

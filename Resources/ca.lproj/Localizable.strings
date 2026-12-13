@@ -240,7 +240,7 @@
 "Sin cuerpo" = "Sense cos";
 "Sin nombre" = "Sense nom";
 "Sin resultados" = "Cap resultat";
-"Sin telemetría, sin cuentas y sin servicios en la nube: la app solo se conecta a las URL de tus peticiones. El historial de respuestas se guarda aparte, fuera de la carpeta de datos." = "Sense telemetria, sense comptes i sense serveis al núvol: l'app només es connecta als URL de les teves peticions. L'historial de respostes es desa a part, fora de la carpeta de dades.";
+"Sin telemetría, sin cuentas y sin servicios en la nube: la app se conecta a las URL de tus peticiones y, si lo permites, a GitHub para buscar una versión nueva. El historial de respuestas se guarda aparte, fuera de la carpeta de datos." = "Sense telemetria, sense comptes i sense serveis al núvol: l'app es connecta als URL de les teves peticions i, si ho permets, a GitHub per cercar una versió nova. L'historial de respostes es desa a part, fora de la carpeta de dades.";
 "Solo entorno base" = "Només l'entorn base";
 "Sustituir variables en el cuerpo" = "Substitueix les variables al cos";
 "Sí" = "Sí";
@@ -671,6 +671,16 @@
 "La carpeta y todo lo que contiene. No se puede deshacer." = "La carpeta i tot el que conté. No es pot desfer.";
 "No se puede deshacer." = "No es pot desfer.";
 
+/* Updates (Updates.swift, Settings › General, the app menu) */
+"Buscar actualizaciones…" = "Cerca actualitzacions…";
+"Actualizaciones" = "Actualitzacions";
+"Buscar actualizaciones automáticamente" = "Cerca actualitzacions automàticament";
+"Una vez al día Vola pregunta a GitHub, donde se publica, si hay una versión nueva. GitHub ve tu dirección IP y la petición lleva la versión de Vola y tu idioma, nada más. También en Vola › Buscar actualizaciones…" = "Un cop al dia el Vola pregunta a GitHub, on es publica, si hi ha una versió nova. GitHub veu la teva adreça IP i la petició porta la versió del Vola i el teu idioma, res més. També a Vola › Cerca actualitzacions…";
+"Descargar e instalar automáticamente" = "Descarrega i instal·la automàticament";
+"La versión nueva se descarga en segundo plano y se instala al salir de Vola." = "La versió nova es descarrega en segon pla i s'instal·la quan surts del Vola.";
+"Las actualizaciones están desactivadas en esta copia de Vola: se compiló sin la clave que las verifica." = "Les actualitzacions estan desactivades en aquesta còpia del Vola: es va compilar sense la clau que les verifica.";
+"Las actualizaciones están desactivadas en esta ejecución (una prueba, una demo o un perfil aparte)." = "Les actualitzacions estan desactivades en aquesta execució (una prova, una demo o un perfil a part).";
+"Las actualizaciones no se han podido iniciar: %@" = "Les actualitzacions no s'han pogut iniciar: %@";
 /* Settings › MCP › Client setup (MCPClientsSection.swift, MCPClients.swift, TOMLDocument.swift) */
 "%@ no ha respondido a tiempo." = "%@ no ha respost a temps.";
 "estado de salida %d" = "estat de sortida %d";
