@@ -101,6 +101,8 @@ struct ContentView: View {
                 NavigationSplitView {
                     SidebarList(selection: $sidebarSelection, filter: filter, sheet: $sheet)
                         .modifier(SidebarTranslucency(enabled: model.settings.translucentSidebar))
+                        // The column's part of the title bar (beside the traffic lights) is top band (TitleBarDoubleClick).
+                        .background { TitleBarArea(titleBarOnly: true).ignoresSafeArea() }
                         .navigationSplitViewColumnWidth(min: 230, ideal: 290, max: 440)
                 } detail: {
                     // No system toolbar (see VolaApp): the detail runs to the top of the window and the tabs
@@ -116,7 +118,10 @@ struct ContentView: View {
                             // with no collapse behaviour of its own.
                             HStack(spacing: 0) {
                                 if hasTabs {
-                                    VerticalTabList().padding(.top, underChrome ? 44 : 0).frame(width: CGFloat(tabColumnWidth))
+                                    VerticalTabList().padding(.top, underChrome ? 44 : 0)
+                                        // The room left for the traffic lights is top band (TitleBarDoubleClick).
+                                        .overlay(alignment: .top) { TitleBarArea().frame(height: underChrome ? 44 : 0) }
+                                        .frame(width: CGFloat(tabColumnWidth))
                                     TabColumnDivider(width: $tabColumnWidth)
                                 }
                                 detail
@@ -130,6 +135,17 @@ struct ContentView: View {
                                 // Backgrounds below reach up into the band; the strip must stay above them.
                                 detail.zIndex(-1)
                             }
+                        }
+                    }
+                    // The top band: the strip's 46 pt row (horizontal tabs, the room beside the traffic lights
+                    // included), or with tabs on the side the part of the column and the detail inside the title bar
+                    // area. A double-click on its empty parts does the title bar's (TitleBarDoubleClick). Put before
+                    // `ignoresSafeArea`, so it goes up with the content (after it, it sat under the title bar area).
+                    .background(alignment: .top) {
+                        if model.settings.verticalTabs || !hasTabs {
+                            TitleBarArea(titleBarOnly: true).ignoresSafeArea()
+                        } else {
+                            TitleBarArea().frame(height: 46)
                         }
                     }
                     .ignoresSafeArea(.container, edges: .top)

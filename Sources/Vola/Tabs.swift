@@ -14,10 +14,15 @@ struct TabStrip: View {
         let tabs = model.openTabs.filter { model.exists($0) }
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(tabs, id: \.self) { t in TabChip(tab: t, vertical: false).id(t) }
+                // The scroll view takes every click inside it, so the strip's empty space after the tabs is marked
+                // inside it too, at least as wide as the strip (TitleBarDoubleClick).
+                ZStack(alignment: .leading) {
+                    TitleBarArea().containerRelativeFrame(.horizontal)
+                    HStack(spacing: 6) {
+                        ForEach(tabs, id: \.self) { t in TabChip(tab: t, vertical: false).id(t) }
+                    }
+                    .padding(.horizontal, 10)
                 }
-                .padding(.horizontal, 10)
                 .frame(maxHeight: .infinity)
             }
             .scrollPosition($position)
@@ -82,19 +87,24 @@ struct VerticalTabList: View {
     var body: some View {
         let groups = grouped(model.openTabs.filter { model.exists($0) })
         ScrollView(.vertical) {
-            VStack(spacing: 2) {
-                ForEach(Array(groups.enumerated()), id: \.element.id) { i, g in
-                    // Named only when the tabs come from more than one place.
-                    if groups.count > 1 {
-                        if i > 0 { Divider().padding(.top, 6) }
-                        Text(g.title).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 8).padding(.top, i > 0 ? 4 : 0).padding(.bottom, 2)
+            // The scroll view takes every click inside it, so the column's top is marked inside it too, at least as
+            // tall as the title bar area (TitleBarDoubleClick; only its part inside the title bar area counts).
+            ZStack(alignment: .top) {
+                TitleBarArea(titleBarOnly: true).frame(height: 60)
+                VStack(spacing: 2) {
+                    ForEach(Array(groups.enumerated()), id: \.element.id) { i, g in
+                        // Named only when the tabs come from more than one place.
+                        if groups.count > 1 {
+                            if i > 0 { Divider().padding(.top, 6) }
+                            Text(g.title).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 8).padding(.top, i > 0 ? 4 : 0).padding(.bottom, 2)
+                        }
+                        ForEach(g.tabs, id: \.self) { t in TabChip(tab: t, vertical: true) }
                     }
-                    ForEach(g.tabs, id: \.self) { t in TabChip(tab: t, vertical: true) }
                 }
+                .padding(8)
             }
-            .padding(8)
         }
     }
 
