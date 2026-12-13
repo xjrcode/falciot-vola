@@ -521,7 +521,8 @@ struct MCPTools {
     }
 
     /// Names that usually hold credentials. A value that is only a template reference is not a secret and is kept.
-    static func looksSecret(_ key: String) -> Bool {
+    /// Also used by the HAR and cURL imports (`CredentialSink`), so it reads no state of the main actor.
+    nonisolated static func looksSecret(_ key: String) -> Bool {
         let k = key.lowercased().replacingOccurrences(of: "_", with: "").replacingOccurrences(of: "-", with: "")
         // "accessTokenUrl", "tokenPrefix", "apiKeyName"… describe a credential, they are not one.
         if ["url", "uri", "endpoint", "type", "prefix", "name", "header", "method"].contains(where: { k.hasSuffix($0) }) { return false }

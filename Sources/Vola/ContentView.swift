@@ -61,6 +61,7 @@ enum SheetKind: Identifiable {
     case cookies(String)
     case export
     case importer
+    case importPaste
     var id: String {
         switch self {
         case .rename(let i, _): return "rename-\(i)"
@@ -69,6 +70,7 @@ enum SheetKind: Identifiable {
         case .cookies(let i): return "cookies-\(i)"
         case .export: return "export"
         case .importer: return "import"
+        case .importPaste: return "import-paste"
         }
     }
 }
@@ -321,9 +323,15 @@ struct ContentView: View {
                     switch action {
                     case .installedInsomnia: model.importFromInstalledInsomnia()
                     case .file(let source): importFile(source)
+                    case .paste: sheet = .importPaste
                     case nil: break
                     }
                 }
+            }
+        case .importPaste:
+            ImportPasteSheet { text in
+                sheet = nil
+                if let text { model.importText(text) }
             }
         case .export:
             ExportPicker(preselected: model.selectedCollectionID) { ids, format, password in
@@ -545,13 +553,15 @@ struct EnvRow: Identifiable {
 }
 
 /// Postman keeps collections in its account (they come as exported files) and RapidAPI in documents the person saves.
+/// OpenAPI / Swagger, cURL, HAR and WSDL are formats, not apps: they come as files (cURL also pasted).
 enum ImportSource: String, CaseIterable, Identifiable {
     case vola = "Vola", insomnia = "Insomnia", postman = "Postman", rapidapi = "RapidAPI"
+    case openapi = "OpenAPI · Swagger", curl = "cURL", har = "HAR", wsdl = "WSDL"
     var id: String { rawValue }
 
     var detected: Bool {
         switch self {
-        case .vola: return false
+        case .vola, .openapi, .curl, .har, .wsdl: return false
         case .insomnia: return FileManager.default.fileExists(atPath: Importer.insomniaDataFolder.path)
         case .postman: return NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.postmanlabs.mac") != nil
         case .rapidapi: return NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.luckymarmot.Paw") != nil
@@ -563,6 +573,10 @@ enum ImportSource: String, CaseIterable, Identifiable {
         case .insomnia: return "Lee las colecciones de la instalación de este Mac, sin modificarla. También acepta sus exportaciones (JSON v4 o YAML v5)."
         case .postman: return "Postman guarda las colecciones en su cuenta: expórtalas allí (⋯ › Export › Collection v2.1) y elige el archivo. También acepta entornos."
         case .rapidapi: return "Elige el documento .paw (la app se llamaba Paw). Se leen peticiones, carpetas, cabeceras, parámetros y entornos."
+        case .openapi: return "Especificaciones OpenAPI 3.0 y 3.1 y Swagger 2.0, en JSON o YAML: una petición por operación, carpetas por etiqueta y el servidor como variable base_url. Las referencias a otros archivos no se siguen."
+        case .curl: return "Uno o varios comandos curl, pegados o en un archivo de texto. Solo se lee el texto: no se ejecuta nada."
+        case .har: return "Archivos HAR exportados desde el navegador: una petición por entrada, en carpetas por servidor. Las cookies y credenciales se guardan como secretos."
+        case .wsdl: return "Servicios SOAP (WSDL 1.1, SOAP 1.1 y 1.2): una petición por operación con un sobre XML de ejemplo. Los esquemas externos no se descargan."
         }
     }
     var fileHint: String {
@@ -571,6 +585,10 @@ enum ImportSource: String, CaseIterable, Identifiable {
         case .insomnia: return "Exportación de Insomnia (JSON v4 o YAML v5)."
         case .postman: return "Colección o entorno exportado de Postman (.json)."
         case .rapidapi: return "Documento de RapidAPI (.paw)."
+        case .openapi: return "Especificación OpenAPI o Swagger (.json, .yaml)."
+        case .curl: return "Comandos curl en un archivo de texto."
+        case .har: return "Archivo HAR (.har)."
+        case .wsdl: return "Descripción de servicio WSDL (.wsdl, .xml)."
         }
     }
     var fileTypes: [UTType] {
@@ -579,13 +597,17 @@ enum ImportSource: String, CaseIterable, Identifiable {
         case .insomnia: return [.json, .yaml, UTType(filenameExtension: "yml") ?? .yaml]
         case .postman: return [.json]
         case .rapidapi: return [UTType(filenameExtension: "paw") ?? .data]
+        case .openapi: return [.json, .yaml, UTType(filenameExtension: "yml") ?? .yaml]
+        case .curl: return [.plainText, .shellScript, UTType(filenameExtension: "curl") ?? .plainText]
+        case .har: return [UTType(filenameExtension: "har") ?? .json, .json]
+        case .wsdl: return [UTType(filenameExtension: "wsdl") ?? .xml, .xml]
         }
     }
 }
 
 /// One place to import from, whatever the source: the counterpart of the export sheet.
 struct ImportAssistant: View {
-    enum Action { case installedInsomnia, file(ImportSource) }
+    enum Action { case installedInsomnia, file(ImportSource), paste }
     let done: (Action?) -> Void
     /// Looked up once when the sheet opens (it asks the disk and Launch Services), not on every redraw.
     @State private var installed: Set<ImportSource> = []
@@ -614,6 +636,9 @@ struct ImportAssistant: View {
                             if source == .insomnia && installed.contains(source) {
                                 Button("Importar todo") { done(.installedInsomnia) }
                             }
+                            if source == .curl {
+                                Button("Pegar…") { done(.paste) }
+                            }
                             Button("Elegir archivo…") { done(.file(source)) }
                         }
                     }
@@ -628,6 +653,34 @@ struct ImportAssistant: View {
         }
         .padding(18)
         .frame(width: 520)        .onAppear { installed = Set(ImportSource.allCases.filter(\.detected)) }
+    }
+}
+
+/// Text to import pasted by the person (cURL commands above all). The format is read from the text, as from a file;
+/// nothing in it is run.
+struct ImportPasteSheet: View {
+    let done: (String?) -> Void
+    @State private var text = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Pegar para importar").font(.headline)
+            Text("Pega uno o varios comandos curl (sirve también el texto de una especificación OpenAPI, un archivo HAR o un WSDL). Solo se lee el texto: no se ejecuta nada.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            TextEditor(text: $text)
+                .font(MonoFont.ui())
+                .frame(minHeight: 220)
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.12)))
+            HStack {
+                Spacer()
+                Button("Cancelar") { done(nil) }.keyboardShortcut(.cancelAction)
+                Button("Importar") { done(text) }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(18)
+        .frame(width: 560)
     }
 }
 

@@ -843,16 +843,23 @@ final class AppModel: ResponseProvider {
     }
 
     func importFile(_ url: URL) {
-        do {
-            let rep = try Importer.fromFile(url)
-            // A Vola export with encrypted secrets: the person types the password, or imports without them.
-            if rep.collections.contains(where: { $0.secrets != nil }) {
-                secretImports.append(SecretImport(report: rep, source: url.lastPathComponent))
-            } else {
-                apply(rep, source: url.lastPathComponent)
-            }
-        }
+        do { received(try Importer.fromFile(url), source: url.lastPathComponent) }
         catch { banner = L("No se pudo importar: ") + error.localizedDescription }
+    }
+
+    /// Text pasted in the import sheet (cURL commands, or any format Import reads from a file).
+    func importText(_ text: String) {
+        do { received(try Importer.fromText(text, name: nil), source: L("texto pegado")) }
+        catch { banner = L("No se pudo importar: ") + error.localizedDescription }
+    }
+
+    private func received(_ rep: Importer.Report, source: String) {
+        // A Vola export with encrypted secrets: the person types the password, or imports without them.
+        if rep.collections.contains(where: { $0.secrets != nil }) {
+            secretImports.append(SecretImport(report: rep, source: source))
+        } else {
+            apply(rep, source: source)
+        }
     }
 
     /// An import waiting for the password of its `secrets` section.
@@ -966,6 +973,27 @@ final class AppModel: ResponseProvider {
         }
         if !rep.unsupportedValues.isEmpty {
             msg += L(" Valores dinámicos de RapidAPI sin equivalente (quedan vacíos): ") + rep.unsupportedValues.sorted { $0.key < $1.key }.map { "\($0.value) \($0.key)" }.joined(separator: ", ") + "."
+        }
+        if rep.skippedRefs > 0 {
+            msg += String(format: L(" %d referencia(s) a otros archivos, a URLs o a sitios que no existen no se han seguido (nunca se descargan)."), rep.skippedRefs)
+        }
+        if rep.credentialsMoved > 0 {
+            msg += String(format: L(" %d credencial(es) (cookies, Authorization, claves) se guardan como secretos: variables confidenciales del entorno base y cookies de la colección."), rep.credentialsMoved)
+        }
+        if rep.credentialsDropped > 0 {
+            msg += String(format: L(" %d credencial(es) parecen una plantilla o un valor cifrado y no se importan: escríbelas de nuevo si hacen falta."), rep.credentialsDropped)
+        }
+        if rep.ignoredCommands > 0 {
+            msg += String(format: L(" %d comando(s) que no son curl se han ignorado (no se ejecuta nada)."), rep.ignoredCommands)
+        }
+        if rep.shellExpansions > 0 {
+            msg += String(format: L(" %d expansión(es) de shell ($(…), `…`, $VAR) quedan como texto: no se ejecutan; revisa esos valores."), rep.shellExpansions)
+        }
+        if !rep.ignoredOptions.isEmpty {
+            msg += L(" Opciones de curl sin uso aquí (ignoradas): ") + rep.ignoredOptions.sorted { $0.key < $1.key }.map { "\($0.key) ×\($0.value)" }.joined(separator: ", ") + "."
+        }
+        if rep.skippedEntries > 0 {
+            msg += String(format: L(" %d entrada(s) del HAR sin URL o por encima del límite no se han importado."), rep.skippedEntries)
         }
         let encrypted = rep.collections.reduce(0) { $0 + ((try? YAMLIO.encode($1))?.components(separatedBy: EncryptedValue.importedPrefix).count ?? 1) - 1 }
         if encrypted > 0 {

@@ -1028,6 +1028,11 @@ enum SelfTest {
             check(await post(ping).0 == 0, "MCP: apagado no responde")
         }
 
+        // OpenAPI / Swagger, cURL, HAR and WSDL imports, with hostile files (SelfTestImport.swift).
+        let formats = await SelfTestImport.run(folder: folder)
+        for line in formats.info { if line.hasPrefix("SKIP ") { skip(String(line.dropFirst(5))) } else { print(line) } }
+        for r in formats.results { check(r.ok, r.what) }
+
         // The security review: file gate, file names from ids, MCP redaction and origin, Digest/NTLM origin, jq
         // environment, XML entities, cookies, imports over an existing id (SelfTestSecurity.swift).
         let security = await SelfTestSecurity.run(folder: folder)
