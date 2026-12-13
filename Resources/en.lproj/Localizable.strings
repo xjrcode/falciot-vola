@@ -667,3 +667,6 @@
 "Eliminar %d elementos…" = "Delete %d Items…";
 "¿Eliminar %d elementos?" = "Delete %d items?";
 "%d petición(es) y %d carpeta(s), con todo lo que contienen. No se puede deshacer." = "%d request(s) and %d folder(s), with everything inside them. This cannot be undone.";
+"Eliminar…" = "Delete…";
+"La carpeta y todo lo que contiene. No se puede deshacer." = "The folder and everything inside it. This cannot be undone.";
+"No se puede deshacer." = "This cannot be undone.";

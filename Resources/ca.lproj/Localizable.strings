@@ -667,3 +667,6 @@
 "Eliminar %d elementos…" = "Suprimeix %d elements…";
 "¿Eliminar %d elementos?" = "Vols suprimir %d elements?";
 "%d petición(es) y %d carpeta(s), con todo lo que contienen. No se puede deshacer." = "%d petició(ns) i %d carpeta(es), amb tot el que contenen. No es pot desfer.";
+"Eliminar…" = "Suprimeix…";
+"La carpeta y todo lo que contiene. No se puede deshacer." = "La carpeta i tot el que conté. No es pot desfer.";
+"No se puede deshacer." = "No es pot desfer.";

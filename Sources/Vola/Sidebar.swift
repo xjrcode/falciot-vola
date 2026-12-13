@@ -392,7 +392,7 @@ struct SidebarList: View {
             }
         }
         Divider()
-        Button("Eliminar", role: .destructive) { model.delete(node.id) }
+        Button("Eliminar…", role: .destructive) { model.deleteAsking(node.id) }
     }
 
     private func allFolders(_ items: [Item], prefix: String) -> [(String, String)] {
@@ -489,5 +489,22 @@ extension AppModel {
             if let d = doc(containing: id) { return (d.file.collection ?? []).ancestors(of: id)?.last?.id }
         }
         return nil
+    }
+}
+
+extension AppModel {
+    /// Deleting a request or a folder always asks first: there is no undo. Returns whether it was deleted.
+    @discardableResult
+    func deleteAsking(_ id: String) -> Bool {
+        let folder = self.folder(id)
+        guard let name = folder?.name ?? request(id)?.name else { return false }
+        let a = NSAlert()
+        a.messageText = String(format: L("¿Eliminar «%@»?"), name)
+        a.informativeText = folder != nil ? L("La carpeta y todo lo que contiene. No se puede deshacer.") : L("No se puede deshacer.")
+        a.addButton(withTitle: L("Eliminar")); a.addButton(withTitle: L("Cancelar"))
+        a.buttons.first?.hasDestructiveAction = true
+        guard a.runModal() == .alertFirstButtonReturn else { return false }
+        delete(id)
+        return true
     }
 }

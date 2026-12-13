@@ -101,7 +101,7 @@ struct RequestEditor: View {
                             Button("Abrir en petición rápida") { model.openInQuick(requestID) }
                             Button("Duplicar") { model.duplicate(requestID) }
                             Divider()
-                            Button("Eliminar", role: .destructive) { model.delete(requestID) }
+                            Button("Eliminar…", role: .destructive) { model.deleteAsking(requestID) }
                         }
                     } label: { Image(systemName: "ellipsis") }
                     .menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).fixedSize()

@@ -394,10 +394,13 @@ func nonOptional(_ b: Binding<[KV]?>) -> Binding<[KV]> {
 struct MethodLabel: View {
     let method: String
     @Environment(\.sidebarDensity) private var density
+    /// On the selected row of a focused list the background is the accent colour: the method's own colour is
+    /// unreadable there, so the badge is drawn in the row's text colour (white), like the name beside it.
+    @Environment(\.backgroundProminence) private var prominence
     var body: some View {
         Text(shortMethod(method))
             .font(.system(size: density.methodFont, weight: .bold, design: .monospaced))
-            .foregroundStyle(methodColor(method))
+            .foregroundStyle(prominence == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(methodColor(method)))
             .frame(width: density.methodWidth, alignment: .trailing)
     }
 }
