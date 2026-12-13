@@ -3,6 +3,9 @@
 set -e
 cd "$(dirname "$0")"
 swift build -c release
+# The version shown in About. The release workflow sets VERSION from the tag (v1.2.3) and BUILD from the run number.
+VERSION="${VERSION:-1.2.0}"
+BUILD="${BUILD:-3}"
 # APP=build/dev/Vola.app ./build-app.sh builds a second copy, leaving a running build/Vola.app alone.
 APP="${APP:-build/Vola.app}"
 # Absolute from here on: actool hands the work to a helper process whose working directory is not this one (a relative
@@ -41,8 +44,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <key>CFBundleIdentifier</key><string>local.vola.app</string>
 <key>CFBundleExecutable</key><string>Vola</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.2.0</string>
-<key>CFBundleVersion</key><string>3</string>
+<key>CFBundleShortVersionString</key><string>$VERSION</string>
+<key>CFBundleVersion</key><string>$BUILD</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundleIconName</key><string>AppIcon</string>
 <key>CFBundleDevelopmentRegion</key><string>es</string>
