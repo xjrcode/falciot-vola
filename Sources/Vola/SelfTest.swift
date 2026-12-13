@@ -1063,6 +1063,11 @@ enum SelfTest {
         for line in fonts.info { if line.hasPrefix("SKIP ") { skip(String(line.dropFirst(5))) } else { print(line) } }
         for r in fonts.results { check(r.ok, r.what) }
 
+        // Updates: when the updater runs and what Sparkle compares; no network (SelfTestUpdates.swift).
+        let updates = await SelfTestUpdates.run()
+        for line in updates.info { print(line) }
+        for r in updates.results { check(r.ok, r.what) }
+
         print((failures == 0 ? "TODO OK" : "\(failures) fallos") + (skipped > 0 ? " (\(skipped) omitidas)" : ""))
         return failures == 0 ? 0 : 1
     }
