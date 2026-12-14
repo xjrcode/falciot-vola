@@ -234,8 +234,8 @@ enum SelfTestSidebar {
     /// narrowest and the widest method badges) start their text on the same x; the symbols' slots end on one x,
     /// `iconGap` before it; and every method badge fits in the room before the text (`methodRoom`). Then every symbol
     /// of `SidebarSymbol` as a row draws it, rasterised: its ink the width the table gives at `iconHeight` and
-    /// centred in the `iconWidth` slot, within 0.5 pt; and each method badge's ink ends on the slot's trailing edge
-    /// too, within 0.5 pt.
+    /// centred in the `iconWidth` slot, within 0.5 pt; and each method badge's ink starts where the row's
+    /// chevron slot does (up to 1.5 pt after it: the first letter's own margin).
     static func iconSlots(_ d: SidebarDensity) async -> (ok: Bool, what: String, info: String) {
         let (probe, window, count) = await MainActor.run { () -> (SlotProbe, NSWindow, Int) in
             let probe = SlotProbe()
@@ -288,7 +288,7 @@ enum SelfTestSidebar {
             let ink = symbolInk(d)
             let ok = texts.count == count && ends.count == 3 && textSpread < 0.5 && endSpread < 0.5 && abs(gap - d.iconGap) < 0.5
                 && badges.allSatisfy { $0 > 0 && $0 <= d.methodRoom } && ink.bad.isEmpty
-            let what = "sidebar icon slot, \(d.rawValue): on one level the collection, a folder with its chevron, an item that cannot be sent and requests (GET, PTCH, HEAD, DEL) start their text on the same x (spread \(textSpread) pt), \(d.iconGap) pt after the symbols' slots, which end on one x (spread \(endSpread) pt, gap \(gap)); every method badge fits in the \(d.methodRoom) pt before the text (widest \(badges.max() ?? 0) pt); every symbol is drawn at \(d.iconHeight) pt, its ink the width the table gives and centred in the \(d.iconWidth) pt slot, within 0.5 pt, and every method badge's ink within 0.5 pt of it (off: \(ink.bad))"
+            let what = "sidebar icon slot, \(d.rawValue): on one level the collection, a folder with its chevron, an item that cannot be sent and requests (GET, PTCH, HEAD, DEL) start their text on the same x (spread \(textSpread) pt), \(d.iconGap) pt after the symbols' slots, which end on one x (spread \(endSpread) pt, gap \(gap)); every method badge fits in the \(d.methodRoom) pt before the text (widest \(badges.max() ?? 0) pt); every symbol is drawn at \(d.iconHeight) pt, or smaller so that its ink is no wider than the slot, its ink the width the table gives and centred in the \(d.iconWidth) pt slot, within 0.5 pt, and every method badge's ink starts where the chevron slot does (off: \(ink.bad))"
             let info = "INFO sidebar icon slot, \(d.rawValue): text starts \(texts.map { String(format: "%.1f", $0) }.joined(separator: ", ")); method badges \(badges.map { String(format: "%.1f", $0) }.joined(separator: ", ")) pt; ink (w x h, right edge from the slot's): \(ink.rows.joined(separator: "; "))"
             return (ok, what, info)
         }
@@ -326,18 +326,20 @@ enum SelfTestSidebar {
         for symbol in SidebarSymbol.allCases {
             let view = SidebarSymbolIcon(symbol).foregroundStyle(Color.black).padding(pad).environment(\.sidebarDensity, d)
             guard let (size, ink) = inkBox(view) else { bad.append("\(symbol.rawValue) not drawn"); continue }
-            let want = symbol.ink.width * d.iconHeight
+            let want = symbol.ink.width * symbol.fontSize(d)
             let right = ink.midX - size.width / 2
             let sizeOK = abs(ink.width - want) <= 0.5
             rows.append("\(symbol.rawValue) \(fmt(ink.width))x\(fmt(ink.height)) centre \(fmt(right))")
             if !sizeOK || abs(right) > 0.5 { bad.append("\(symbol.rawValue) \(fmt(ink.width))x\(fmt(ink.height)), centre \(fmt(right)) off the slot's") }
         }
         for m in ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "QUERY"] {
+            let pad = d.chevronSlot + d.chevronGap + 10
             let view = MethodRowIcon(method: m).padding(pad).environment(\.sidebarDensity, d).environment(\.colorScheme, .light)
             guard let (size, ink) = inkBox(view) else { bad.append("\(m) not drawn"); continue }
-            let right = ink.maxX - (size.width - pad)
-            rows.append("\(m) \(fmt(ink.width)) right \(fmt(right))")
-            if abs(right) > 0.5 { bad.append("\(m) right edge \(fmt(right))") }
+            // The badge starts where the row's chevron slot would: `methodRoom` before the icon slot's trailing edge.
+            let left = ink.minX - (size.width - pad - d.methodRoom)
+            rows.append("\(m) \(fmt(ink.width)) left \(fmt(left))")
+            if left < -0.5 || left > 1.5 { bad.append("\(m) left edge \(fmt(left))") }
         }
         return (bad, rows)
     }

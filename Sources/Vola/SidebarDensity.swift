@@ -63,14 +63,10 @@ enum SidebarDensity: String, CaseIterable, Sendable {
     }
     static let compactFontSize: CGFloat = 13
     /// A request's method badge (GET, POST…): its text size. Comfortable keeps the badge it always had. The badge is the
-    /// request's icon: right-aligned on the icon slot's trailing edge (`iconWidth`), so its name starts where every
-    /// other row's text of the level does, `iconGap` after it, as every symbol's ink ends there; a badge wider than the
-    /// slot reaches into the chevron slot, which a request leaves empty (`methodRoom`).
+    /// request's icon, left-aligned where the row's chevron would be (a request has none): the badges are of many
+    /// widths, so their common left edge is what shows a request's level; its name starts where every other row's
+    /// text of the level does (`methodRoom`, the room the badge has). The owner's rule (2026-12-14).
     var methodFont: CGFloat { self == .comfortable ? 10 : 9 }
-    /// The space between a method badge's ink and its text frame's trailing edge (the last letter's own margin in the
-    /// bold monospaced font): measured 0.25–1 pt at 9 and 10 pt, so the badge is moved right by its middle
-    /// (`MethodRowIcon`).
-    static let methodInkMargin: CGFloat = 0.5
     /// The room a method badge has: the chevron slot, the space after it and the icon slot.
     var methodRoom: CGFloat { chevronSlot + chevronGap + iconWidth }
     /// A plain list instead of the sidebar list.
@@ -91,8 +87,8 @@ enum SidebarDensity: String, CaseIterable, Sendable {
     /// much space before the slot as after it: the slot starts `chevronGap` after the chevron slot and the row's text
     /// `iconGap` after the slot, so on one level every row's text starts on the same x. The slot is as wide as the
     /// median ink width of the sidebar's symbols (`SidebarSymbol.medianInkWidth`) at the one size they are all drawn
-    /// at (`iconHeight`), to the nearest half point: a narrower symbol has more space on both sides, a wider one
-    /// less, the same on each side (`SidebarSymbolIcon`). The owner's rule (2026-12-14).
+    /// at (`iconHeight`), to the nearest half point: a narrower symbol has more space on both sides, the same on each,
+    /// and one that would be wider is drawn smaller, as wide as the slot (`SidebarSymbol.fontSize`). The owner's rule (2026-12-14).
     var iconWidth: CGFloat { (SidebarSymbol.medianInkWidth * iconHeight * 2).rounded() / 2 }
     var iconHeight: CGFloat {
         switch self {
@@ -358,7 +354,7 @@ private struct SidebarLabelRow<Icon: View, Title: View>: View {
     }
 }
 
-/// A request's row content: its method badge as the icon (right-aligned on the icon slot's trailing edge, see
+/// A request's row content: its method badge as the icon (left-aligned where the chevron would be, see
 /// `SidebarDensity.methodFont`), then `title` where every other row's text starts.
 struct MethodRowLabel<Title: View>: View {
     @Environment(\.sidebarDensity) private var density
@@ -373,16 +369,16 @@ struct MethodRowLabel<Title: View>: View {
     }
 }
 
-/// A request's method badge as its row's icon: right-aligned on the icon slot's trailing edge, moved right by the
-/// letters' own margin (`methodInkMargin`) so that its ink, like every symbol's, ends on that edge.
+/// A request's method badge as its row's icon: left-aligned in its room (`methodRoom`), which starts where the row's
+/// chevron slot does and ends on the icon slot's trailing edge.
 struct MethodRowIcon: View {
     @Environment(\.sidebarDensity) private var density
     let method: String
 
     var body: some View {
         MethodLabel(method: method)
+            .frame(width: density.methodRoom, alignment: .leading)
             .frame(width: density.iconWidth, alignment: .trailing)
-            .offset(x: SidebarDensity.methodInkMargin)
     }
 }
 
