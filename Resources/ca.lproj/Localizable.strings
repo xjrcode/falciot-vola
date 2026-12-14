@@ -732,3 +732,17 @@
 "se esperaba un valor" = "s'esperava un valor";
 "se esperaba , o ] en una lista" = "s'esperava , o ] en una llista";
 "se esperaba , o } en una tabla en línea" = "s'esperava , o } en una taula en línia";
+/* Groups of collections (Groups.swift): one group per collection, the collection picker's filter by group. */
+"Grupo" = "Grup";
+"Sin grupo" = "Sense grup";
+"Sin grupo (menú)" = "Sense grup";
+"Mover al grupo" = "Mou al grup";
+"Grupo nuevo…" = "Grup nou…";
+"Grupo nuevo" = "Grup nou";
+"Renombrar el grupo «%@»…" = "Canvia el nom del grup «%@»…";
+"Renombrar el grupo" = "Canvia el nom del grup";
+"Mostrar todo" = "Mostra-ho tot";
+"Filtrar por grupo" = "Filtra per grup";
+"%d de %d colecciones visibles" = "%d de %d col·leccions visibles";
+"Grupo: %@" = "Grup: %@";
+"grupo de la colección" = "grup de la col·lecció";

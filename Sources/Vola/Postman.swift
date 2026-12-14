@@ -485,6 +485,8 @@ enum Postman {
 
     static func export(_ c: CollectionFile) -> Export {
         var dropped: [String: Int] = [:]
+        // Postman has no groups of collections: left out, and said so.
+        if CollectionGroup.normalized(c.group) != nil { dropped[L("grupo de la colección"), default: 0] += 1 }
         var info = obj([("_postman_id", .string(uuid(from: c.id))), ("name", .string(c.displayName))])
         if let d = c.meta?.description, !d.isEmpty { info["description"] = .string(d) }
         info["schema"] = .string(schema)

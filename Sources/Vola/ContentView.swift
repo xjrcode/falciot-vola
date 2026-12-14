@@ -64,6 +64,10 @@ enum SheetKind: Identifiable {
     case importPaste
     /// "Edit N Requests…" for a sidebar selection.
     case bulkEdit(Set<Selection>)
+    /// "New Group…" for a collection (its id).
+    case newGroup(String)
+    /// "Rename Group “name”…": the group's name (renamed on every collection that has it).
+    case renameGroup(String)
     var id: String {
         switch self {
         case .rename(let i, _): return "rename-\(i)"
@@ -74,6 +78,8 @@ enum SheetKind: Identifiable {
         case .importer: return "import"
         case .importPaste: return "import-paste"
         case .bulkEdit(let items): return "bulk-" + items.map(\.key).sorted().joined(separator: ",")
+        case .newGroup(let i): return "new-group-\(i)"
+        case .renameGroup(let g): return "rename-group-\(g)"
         }
     }
 }
@@ -361,6 +367,16 @@ struct ContentView: View {
                 if let n = new { model.newCollection(name: n) }
                 sheet = nil
             }
+        case .newGroup(let id):
+            NamePrompt(title: L("Grupo nuevo"), text: "") { new in
+                if let n = new { model.setGroup(id, n) }
+                sheet = nil
+            }
+        case .renameGroup(let old):
+            NamePrompt(title: L("Renombrar el grupo"), text: old) { new in
+                if let n = new { model.renameGroup(old, to: n) }
+                sheet = nil
+            }
         case .environments(let id):
             EnvironmentEditor(collectionID: id) { sheet = nil }.environment(model)
         case .cookies(let id):
@@ -403,8 +419,11 @@ func envColor(_ e: SubEnvironment?) -> Color {
 // MARK: - Collection picker (searchable)
 
 /// The collections with a search field on top (Return opens the first match) and the collection commands below.
+/// With groups (`CollectionGroup`): each row shows its collection's group as a pill beside the name, the list is by
+/// group then name, a filter beside the search field lists one group per tick (session only), and the search also
+/// matches group names. A row's context menu moves its collection to a group or renames its group.
 struct CollectionPicker: View {
-    enum Action { case new, rename, export, reveal, delete }
+    enum Action: Equatable { case new, rename, export, reveal, delete, newGroup(String), renameGroup(String) }
     @Environment(AppModel.self) var model
     let close: () -> Void
     let run: (Action) -> Void
@@ -412,22 +431,28 @@ struct CollectionPicker: View {
     @FocusState private var searching: Bool
 
     var body: some View {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        let shown = q.isEmpty ? model.docs : model.docs.filter { $0.file.displayName.localizedCaseInsensitiveContains(q) }
+        let entries = model.collectionEntries
+        let summary = CollectionGroup.summary(entries)
+        let ticked = CollectionGroup.effective(model.collectionGroupFilter, summary)
+        let shown = CollectionGroup.listed(entries, ticked: ticked, query: query)
         VStack(alignment: .leading, spacing: 8) {
-            TextField("Buscar colección", text: $query)
-                .textFieldStyle(.roundedBorder)
-                .focused($searching)
-                .onSubmit { if let first = shown.first { pick(first.id) } }
+            HStack(spacing: 6) {
+                TextField("Buscar colección", text: $query)
+                    .textFieldStyle(.roundedBorder)
+                    .focused($searching)
+                    .onSubmit { if let first = shown.first { pick(first.id) } }
+                groupFilter(summary, ticked: ticked, shown: shown.count)
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(shown) { d in
-                        let selected = d.id == model.selectedCollectionID
-                        Button { pick(d.id) } label: {
+                    ForEach(shown) { e in
+                        let selected = e.id == model.selectedCollectionID
+                        Button { pick(e.id) } label: {
                             HStack(spacing: 8) {
                                 Image(systemName: "shippingbox").foregroundStyle(.secondary)
-                                Text(d.file.displayName).lineLimit(1)
-                                Spacer()
+                                Text(e.name).lineLimit(1)
+                                if let g = e.group { GroupPill(name: g) }
+                                Spacer(minLength: 0)
                                 if selected { Image(systemName: "checkmark").foregroundStyle(Color.brandText) }
                             }
                             .padding(.horizontal, 6).padding(.vertical, 5)
@@ -435,6 +460,9 @@ struct CollectionPicker: View {
                             .background(selected ? Color.brand.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
                         }
                         .buttonStyle(.plain)
+                        .contextMenu {
+                            GroupMenuItems(collectionID: e.id, newGroup: { run(.newGroup(e.id)) }, renameGroup: { g in run(.renameGroup(g)) })
+                        }
                     }
                     if shown.isEmpty { Text("Ninguna colección coincide").foregroundStyle(.secondary).padding(6) }
                 }
@@ -443,8 +471,13 @@ struct CollectionPicker: View {
             Divider()
             VStack(alignment: .leading, spacing: 6) {
                 command("Nueva colección…", "plus", .new)
-                if model.currentDoc != nil {
+                if let d = model.currentDoc {
                     command("Renombrar colección…", "pencil", .rename)
+                    // The current collection's group, like its other commands.
+                    Menu {
+                        GroupMenuItems(collectionID: d.id, newGroup: { run(.newGroup(d.id)) }, renameGroup: { g in run(.renameGroup(g)) })
+                    } label: { Label(L("Grupo"), systemImage: "rectangle.3.group") }
+                    .menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).fixedSize()
                     command("Exportar colecciones…", "square.and.arrow.up", .export)
                     command("Mostrar archivo en Finder", "folder", .reveal)
                     command("Eliminar colección…", "trash", .delete).foregroundStyle(.red)
@@ -456,6 +489,43 @@ struct CollectionPicker: View {
         .padding(12)
         .frame(width: 320)
         .onAppear { searching = true }
+    }
+
+    /// Beside the search field, when some collection has a group: a menu with a "Group" section (one tick per group
+    /// in use, "No group" when some collection has none) and "Show All"; the ticks add up. While it is on, its icon is
+    /// filled and tinted and "shown/total" says how many collections are listed. Session only (`collectionGroupFilter`).
+    @ViewBuilder
+    private func groupFilter(_ summary: CollectionGroup.Summary, ticked: Set<String>, shown: Int) -> some View {
+        let on = !ticked.isEmpty
+        if on || !summary.groups.isEmpty {
+            if on {
+                Text(verbatim: "\(shown)/\(summary.total)")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel(String(format: L("%d de %d colecciones visibles"), shown, summary.total))
+            }
+            Menu {
+                Section(L("Grupo")) {
+                    ForEach(summary.groups, id: \.self) { g in
+                        Toggle(g, isOn: Binding(get: { ticked.contains(CollectionGroup.key(g)) },
+                                                set: { v in model.setGroupFilter(CollectionGroup.key(g), v) }))
+                    }
+                    if summary.ungrouped {
+                        Toggle(L("Sin grupo"), isOn: Binding(get: { ticked.contains(CollectionGroup.noGroupKey) },
+                                                            set: { v in model.setGroupFilter(CollectionGroup.noGroupKey, v) }))
+                    }
+                }
+                Divider()
+                Button("Mostrar todo") { model.collectionGroupFilter = [] }.disabled(!on)
+            } label: {
+                Image(systemName: on ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+            }
+            .menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).fixedSize()
+            .foregroundStyle(on ? AnyShapeStyle(Color.brandText) : AnyShapeStyle(.secondary))
+            .tint(on ? Color.brandText : nil)
+            .help(L("Filtrar por grupo"))
+            .accessibilityLabel(L("Filtrar por grupo"))
+        }
     }
 
     private func pick(_ id: String) { model.switchCollection(id); close() }
