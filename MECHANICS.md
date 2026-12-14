@@ -24,7 +24,7 @@ describes Vola's own behaviour.
 - Merge order: collection headers → folders root→leaf → request headers; disabled or blank names skipped.
 - Case-insensitive names; single-value headers (`proxy-authorization, content-length, content-type, content-encoding, content-location, connection, host, upgrade, range, trailer, authorization`) are replaced by the closer definition; any other repeated header is joined with `", "`.
 - Result sorted by header name.
-- `User-Agent: vola/1.2.0` is added when none is present (can be turned off).
+- `User-Agent: vola/1.2.1` is added when none is present (can be turned off).
 
 ## Authentication
 - An auth object counts only if it has a `type` and is not `disabled: true`; `{}` means inherit.

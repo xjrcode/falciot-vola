@@ -584,7 +584,7 @@ enum EncryptedValue {
 }
 
 enum AppInfo {
-    static let version = "1.2.0"
+    static let version = "1.2.1"
 
     /// "h2" / "http/1.1" (URLSession's protocol names) as the HTTP version token: "HTTP/2", "HTTP/1.1".
     static func httpVersionLabel(_ proto: String) -> String {

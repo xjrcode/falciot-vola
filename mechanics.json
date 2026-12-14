@@ -19,7 +19,7 @@
     {"name": "repeated header joiner", "group": "headers", "value": ", "},
     {"name": "environment layer order", "group": "environments", "value": "base > active sub > folders outer-to-inner"},
     {"name": "save delay after edit", "group": "storage", "value": 0.4, "unit": "s", "estimated": true},
-    {"name": "user agent", "group": "network", "value": "vola/1.2.0", "estimated": true},
+    {"name": "user agent", "group": "network", "value": "vola/1.2.1", "estimated": true},
     {"name": "ctrl-tab order", "group": "tabs", "value": "most recently used; Ctrl-Tab one step back per Tab while Ctrl is held, Ctrl-Shift-Tab the other way, both wrap; Ctrl release moves the tab landed on to the front"},
     {"name": "ctrl-tab new and closed tabs", "group": "tabs", "value": "new tabs enter at the front; closed tabs drop out; not stored across launches"},
     {"name": "positional tab shortcuts", "group": "tabs", "value": "none"},
