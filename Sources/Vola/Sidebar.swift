@@ -372,6 +372,13 @@ struct SidebarList: View {
         Button("Cookies…") { sheet = .cookies(d.id) }
         Button("Renombrar…") { sheet = .rename(d.id, d.file.displayName) }
         GroupMenuItems(collectionID: d.id, newGroup: { sheet = .newGroup(d.id) }, renameGroup: { g in sheet = .renameGroup(g) })
+        // Imported from a URL (SourceSync.swift).
+        if d.file.source != nil {
+            Divider()
+            Button("Actualizar desde la URL") { model.updateFromSource(d.id, manual: true) }
+            Button("Dejar de seguir la URL") { model.stopFollowingSource(d.id) }
+            Divider()
+        }
         Button("Exportar colecciones…") { sheet = .export }
     }
 

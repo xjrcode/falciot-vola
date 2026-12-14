@@ -47,7 +47,18 @@ final class AppModel: ResponseProvider {
     let mcp = MCPServer()
     let gqlSchemas = GQLSchemaStore()
     var docs: [CollectionDoc] = []
-    var selectedCollectionID: String?
+    /// The current collection. Opening one that follows a URL downloads its document again, once per run (SourceSync.swift).
+    var selectedCollectionID: String? {
+        didSet { if let id = selectedCollectionID, id != oldValue, !restoring { followSourceOnOpen(id) } }
+    }
+    /// Following the URL a collection was imported from (SourceSync.swift), for this run only: the collections already
+    /// downloaded again, the downloads running, what the last one found, the requests the person chose to keep.
+    @ObservationIgnored var sourceChecked: Set<String> = []
+    @ObservationIgnored var sourceTasks: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored var sourceKept: [String: Set<String>] = [:]
+    var sourceStatus: [String: SourceStatus] = [:]
+    /// Requests that left their collection's document, waiting for the person to delete or keep them.
+    var sourceRemovals: [SourceRemoval] = []
     /// The active tab. Selecting something in the sidebar opens it as a tab.
     var selection: Selection? {
         didSet {
@@ -141,6 +152,8 @@ final class AppModel: ResponseProvider {
             load(folder: URL(fileURLWithPath: folder))
             restoring = false
             restoreTabs()
+            // The collection shown at launch is opened too (the choices made while restoring were not).
+            if let id = selectedCollectionID { followSourceOnOpen(id) }
         } else if readOnly {
             docs = [CollectionDoc(file: SampleData.collection(), url: URL(fileURLWithPath: "/dev/null"))]
             selectedCollectionID = docs.first?.id
@@ -464,6 +477,8 @@ final class AppModel: ResponseProvider {
             // Vola's own format never carries a secret in the clear: either encrypted with the password or left out.
             var f = Secrets.stripped(d.file)
             f.secrets = nil
+            // The address it follows stays home: an import never takes one (`SourceSync.unfollowed`).
+            f.source = nil
             let values = Secrets.extract(d.file)
             if let password, !password.isEmpty, !values.isEmpty { f.secrets = try SealedSecrets.seal(values, password: password) }
             try YAMLIO.encode(f).write(to: url, atomically: true, encoding: .utf8)
@@ -864,29 +879,38 @@ final class AppModel: ResponseProvider {
     }
 
     func importFile(_ url: URL) {
-        do { received(try Importer.fromFile(url), source: url.lastPathComponent) }
+        do { received(SourceSync.unfollowed(try Importer.fromFile(url)), source: url.lastPathComponent) }
         catch { banner = L("No se pudo importar: ") + error.localizedDescription }
     }
 
     /// Text pasted in the import sheet (cURL commands, or any format Import reads from a file).
     func importText(_ text: String) {
-        do { received(try Importer.fromText(text, name: nil), source: L("texto pegado")) }
+        do { received(SourceSync.unfollowed(try Importer.fromText(text, name: nil)), source: L("texto pegado")) }
         catch { banner = L("No se pudo importar: ") + error.localizedDescription }
     }
 
     /// "Import from a URL": downloads the document and imports it as a file's text would be. The result (or why it
-    /// failed) shows in the banner, as for a file.
-    func importURL(_ typed: String) {
+    /// failed) shows in the banner, as for a file. `name`, when typed, names the collection (else the document's
+    /// title does). An OpenAPI or Swagger document's collection follows the address (SourceSync.swift); it becomes
+    /// the current collection, so its name shows at once in the picker. Returns the download's task (for the self-test).
+    @discardableResult
+    func importURL(_ typed: String, name: String? = nil) -> Task<Void, Never>? {
         guard let url = Importer.documentURL(typed) else {
             banner = L("No se pudo importar: ") + L("La dirección no es una URL http o https.")
-            return
+            return nil
         }
         let host = url.host ?? url.absoluteString
         banner = String(format: L("Descargando de %@…"), host)
-        Task { @MainActor in
+        return Task { @MainActor in
             do {
                 let text = try await Importer.download(url)
-                received(try Importer.fromText(text, name: host, documentURL: url), source: host)
+                let rep = SourceSync.followed(try Importer.fromText(text, name: host, documentURL: url), url: url, name: name)
+                // Just downloaded: not again when it is opened in this run (`apply` may already make it the current one).
+                for c in rep.collections where c.source != nil { sourceChecked.insert(c.id) }
+                received(rep, source: host)
+                if rep.collections.count == 1, let id = rep.collections.first?.id, docs.contains(where: { $0.id == id }) {
+                    switchCollection(id)
+                }
             } catch {
                 banner = L("No se pudo importar: ") + error.localizedDescription
             }

@@ -1068,6 +1068,10 @@ enum SelfTest {
         for r in surface.results { check(r.ok, r.what) }
         // Import from a URL: addresses, servers resolved against it, a download from a loopback server (SelfTestImportURL.swift).
         for r in await SelfTestImportURL.run() { check(r.ok, r.what) }
+        // A collection that follows the URL it came from: the name, the file, the comparison, an end-to-end update (SelfTestSourceSync.swift).
+        let source = await SelfTestSourceSync.run(folder: folder)
+        for line in source.info { print(line) }
+        for r in source.results { check(r.ok, r.what) }
         // The title bar's double-click on the empty top band, in a window never shown (SelfTestTitleBar.swift).
         for r in await SelfTestTitleBar.run() { check(r.ok, r.what) }
         // Several requests at once: bulk edit, duplicate, move, delete; the sidebar's multiple selection (SelfTestBulkEdit.swift).

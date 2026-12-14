@@ -35,6 +35,8 @@ enum Importer {
         var skippedEntries = 0
         /// Other notes for the banner, already in the person's language (Hoppscotch).
         var notes: [String] = []
+        /// The text was an OpenAPI or Swagger document: what "Import from a URL" keeps up to date (SourceSync.swift).
+        var openAPI = false
     }
 
     static var insomniaDataFolder: URL {
@@ -67,7 +69,6 @@ enum Importer {
         return convert(docs)
     }
 
-    /// Reads only the picked file, and only up to `ImportLimits.maxFileSize`.
     /// The address typed in "Import from a URL": http or https with a host; without a scheme, https.
     static func documentURL(_ typed: String) -> URL? {
         var s = typed.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -97,6 +98,7 @@ enum Importer {
         return text
     }
 
+    /// Reads only the picked file, and only up to `ImportLimits.maxFileSize`.
     static func fromFile(_ url: URL) throws -> Report {
         if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > ImportLimits.maxFileSize { throw ImportLimits.tooLarge() }
         let data = try Data(contentsOf: url)

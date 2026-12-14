@@ -571,6 +571,8 @@ struct CollectionEditor: View {
             if let d = model.docs.first(where: { $0.id == collectionID }) {
                 let reqs = (d.file.collection ?? []).allRequests.count
                 Text("\(reqs) peticiones · archivo \(d.url.lastPathComponent)").foregroundStyle(.secondary)
+                // Imported from a URL: the address it follows (SourceSync.swift).
+                if let address = d.file.source?.url { CollectionSourceRow(collectionID: collectionID, address: address) }
             }
             Picker("", selection: $view.collectionTab) {
                 Text("Cabeceras comunes").tag(0); Text("Autenticación común").tag(1); Text("Notas").tag(2)

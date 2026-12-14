@@ -588,6 +588,9 @@ struct CollectionFile: Codable, Equatable, Sendable {
     var headers: [KV]?
     var scripts: Scripts?
     var authentication: JSONValue?
+    /// The address the collection was imported from and follows (`CollectionSource`, SourceSync.swift). Written only
+    /// when set, after `authentication`, so a collection without one is written exactly as before.
+    var source: CollectionSource?
     /// Only in an exported file: the secret values, encrypted with a password (see `SealedSecrets`).
     var secrets: JSONValue?
 
@@ -595,7 +598,7 @@ struct CollectionFile: Codable, Equatable, Sendable {
     var displayName: String { name ?? L("Sin nombre") }
 
     enum CodingKeys: String, CodingKey {
-        case type, schema_version, name, group, meta, collection, cookies, cookieJar, environments, headers, scripts, authentication, secrets
+        case type, schema_version, name, group, meta, collection, cookies, cookieJar, environments, headers, scripts, authentication, source, secrets
     }
 
     init() {}
@@ -617,6 +620,8 @@ struct CollectionFile: Codable, Equatable, Sendable {
         headers = try c.decodeIfPresent([KV].self, forKey: .headers)
         scripts = try c.decodeIfPresent(Scripts.self, forKey: .scripts)
         authentication = try c.decodeIfPresent(JSONValue.self, forKey: .authentication)
+        // Never an error: a source of another shape (a hand-edited file) is none.
+        source = (try? c.decodeIfPresent(CollectionSource.self, forKey: .source)) ?? nil
         secrets = try? c.decodeIfPresent(JSONValue.self, forKey: .secrets)
     }
 
@@ -633,7 +638,38 @@ struct CollectionFile: Codable, Equatable, Sendable {
         try c.encodeIfPresent(headers, forKey: .headers)
         try c.encodeIfPresent(scripts, forKey: .scripts)
         try c.encodeIfPresent(authentication, forKey: .authentication)
+        try c.encodeIfPresent(source, forKey: .source)
         try c.encodeIfPresent(secrets, forKey: .secrets)
+    }
+}
+
+/// Where a collection imported from a URL came from, and what the document had the last time it was read (at the
+/// import, or at the last update): each operation by its key (`SourceSync.key`, `METHOD url` as the importer writes
+/// it) with the request it made here. An update adds what is new in the document and asks before deleting what left
+/// it (SourceSync.swift). In the file:
+///
+///     source:
+///       url: https://api.example.test/openapi.json
+///       operations:
+///       - key: GET {{ _.base_url }}/items
+///         request: req_…
+struct CollectionSource: Codable, Equatable, Sendable {
+    var url: String
+    var operations: [Operation]?
+
+    struct Operation: Codable, Equatable, Sendable {
+        var key: String
+        /// The request the operation made in this collection; nil when there is none (the person deleted it, or the
+        /// collection already had a request of that key that the import did not make).
+        var request: String?
+    }
+
+    init(url: String, operations: [Operation]? = nil) { self.url = url; self.operations = operations }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        url = try c.decode(String.self, forKey: .url)
+        // A list that is not one of operations (a hand-edited file) is no list: the next update starts afresh.
+        operations = (try? c.decodeIfPresent([Operation].self, forKey: .operations)) ?? nil
     }
 }
 

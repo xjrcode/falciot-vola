@@ -226,6 +226,8 @@ struct ContentView: View {
             SecretImportPrompt(pending: p).environment(model)
         }
         .overlay(alignment: .bottom) { bannerView }
+        // Requests that left the document of a collection's URL: delete or keep (SourceSync.swift). Not over a sheet.
+        .modifier(SourceRemovalAlert(blocked: sheet != nil))
         .alert(L("¿Permitir que la petición lea este archivo?"),
                isPresented: fileApprovalShown,
                presenting: model.fileApproval) { a in
@@ -410,9 +412,9 @@ struct ContentView: View {
                 if let text { model.importText(text) }
             }
         case .importURL:
-            ImportURLSheet { text in
+            ImportURLSheet { text, name in
                 sheet = nil
-                if let text { model.importURL(text) }
+                if let text { model.importURL(text, name: name) }
             }
         case .export:
             ExportPicker(preselected: model.selectedCollectionID) { ids, format, password in
@@ -833,24 +835,30 @@ struct ImportPasteSheet: View {
 }
 
 /// The address of an OpenAPI or Swagger document to download and import (what a server publishes at `/openapi.json`,
-/// `/v3/api-docs`, `/docs-json` and the like). One GET, without cookies or stored credentials.
+/// `/v3/api-docs`, `/docs-json` and the like). One GET, without cookies or stored credentials. The collection's name
+/// is optional: left empty, the document's title (`info.title`) names it. The collection then follows the address
+/// (SourceSync.swift).
 struct ImportURLSheet: View {
-    let done: (String?) -> Void
+    let done: (_ url: String?, _ name: String) -> Void
     @State private var text = ""
+    @State private var name = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Importar desde una URL").font(.headline)
-            Text("La dirección de una especificación OpenAPI o Swagger, en JSON o YAML. Se descarga una vez, sin cookies ni credenciales; si el documento no dice el servidor, se usa el de la dirección.")
+            Text("La dirección de una especificación OpenAPI o Swagger, en JSON o YAML, sin cookies ni credenciales; si el documento no dice el servidor, se usa el de la dirección. La colección la recuerda: cada vez que se abre se vuelve a descargar y se añaden las operaciones nuevas.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             TextField("https://api.example.com/openapi.json", text: $text)
                 .textFieldStyle(.roundedBorder)
                 .font(MonoFont.ui())
-                .onSubmit { if valid { done(text) } }
+                .onSubmit(submit)
+            TextField("Nombre de la colección (vacío: el título del documento)", text: $name)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit(submit)
             HStack {
                 Spacer()
-                Button("Cancelar") { done(nil) }.keyboardShortcut(.cancelAction)
-                Button("Importar") { done(text) }
+                Button("Cancelar") { done(nil, "") }.keyboardShortcut(.cancelAction)
+                Button("Importar", action: submit)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!valid)
             }
@@ -860,6 +868,7 @@ struct ImportURLSheet: View {
     }
 
     private var valid: Bool { Importer.documentURL(text) != nil }
+    private func submit() { if valid { done(text, name) } }
 }
 
 /// Choose which collections to export and in which format (Vola's own, Insomnia v5 YAML or Postman v2.1 JSON).

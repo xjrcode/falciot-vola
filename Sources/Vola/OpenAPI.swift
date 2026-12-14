@@ -383,6 +383,7 @@ enum OpenAPI {
 
     static func importDocument(_ root: JSONValue, documentURL: URL? = nil) -> Importer.Report {
         var rep = Importer.Report()
+        rep.openAPI = true
         let swagger2 = root["swagger"] != nil
         var doc = Doc(root: root, swagger2: swagger2)
         rep.skippedRefs = remoteRefs(root)

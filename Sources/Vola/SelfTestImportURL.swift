@@ -64,11 +64,20 @@ enum SelfTestImportURL {
     }
 }
 
-/// A one-document HTTP server on 127.0.0.1 for the test above: any path but `/missing` answers the document.
-final class LoopbackHTTP: @unchecked Sendable {
+/// A one-document HTTP server on 127.0.0.1 for the tests of "Import from a URL": any path but `/missing` answers the
+/// document, which a test can change (`serve`); it counts the requests it answered.
+final class LoopbackHTTP: @unchecked Sendable {   // the document and the count behind `lock`
     let fd: Int32
     let port: Int
+    private let lock = NSLock()
+    private var body: [UInt8] = []
+    private var answered = 0
     private init(fd: Int32, port: Int) { self.fd = fd; self.port = port }
+
+    /// The document the next requests get.
+    func serve(_ document: String) { lock.withLock { body = Array(document.utf8) } }
+    /// Requests answered so far.
+    var requests: Int { lock.withLock { answered } }
 
     static func start(document: String) -> LoopbackHTTP? {
         let fd = socket(AF_INET, SOCK_STREAM, 0)
@@ -87,7 +96,7 @@ final class LoopbackHTTP: @unchecked Sendable {
         }
         guard bound == 0, named == 0, listen(fd, 8) == 0 else { close(fd); return nil }
         let server = LoopbackHTTP(fd: fd, port: Int(UInt16(bigEndian: addr.sin_port)))
-        let body = Array(document.utf8)
+        server.serve(document)
         Thread.detachNewThread {
             while true {
                 let client = accept(fd, nil, nil)
@@ -96,6 +105,7 @@ final class LoopbackHTTP: @unchecked Sendable {
                 let n = read(client, &buf, buf.count)
                 let request = n > 0 ? String(decoding: buf[0..<n], as: UTF8.self) : ""
                 let missing = request.hasPrefix("GET /missing")
+                let body = server.lock.withLock { server.answered += 1; return server.body }
                 let payload = missing ? Array("not found".utf8) : body
                 let status = missing ? "404 Not Found" : "200 OK"
                 let type = missing ? "text/plain" : "application/json"

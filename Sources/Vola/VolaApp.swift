@@ -181,8 +181,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             break
         }
         try? await Task.sleep(for: .milliseconds(1500))
+        // `--ui-demo-shots <folder>`: each visible window (a sheet is a window of its own) also drawn by the app itself to
+        // `<folder>/window-<number>.png`, where `screencapture -l` cannot be used (no screen recording permission).
+        let args = CommandLine.arguments
+        let shots = args.firstIndex(of: "--ui-demo-shots").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
         for w in NSApp.windows where w.isVisible {
             print("UIDEMO window=\(w.windowNumber) class=\(type(of: w)) frame=\(NSStringFromRect(w.frame)) key=\(w.isKeyWindow) active=\(NSApp.isActive)")
+            if let shots { saveWindowPNG(w, to: shots + "/window-\(w.windowNumber).png") }
         }
         fflush(stdout)
         // Time for the pictures, then quit (no one has to stop the process).

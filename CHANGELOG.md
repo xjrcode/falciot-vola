@@ -2,6 +2,11 @@
 
 What changed in each version of Vola. The section of the version being built is published as the notes of its release.
 
+## 1.3.2
+
+- **Import from a URL.** An OpenAPI or Swagger document can be imported from its address, and the collection can be given a name there (otherwise it takes the document's title). The imported collection opens at once.
+- **Collections that stay up to date.** A collection imported from a URL remembers it. Each time it is opened, the document is downloaded again in the background and new endpoints are added to it; your own changes are never touched. Endpoints that were removed are listed, and you choose whether to delete their requests. The address, "Update from URL" and "Stop Following URL" are in the collection's page and its menu.
+
 ## 1.3.1
 
 - **Clearer panels.** The request header, the response's status line with its tabs, and the bar under the response are now drawn on a grey surface, so each area is easier to tell apart. Buttons and pop-ups on it are light keys.
