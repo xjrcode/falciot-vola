@@ -377,7 +377,7 @@
 " %d entorno(s) en archivos aparte, junto a la colección." = " %d environment(s) in separate files, next to the collection.";
 " Sin equivalente en Postman, no exportado: " = " No Postman equivalent, not exported: ";
 "Exportada a %@ (Postman v2.1)." = "Exported to %@ (Postman v2.1).";
-"Selecciona una colección antes de importar un entorno de Postman." = "Select a collection before importing a Postman environment.";
+"Selecciona una colección antes de importar un entorno." = "Select a collection before importing an environment.";
 "Entorno «%@» añadido a «%@»." = "Environment “%@” added to “%@”.";
 " Autenticación sin equivalente (la petición hereda): " = " Authentication with no equivalent (the request inherits): ";
 "Colección Postman v2.1: se importa tal cual en Postman y en RapidAPI. Los entornos se escriben al lado." = "Postman v2.1 collection: Postman and RapidAPI import it as it is. Environments are written next to it.";
@@ -613,8 +613,8 @@
 "El archivo es demasiado grande para importarlo (máximo %d MB)." = "The file is too large to import (%d MB at most).";
 "El archivo está anidado a demasiada profundidad para importarlo." = "The file is nested too deeply to import.";
 "El YAML se expande a demasiados valores (alias repetidos) para importarlo." = "The YAML expands to too many values (repeated aliases) to import.";
-"El JSON no es una exportación de Insomnia, una colección o entorno de Postman, una especificación OpenAPI o Swagger ni un archivo HAR." = "The JSON is not an Insomnia export, a Postman collection or environment, an OpenAPI or Swagger specification or a HAR file.";
-"Formato no reconocido. Se aceptan exportaciones de Insomnia (JSON v4 o YAML v5), colecciones de Postman v2, documentos de RapidAPI (.paw), especificaciones OpenAPI 3 y Swagger 2 (JSON o YAML), comandos cURL, archivos HAR y WSDL 1.1." = "Unrecognised format. Insomnia exports (JSON v4 or YAML v5), Postman v2 collections, RapidAPI documents (.paw), OpenAPI 3 and Swagger 2 specifications (JSON or YAML), cURL commands, HAR files and WSDL 1.1 are accepted.";
+"El JSON no es una exportación de Insomnia o Hoppscotch, una colección o entorno de Postman, una especificación OpenAPI o Swagger ni un archivo HAR." = "The JSON is not an Insomnia or Hoppscotch export, a Postman collection or environment, an OpenAPI or Swagger specification or a HAR file.";
+"Formato no reconocido. Se aceptan exportaciones de Insomnia (JSON v4 o YAML v5), colecciones de Postman v2, colecciones y entornos de Hoppscotch, documentos de RapidAPI (.paw), especificaciones OpenAPI 3 y Swagger 2 (JSON o YAML), comandos cURL, archivos HAR y WSDL 1.1." = "Unrecognised format. Insomnia exports (JSON v4 or YAML v5), Postman v2 collections, Hoppscotch collections and environments, RapidAPI documents (.paw), OpenAPI 3 and Swagger 2 specifications (JSON or YAML), cURL commands, HAR files and WSDL 1.1 are accepted.";
 "Otros" = "Other";
 "No se encontró ningún comando curl con una URL." = "No curl command with a URL was found.";
 "El XML declara un DTD (<!DOCTYPE> o <!ENTITY>) y no se importa: un WSDL no lo necesita." = "The XML declares a DTD (<!DOCTYPE> or <!ENTITY>) and is not imported: a WSDL does not need one.";
@@ -641,7 +641,7 @@
 " %d expansión(es) de shell ($(…), `…`, $VAR) quedan como texto: no se ejecutan; revisa esos valores." = " %d shell expansion(s) ($(…), `…`, $VAR) are kept as text: they are not run; check those values.";
 " Opciones de curl sin uso aquí (ignoradas): " = " curl options with no use here (ignored): ";
 " %d entrada(s) del HAR sin URL o por encima del límite no se han importado." = " HAR entries not imported (no URL, or over the limit): %d.";
-"Trae colecciones de Vola, Insomnia, Postman o RapidAPI, especificaciones OpenAPI y Swagger, comandos cURL, archivos HAR y servicios WSDL; exporta a Vola, Insomnia o Postman. También en el menú Archivo." = "Bring in collections from Vola, Insomnia, Postman or RapidAPI, OpenAPI and Swagger specifications, cURL commands, HAR files and WSDL services; export to Vola, Insomnia or Postman. Also in the File menu.";
+"Trae colecciones de Vola, Insomnia, Postman, Hoppscotch o RapidAPI, especificaciones OpenAPI y Swagger, comandos cURL, archivos HAR y servicios WSDL; exporta a Vola, Insomnia o Postman. También en el menú Archivo." = "Bring in collections from Vola, Insomnia, Postman, Hoppscotch or RapidAPI, OpenAPI and Swagger specifications, cURL commands, HAR files and WSDL services; export to Vola, Insomnia or Postman. Also in the File menu.";
 /* Several requests selected in the sidebar (bulk edit). */
 "Editar 1 petición" = "Edit 1 Request";
 "Editar %d peticiones" = "Edit %d Requests";
@@ -746,3 +746,23 @@
 "%d de %d colecciones visibles" = "%d of %d collections shown";
 "Grupo: %@" = "Group: %@";
 "grupo de la colección" = "collection group";
+
+/* Import of Hoppscotch collections and environments (Hoppscotch.swift) */
+"Colecciones (REST y GraphQL) y entornos exportados desde Hoppscotch (.json), de cualquier versión de su formato hasta la actual. Los valores secretos no vienen en la exportación: llegan marcados como secretos y vacíos." = "Collections (REST and GraphQL) and environments exported from Hoppscotch (.json), in any version of its format up to the current one. Secret values are not in the export: they arrive marked secret and empty.";
+"Colección o entorno exportado de Hoppscotch (.json)." = "Collection or environment exported from Hoppscotch (.json).";
+"La exportación de Hoppscotch está vacía." = "The Hoppscotch export is empty.";
+"El JSON no es una exportación de Hoppscotch (colecciones o entornos)." = "The JSON is not a Hoppscotch export (collections or environments).";
+"El archivo de Hoppscotch usa la versión %d de su formato de %@, más nueva que las que lee Vola (hasta la %d). No se ha importado nada." = "The Hoppscotch file uses version %d of its %@ format, newer than the ones Vola reads (up to %d). Nothing was imported.";
+"El archivo de Hoppscotch tiene una versión de formato que Vola no reconoce (%@: %@). No se ha importado nada." = "The Hoppscotch file has a format version Vola does not recognise (%@: %@). Nothing was imported.";
+"petición REST" = "REST request";
+"petición GraphQL" = "GraphQL request";
+"entorno" = "environment";
+"%d variable(s) secretas llegan vacías (Hoppscotch no exporta su valor): escríbelas de nuevo." = "%d secret variable(s) arrive empty (Hoppscotch does not export their values): type them again.";
+"%d autenticación(es) desactivadas en Hoppscotch llegan como «Sin autenticación», que es lo que allí se enviaba." = "%d authentication(s) turned off in Hoppscotch arrive as «No auth», which is what was sent there.";
+"%d OAuth 2.0 que ponían el token en la URL lo envían aquí en la cabecera Authorization." = "%d OAuth 2.0 setting(s) that put the token in the URL send it here in the Authorization header.";
+"%d OAuth 2.0 con opciones sin equivalente (parámetros avanzados, id_token, descubrimiento OIDC) llegan sin ellas." = "%d OAuth 2.0 setting(s) with options that have no equivalent (advanced parameters, id_token, OIDC discovery) arrive without them.";
+"%d archivo(s) (cuerpos binarios y partes multipart) no vienen en la exportación de Hoppscotch: elígelos de nuevo." = "%d file(s) (binary bodies and multipart parts) are not in the Hoppscotch export: choose them again.";
+"%d tipo(s) de contenido de partes multipart se pierden: aquí no se guardan por parte." = "%d content type(s) of multipart parts are lost: they are not kept per part here.";
+"%d variable(s) de petición se escriben en su petición, donde se usan: aquí no hay variables por petición." = "%d request variable(s) are written into their request where they are used: there are no per-request variables here.";
+"%d respuesta(s) guardadas como ejemplo no se importan." = "%d response(s) saved as examples are not imported.";
+"Variables dinámicas de Hoppscotch sin equivalente (quedan como texto): %@." = "Hoppscotch dynamic variables with no equivalent (kept as text): %@.";

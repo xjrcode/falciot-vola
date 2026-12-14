@@ -3,7 +3,8 @@ import Yams
 
 /// Imports from the installed Insomnia database (NeDB files), Insomnia v4 JSON exports, v5 YAML files, Postman v2
 /// files (see `Postman`), RapidAPI documents (see `Paw`), OpenAPI 3 / Swagger 2 (`OpenAPI`), cURL commands (`Curl`),
-/// HAR archives (`HAR`) and WSDL 1.1 (`WSDL`). The format is read from the content, never from the file name.
+/// HAR archives (`HAR`), WSDL 1.1 (`WSDL`) and Hoppscotch collections and environments (`Hoppscotch`). The format is
+/// read from the content, never from the file name.
 enum Importer {
     struct Report {
         var collections: [CollectionFile] = []
@@ -32,6 +33,8 @@ enum Importer {
         var shellExpansions = 0
         /// HAR entries left out (no URL, or past `ImportLimits.maxRequests`).
         var skippedEntries = 0
+        /// Other notes for the banner, already in the person's language (Hoppscotch).
+        var notes: [String] = []
     }
 
     static var insomniaDataFolder: URL {
@@ -99,7 +102,15 @@ enum Importer {
             }
             if OpenAPI.isDocument(json) { return OpenAPI.importDocument(json) }
             if HAR.isArchive(json) { return HAR.importArchive(json, name: name) }
-            throw RenderError(message: L("El JSON no es una exportación de Insomnia, una colección o entorno de Postman, una especificación OpenAPI o Swagger ni un archivo HAR."))
+            if Hoppscotch.isExport(json) { return try Hoppscotch.importJSON(json) }
+            throw RenderError(message: L("El JSON no es una exportación de Insomnia o Hoppscotch, una colección o entorno de Postman, una especificación OpenAPI o Swagger ni un archivo HAR."))
+        }
+        if trimmed.hasPrefix("[") {
+            // A JSON list: only Hoppscotch writes one (its collections or its environments).
+            try ImportLimits.checkJSONDepth(trimmed)
+            let json = try OrderedJSON.parse(trimmed)
+            if Hoppscotch.isExport(json) { return try Hoppscotch.importJSON(json) }
+            throw RenderError(message: L("El JSON no es una exportación de Hoppscotch (colecciones o entornos)."))
         }
         if trimmed.hasPrefix("<") { return try WSDL.importDocument(trimmed, name: name) }
         if Curl.looksLikeCurl(trimmed) { return try Curl.importText(trimmed, name: name) }
@@ -114,7 +125,7 @@ enum Importer {
             let json = try ImportLimits.yamlValue(text)
             if OpenAPI.isDocument(json) { return OpenAPI.importDocument(json) }
         }
-        throw RenderError(message: L("Formato no reconocido. Se aceptan exportaciones de Insomnia (JSON v4 o YAML v5), colecciones de Postman v2, documentos de RapidAPI (.paw), especificaciones OpenAPI 3 y Swagger 2 (JSON o YAML), comandos cURL, archivos HAR y WSDL 1.1."))
+        throw RenderError(message: L("Formato no reconocido. Se aceptan exportaciones de Insomnia (JSON v4 o YAML v5), colecciones de Postman v2, colecciones y entornos de Hoppscotch, documentos de RapidAPI (.paw), especificaciones OpenAPI 3 y Swagger 2 (JSON o YAML), comandos cURL, archivos HAR y WSDL 1.1."))
     }
 
     // MARK: conversion

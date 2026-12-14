@@ -676,15 +676,16 @@ struct EnvRow: Identifiable {
 }
 
 /// Postman keeps collections in its account (they come as exported files) and RapidAPI in documents the person saves.
+/// Hoppscotch keeps them in the browser or its own server: they come as its exported JSON files.
 /// OpenAPI / Swagger, cURL, HAR and WSDL are formats, not apps: they come as files (cURL also pasted).
 enum ImportSource: String, CaseIterable, Identifiable {
-    case vola = "Vola", insomnia = "Insomnia", postman = "Postman", rapidapi = "RapidAPI"
+    case vola = "Vola", insomnia = "Insomnia", postman = "Postman", hoppscotch = "Hoppscotch", rapidapi = "RapidAPI"
     case openapi = "OpenAPI · Swagger", curl = "cURL", har = "HAR", wsdl = "WSDL"
     var id: String { rawValue }
 
     var detected: Bool {
         switch self {
-        case .vola, .openapi, .curl, .har, .wsdl: return false
+        case .vola, .hoppscotch, .openapi, .curl, .har, .wsdl: return false
         case .insomnia: return FileManager.default.fileExists(atPath: Importer.insomniaDataFolder.path)
         case .postman: return NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.postmanlabs.mac") != nil
         case .rapidapi: return NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.luckymarmot.Paw") != nil
@@ -695,6 +696,7 @@ enum ImportSource: String, CaseIterable, Identifiable {
         case .vola: return "Colecciones exportadas desde Vola (.yaml). Si el archivo trae secretos cifrados, se pide la contraseña; también se puede importar sin ellos."
         case .insomnia: return "Lee las colecciones de la instalación de este Mac, sin modificarla. También acepta sus exportaciones (JSON v4 o YAML v5)."
         case .postman: return "Postman guarda las colecciones en su cuenta: expórtalas allí (⋯ › Export › Collection v2.1) y elige el archivo. También acepta entornos."
+        case .hoppscotch: return "Colecciones (REST y GraphQL) y entornos exportados desde Hoppscotch (.json), de cualquier versión de su formato hasta la actual. Los valores secretos no vienen en la exportación: llegan marcados como secretos y vacíos."
         case .rapidapi: return "Elige el documento .paw (la app se llamaba Paw). Se leen peticiones, carpetas, cabeceras, parámetros y entornos."
         case .openapi: return "Especificaciones OpenAPI 3.0 y 3.1 y Swagger 2.0, en JSON o YAML: una petición por operación, carpetas por etiqueta y el servidor como variable base_url. Las referencias a otros archivos no se siguen."
         case .curl: return "Uno o varios comandos curl, pegados o en un archivo de texto. Solo se lee el texto: no se ejecuta nada."
@@ -707,6 +709,7 @@ enum ImportSource: String, CaseIterable, Identifiable {
         case .vola: return "Colección exportada de Vola (.yaml)."
         case .insomnia: return "Exportación de Insomnia (JSON v4 o YAML v5)."
         case .postman: return "Colección o entorno exportado de Postman (.json)."
+        case .hoppscotch: return "Colección o entorno exportado de Hoppscotch (.json)."
         case .rapidapi: return "Documento de RapidAPI (.paw)."
         case .openapi: return "Especificación OpenAPI o Swagger (.json, .yaml)."
         case .curl: return "Comandos curl en un archivo de texto."
@@ -718,7 +721,7 @@ enum ImportSource: String, CaseIterable, Identifiable {
         switch self {
         case .vola: return [.yaml, UTType(filenameExtension: "yml") ?? .yaml]
         case .insomnia: return [.json, .yaml, UTType(filenameExtension: "yml") ?? .yaml]
-        case .postman: return [.json]
+        case .postman, .hoppscotch: return [.json]
         case .rapidapi: return [UTType(filenameExtension: "paw") ?? .data]
         case .openapi: return [.json, .yaml, UTType(filenameExtension: "yml") ?? .yaml]
         case .curl: return [.plainText, .shellScript, UTType(filenameExtension: "curl") ?? .plainText]
@@ -740,7 +743,9 @@ struct ImportAssistant: View {
             Text("Importar colecciones").font(.headline)
             Text("Lo importado se copia a tu carpeta de datos; la otra aplicación no se toca.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            VStack(spacing: 0) {
+            // The list scrolls: with every source it is taller than a small window.
+            ScrollView {
+              VStack(spacing: 0) {
                 ForEach(Array(ImportSource.allCases.enumerated()), id: \.element) { i, source in
                     if i > 0 { Divider() }
                     HStack(alignment: .top, spacing: 12) {
@@ -767,7 +772,10 @@ struct ImportAssistant: View {
                     }
                     .padding(.vertical, 10).padding(.horizontal, 12)
                 }
+              }
             }
+            .frame(maxHeight: 460)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.primary.opacity(0.12)))
             HStack {
                 Spacer()
@@ -775,7 +783,8 @@ struct ImportAssistant: View {
             }
         }
         .padding(18)
-        .frame(width: 520)        .onAppear { installed = Set(ImportSource.allCases.filter(\.detected)) }
+        .frame(width: 520)
+        .onAppear { installed = Set(ImportSource.allCases.filter(\.detected)) }
     }
 }
 

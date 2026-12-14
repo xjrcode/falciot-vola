@@ -940,16 +940,21 @@ final class AppModel: ResponseProvider {
     private func apply(_ rep: Importer.Report, source: String) {
         guard let folder = dataFolderURL, !readOnly else { return }
         if !rep.environments.isEmpty, rep.collections.isEmpty {
-            guard let d = currentDoc else { banner = L("Selecciona una colección antes de importar un entorno de Postman."); return }
+            guard let d = currentDoc else { banner = L("Selecciona una colección antes de importar un entorno."); return }
             var env = d.file.environments ?? Environments()
             var subs = env.subEnvironments ?? []
             for e in rep.environments {
-                if let i = subs.firstIndex(where: { $0.name == e.name }) { subs[i].data = e.data } else { subs.append(e) }
+                if let i = subs.firstIndex(where: { $0.name == e.name }) {
+                    subs[i].data = e.data
+                    // Variables the file marks secret stay secret here (Hoppscotch); marks already set are kept.
+                    if let k = e.confidentialKeys { subs[i].confidentialKeys = Array(Set(subs[i].confidentialKeys ?? []).union(k)).sorted() }
+                } else { subs.append(e) }
             }
             env.subEnvironments = subs
             d.file.environments = env
             persist(d); revision += 1
             banner = String(format: L("Entorno «%@» añadido a «%@»."), rep.environments.map { $0.name }.joined(separator: ", "), d.file.displayName)
+                + rep.notes.map { " " + $0 }.joined()
             return
         }
         var added = 0, replaced = 0, notCarried = 0, notOpened = 0
@@ -1016,6 +1021,7 @@ final class AppModel: ResponseProvider {
         if rep.skippedEntries > 0 {
             msg += String(format: L(" %d entrada(s) del HAR sin URL o por encima del límite no se han importado."), rep.skippedEntries)
         }
+        for note in rep.notes { msg += " " + note }
         let encrypted = rep.collections.reduce(0) { $0 + ((try? YAMLIO.encode($1))?.components(separatedBy: EncryptedValue.importedPrefix).count ?? 1) - 1 }
         if encrypted > 0 {
             msg += String(format: L(" Atención: %d valor(es) secretos vienen cifrados por la aplicación de origen y no se pueden usar: vuelve a escribirlos o usa variables de entorno."), encrypted)
