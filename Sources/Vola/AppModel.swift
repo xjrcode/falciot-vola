@@ -86,6 +86,9 @@ final class AppModel: ResponseProvider {
     /// The rows selected in the sidebar (several with ⌘-click / ⇧-click), mirrored by `ContentView` for the menu bar's
     /// "Edit N Requests…". The tabs still follow `selection`.
     var sidebarItems: Set<Selection> = []
+    /// The collection picker's group filter: the ticked groups' keys (`CollectionGroup.key`; `CollectionGroup.noGroupKey`
+    /// for the collections in no group). For this session only, never saved: nothing is hidden at the next launch.
+    var collectionGroupFilter: Set<String> = []
     /// Quick requests (not part of any collection), one per open quick tab, by draft id. Every send is also
     /// kept in "Quick Requests". A draft lives as long as its tab.
     var quickDrafts: [String: Request] = [:]

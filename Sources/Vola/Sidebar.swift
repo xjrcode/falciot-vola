@@ -282,7 +282,13 @@ struct SidebarList: View {
             .task {
                 guard UIDemoOpen.target != nil else { return }
                 try? await Task.sleep(for: .milliseconds(700))
-                if UIDemoOpen.wants("collections") { showCollections = true }
+                if UIDemoOpen.wants("collections") {
+                    // `open:collections:<group>,<group>`: the picker's group filter on with those ticked (`-`: No group).
+                    for n in (uiDemo?.count ?? 0) > 2 ? (uiDemo?[2] ?? "").split(separator: ",").map(String.init) : [] {
+                        model.setGroupFilter(n == "-" ? CollectionGroup.noGroupKey : CollectionGroup.key(n), true)
+                    }
+                    showCollections = true
+                }
                 if UIDemoOpen.wants("environments"), let id = model.currentDoc?.id { sheet = .environments(id) }
                 if UIDemoOpen.wants("import") { sheet = .importer }
                 if UIDemoOpen.wants("import-paste") { sheet = .importPaste }
@@ -307,6 +313,8 @@ struct SidebarList: View {
                     case .export: sheet = .export
                     case .reveal: NSWorkspace.shared.activateFileViewerSelecting([d.url])
                     case .delete: confirmDeleteCollection(d)
+                    case .newGroup(let id): sheet = .newGroup(id)
+                    case .renameGroup(let g): sheet = .renameGroup(g)
                     }
                 }
                 .environment(model)
@@ -362,6 +370,7 @@ struct SidebarList: View {
         Button("Entornos…") { sheet = .environments(d.id) }
         Button("Cookies…") { sheet = .cookies(d.id) }
         Button("Renombrar…") { sheet = .rename(d.id, d.file.displayName) }
+        GroupMenuItems(collectionID: d.id, newGroup: { sheet = .newGroup(d.id) }, renameGroup: { g in sheet = .renameGroup(g) })
         Button("Exportar colecciones…") { sheet = .export }
     }
 

@@ -336,6 +336,7 @@ enum InsomniaFormat {
         doc["type"] = .string(collectionType)
         doc["schema_version"] = .string("5.1")
         doc["name"] = .string(c.displayName)
+        // The collection's group is not written: Insomnia has no groups of collections.
         doc["meta"] = meta(c.meta, prefix: "wrk", isPrivate: false)
         doc["collection"] = .array((c.collection ?? []).map(item))
         if let h = c.headers { doc["headers"] = encoded(h) }

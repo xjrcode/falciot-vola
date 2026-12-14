@@ -1049,6 +1049,11 @@ enum SelfTest {
         for line in sidebar.info { if line.hasPrefix("SKIP ") { skip(String(line.dropFirst(5))) } else { print(line) } }
         for r in sidebar.results { check(r.ok, r.what) }
 
+        // Groups of collections: the file, export and import, the picker's filter, order and search, colours (SelfTestGroups.swift).
+        let groups = await SelfTestGroups.run(folder: folder)
+        for line in groups.info { print(line) }
+        for r in groups.results { check(r.ok, r.what) }
+
         // What each open tab was showing, kept per tab for the session (SelfTestTabs.swift).
         let tabs = await SelfTestTabs.run()
         for line in tabs.info { if line.hasPrefix("SKIP ") { skip(String(line.dropFirst(5))) } else { print(line) } }

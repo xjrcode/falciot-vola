@@ -279,7 +279,7 @@ struct Num: Codable, Equatable, Sendable {
 
 // MARK: - Vola collection file ("collection.vola", schema 1.0)
 //
-// One YAML document per collection: name, meta, the tree of folders and requests, cookies, environments, headers,
+// One YAML document per collection: name, group, meta, the tree of folders and requests, cookies, environments, headers,
 // scripts and authentication. The decoder also reads Insomnia v5 files (for import): keys Vola does not keep are
 // ignored, and InsomniaFormat (Importer.swift) writes them again on export.
 
@@ -578,6 +578,9 @@ struct CollectionFile: Codable, Equatable, Sendable {
     var type: String = CollectionFile.fileType
     var schema_version: String? = CollectionFile.schemaVersion
     var name: String? = L("Mi colección")
+    /// The collection's group (`CollectionGroup`): one free-text name, nil = none. Written only when set, right after
+    /// the name, so a collection without one is written exactly as before.
+    var group: String?
     var meta: Meta? = Meta.new("wrk")
     var collection: [Item]? = []
     var cookieJar: CookieJar? = CookieJar()
@@ -592,7 +595,7 @@ struct CollectionFile: Codable, Equatable, Sendable {
     var displayName: String { name ?? L("Sin nombre") }
 
     enum CodingKeys: String, CodingKey {
-        case type, schema_version, name, meta, collection, cookies, cookieJar, environments, headers, scripts, authentication, secrets
+        case type, schema_version, name, group, meta, collection, cookies, cookieJar, environments, headers, scripts, authentication, secrets
     }
 
     init() {}
@@ -601,6 +604,8 @@ struct CollectionFile: Codable, Equatable, Sendable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         name = try c.decodeIfPresent(String.self, forKey: .name)
+        // Never an error: a group of another type (a hand-edited file) is no group.
+        group = CollectionGroup.normalized((try? c.decodeIfPresent(String.self, forKey: .group)) ?? nil)
         meta = try c.decodeIfPresent(Meta.self, forKey: .meta)
         collection = try c.decodeIfPresent([Item].self, forKey: .collection)
         if let list = try c.decodeIfPresent([Cookie].self, forKey: .cookies) {
@@ -620,6 +625,7 @@ struct CollectionFile: Codable, Equatable, Sendable {
         try c.encode(CollectionFile.fileType, forKey: .type)
         try c.encode(CollectionFile.schemaVersion, forKey: .schema_version)
         try c.encodeIfPresent(name, forKey: .name)
+        try c.encodeIfPresent(CollectionGroup.normalized(group), forKey: .group)
         try c.encodeIfPresent(meta, forKey: .meta)
         try c.encodeIfPresent(collection, forKey: .collection)
         if let list = cookieJar?.cookies, !list.isEmpty { try c.encode(list, forKey: .cookies) }
