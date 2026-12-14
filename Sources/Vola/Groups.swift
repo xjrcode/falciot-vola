@@ -59,11 +59,20 @@ enum CollectionGroup {
     /// nothing ticked: all), whose name or group contains `query` (case ignored), ordered by group, then name, with
     /// the ones in no group last, when some collection has a group; otherwise in the order given (the model's own,
     /// by name).
-    static func listed(_ entries: [Entry], ticked: Set<String>, query: String) -> [Entry] {
+    /// `lastUsed` (collection id → when it was last opened): the order is then last opened first, whatever the
+    /// group, and the ones never opened after them by name.
+    static func listed(_ entries: [Entry], ticked: Set<String>, query: String, lastUsed: [String: Double]? = nil) -> [Entry] {
         let q = query.trimmingCharacters(in: .whitespaces)
         let shown = entries.filter { e in
             (ticked.isEmpty || ticked.contains(e.group.map(key) ?? noGroupKey))
                 && (q.isEmpty || e.name.localizedCaseInsensitiveContains(q) || (e.group?.localizedCaseInsensitiveContains(q) ?? false))
+        }
+        if let lastUsed {
+            return shown.sorted { a, b in
+                let x = lastUsed[a.id] ?? 0, y = lastUsed[b.id] ?? 0
+                if x != y { return x > y }
+                return a.name.localizedStandardCompare(b.name) == .orderedAscending
+            }
         }
         guard entries.contains(where: { $0.group != nil }) else { return shown }
         return shown.sorted { a, b in

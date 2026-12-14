@@ -38,6 +38,10 @@ struct AppSettings: Codable, Equatable, Sendable {
     /// On ("team", the default): collection files are saved without their secrets, which stay encrypted in
     /// `.secrets` of the data folder (ignored by git). Off ("personal"): each file carries them, encrypted.
     var separateSecrets: Bool = true
+    /// When each collection (by id) was last opened on this Mac, as seconds since 1970, and how the collection
+    /// picker lists them: "name" (the default: by group, then name) or "recent" (last opened first).
+    var collectionLastUsed: [String: Double] = [:]
+    var collectionSort = "name"
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -66,6 +70,8 @@ struct AppSettings: Codable, Equatable, Sendable {
         mcpAllowFiles = (try? c.decodeIfPresent(Bool.self, forKey: .mcpAllowFiles)) ?? false
         trustedFiles = (try? c.decodeIfPresent([String].self, forKey: .trustedFiles)) ?? []
         separateSecrets = (try? c.decodeIfPresent(Bool.self, forKey: .separateSecrets)) ?? d.separateSecrets
+        collectionLastUsed = (try? c.decodeIfPresent([String: Double].self, forKey: .collectionLastUsed)) ?? [:]
+        collectionSort = (try? c.decodeIfPresent(String.self, forKey: .collectionSort)) ?? d.collectionSort
     }
 }
 

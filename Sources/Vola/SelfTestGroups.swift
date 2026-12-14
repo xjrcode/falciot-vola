@@ -127,6 +127,19 @@ enum SelfTestGroups {
         check(listed([]) == ["Countries", "Weather", "Bookshop", "Music store", "Calendar", "Notes"],
               "collection groups: listed by group, then name, the ones in no group last (\(listed([])))")
         let noGroups = [E(id: "1", name: "Zoo", group: nil), E(id: "2", name: "Atlas", group: nil)]
+        let used = [entries[0].id: 10.0, entries[entries.count - 1].id: 30.0]
+        let byUse = CollectionGroup.listed(entries, ticked: [], query: "", lastUsed: used)
+        let rest = byUse.dropFirst(2).map(\.name)
+        check(byUse.first?.id == entries[entries.count - 1].id && byUse.dropFirst().first?.id == entries[0].id
+              && rest == rest.sorted { $0.localizedStandardCompare($1) == .orderedAscending },
+              "groups: by last use, the last opened first whatever its group, the never opened after them by name")
+        var withUse = AppSettings()
+        withUse.collectionLastUsed = ["wrk_1": 12.5]; withUse.collectionSort = "recent"
+        let again = (try? JSONEncoder().encode(withUse)).flatMap { try? JSONDecoder().decode(AppSettings.self, from: $0) }
+        let old = try? JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        check(again?.collectionLastUsed == ["wrk_1": 12.5] && again?.collectionSort == "recent"
+              && old?.collectionSort == "name" && old?.collectionLastUsed.isEmpty == true,
+              "groups: the picker's order and the last-use dates are kept in the settings; older settings list by name")
         check(CollectionGroup.listed(noGroups, ticked: [], query: "").map(\.name) == ["Zoo", "Atlas"],
               "collection groups: with no group anywhere the order is the model's own, unchanged")
         check(listed(["shops"]) == ["Bookshop", "Music store"] && listed(["shops", ""]) == ["Bookshop", "Music store", "Calendar", "Notes"]
@@ -176,7 +189,8 @@ enum SelfTestGroups {
             ("Renombrar el grupo «%@»…", "Rename Group “%@”…", "Canvia el nom del grup «%@»…"), ("Renombrar el grupo", "Rename Group", "Canvia el nom del grup"),
         ]
         let wrong = want.filter { en[$0.0] != $0.1 || ca[$0.0] != $0.2 }.map(\.0)
-        let others = ["Mostrar todo", "Filtrar por grupo", "%d de %d colecciones visibles", "Grupo: %@", "grupo de la colección"]
+        let others = ["Mostrar todo", "Filtrar por grupo", "%d de %d colecciones visibles", "Grupo: %@", "grupo de la colección",
+                      "Ordenar", "Grupo y nombre", "Último uso", "Ordenar y filtrar por grupo"]
             .filter { en[$0]?.isEmpty != false || ca[$0]?.isEmpty != false }
         check(wrong.isEmpty && others.isEmpty && es["Sin grupo (menú)"] == "Sin grupo",
               "collection groups: the texts in English and Catalan as given, the others translated, the Spanish menu item (\(wrong), \(others))")

@@ -49,7 +49,12 @@ final class AppModel: ResponseProvider {
     var docs: [CollectionDoc] = []
     /// The current collection. Opening one that follows a URL downloads its document again, once per run (SourceSync.swift).
     var selectedCollectionID: String? {
-        didSet { if let id = selectedCollectionID, id != oldValue, !restoring { followSourceOnOpen(id) } }
+        didSet {
+            guard let id = selectedCollectionID, id != oldValue, !restoring else { return }
+            // When it was opened, for the picker's "last used" order (this Mac only).
+            if !readOnly { settings.collectionLastUsed[id] = Date().timeIntervalSince1970; saveSettings() }
+            followSourceOnOpen(id)
+        }
     }
     /// Following the URL a collection was imported from (SourceSync.swift), for this run only: the collections already
     /// downloaded again, the downloads running, what the last one found, the requests the person chose to keep.

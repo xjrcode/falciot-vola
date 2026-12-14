@@ -790,3 +790,7 @@
 "%d petición(es) eliminadas de «%@»." = "%d petició(ons) eliminades de «%@».";
 "¿Eliminarlas de la colección? Si las conservas, no se vuelve a preguntar por ellas hasta que abras Vola de nuevo." = "Les vols eliminar de la col·lecció? Si les conserves, no es tornarà a preguntar per elles fins que tornis a obrir Vola.";
 "La dirección ya no devuelve una especificación OpenAPI o Swagger." = "L'adreça ja no retorna una especificació OpenAPI o Swagger.";
+"Ordenar" = "Ordena";
+"Grupo y nombre" = "Grup i nom";
+"Último uso" = "Últim ús";
+"Ordenar y filtrar por grupo" = "Ordena i filtra per grup";

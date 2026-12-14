@@ -449,7 +449,8 @@ struct CollectionPicker: View {
         let entries = model.collectionEntries
         let summary = CollectionGroup.summary(entries)
         let ticked = CollectionGroup.effective(model.collectionGroupFilter, summary)
-        let shown = CollectionGroup.listed(entries, ticked: ticked, query: query)
+        let recent = model.settings.collectionSort == "recent"
+        let shown = CollectionGroup.listed(entries, ticked: ticked, query: query, lastUsed: recent ? model.settings.collectionLastUsed : nil)
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 TextField("Buscar colección", text: $query)
@@ -509,10 +510,12 @@ struct CollectionPicker: View {
     /// Beside the search field, when some collection has a group: a menu with a "Group" section (one tick per group
     /// in use, "No group" when some collection has none) and "Show All"; the ticks add up. While it is on, its icon is
     /// filled and tinted and "shown/total" says how many collections are listed. Session only (`collectionGroupFilter`).
+    /// The menu starts with the order: by group and name, or by last use (`AppSettings.collectionSort`, kept between
+    /// launches; the dates are `collectionLastUsed`, written each time a collection is opened). It is always shown.
     @ViewBuilder
     private func groupFilter(_ summary: CollectionGroup.Summary, ticked: Set<String>, shown: Int) -> some View {
         let on = !ticked.isEmpty
-        if on || !summary.groups.isEmpty {
+        Group {
             if on {
                 Text(verbatim: "\(shown)/\(summary.total)")
                     .font(.caption.monospacedDigit())
@@ -520,6 +523,15 @@ struct CollectionPicker: View {
                     .accessibilityLabel(String(format: L("%d de %d colecciones visibles"), shown, summary.total))
             }
             Menu {
+                Section(L("Ordenar")) {
+                    Picker(L("Ordenar"), selection: Binding(get: { model.settings.collectionSort == "recent" ? "recent" : "name" },
+                                                           set: { v in model.settings.collectionSort = v; model.saveSettings() })) {
+                        Text(summary.groups.isEmpty ? L("Nombre") : L("Grupo y nombre")).tag("name")
+                        Text(L("Último uso")).tag("recent")
+                    }
+                    .pickerStyle(.inline).labelsHidden()
+                }
+                if !summary.groups.isEmpty {
                 Section(L("Grupo")) {
                     ForEach(summary.groups, id: \.self) { g in
                         Toggle(g, isOn: Binding(get: { ticked.contains(CollectionGroup.key(g)) },
@@ -532,14 +544,15 @@ struct CollectionPicker: View {
                 }
                 Divider()
                 Button("Mostrar todo") { model.collectionGroupFilter = [] }.disabled(!on)
+                }
             } label: {
                 Image(systemName: on ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
             }
             .menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).fixedSize()
             .foregroundStyle(on ? AnyShapeStyle(Color.brandText) : AnyShapeStyle(.secondary))
             .tint(on ? Color.brandText : nil)
-            .help(L("Filtrar por grupo"))
-            .accessibilityLabel(L("Filtrar por grupo"))
+            .help(L("Ordenar y filtrar por grupo"))
+            .accessibilityLabel(L("Ordenar y filtrar por grupo"))
         }
     }
 
