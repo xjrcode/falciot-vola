@@ -218,6 +218,170 @@ extension Color {
     static let brandText = Color(nsColor: .brandText)
 }
 
+// MARK: - Chrome surface
+
+/// The chrome surface: the bands of controls around the content (the request editor's header block, the response's
+/// status line with its section tabs, the response's bottom bars, the tab strip or tab column) on one grey a step
+/// apart from the content (editors, lists, the response body, text fields), which keeps the window's white (dark: its
+/// near black), with the hairline the bands already have where they meet it. Solid, not a material: a material inside
+/// the window has only the content under it, so it would show nothing through, and it goes flat in a background window
+/// and with Reduce Transparency; one colour is the same in all of them. Applied with `chromeSurface()`.
+///
+/// Push buttons and pop-ups on it are drawn as light keys (`SurfaceKeyButtonStyle`): the system's grey push button
+/// would sink into the grey. Everything else keeps its own look, and the same controls elsewhere (the content, sheets,
+/// popovers, Settings) keep the system's.
+enum ChromeSurface {
+    /// Light: a cool grey 1.09:1 from the content's white. Dark: a step lighter than the content, #1E1E1E
+    /// (`controlBackgroundColor`, under the request editor and the response): 1.10:1. Not lighter: coloured text on the
+    /// surface (method names, the accent) would keep less than 90% of its contrast on the content (#2A2A2C kept 86%).
+    /// Checked by `SelfTestChromeSurface`.
+    static let surfaceHex: (light: UInt32, dark: UInt32) = (0xF5F5F7, 0x262628)
+    /// A key: white (dark: a step lighter than the surface), a hairline edge and a very faint shadow; darker while
+    /// pressed and never different under the pointer. Disabled: a slot of the surface's own colour inside the hairline,
+    /// with fainter text, so enabled and disabled never look alike.
+    static let keyHex: (light: UInt32, dark: UInt32) = (0xFFFFFF, 0x3A3A3D)
+    static let keyPressedHex: (light: UInt32, dark: UInt32) = (0xE4E4E8, 0x303033)
+    static let keyEdgeHex: (light: UInt32, dark: UInt32) = (0xD2D2D7, 0x505054)
+    static let keyTextHex: (light: UInt32, dark: UInt32) = (0x1D1D1F, 0xF2F2F4)
+    static let keyDestructiveTextHex: (light: UInt32, dark: UInt32) = (0xA3221B, 0xFF9A91)
+    static let keyDisabledTextHex: (light: UInt32, dark: UInt32) = (0xA1A1A6, 0x6E6E73)
+
+    static let surface = CodeTheme.dynamic(surfaceHex.light, surfaceHex.dark)
+    static let key = CodeTheme.dynamic(keyHex.light, keyHex.dark)
+    static let keyPressed = CodeTheme.dynamic(keyPressedHex.light, keyPressedHex.dark)
+    static let keyEdge = CodeTheme.dynamic(keyEdgeHex.light, keyEdgeHex.dark)
+    static let keyText = CodeTheme.dynamic(keyTextHex.light, keyTextHex.dark)
+    static let keyDestructiveText = CodeTheme.dynamic(keyDestructiveTextHex.light, keyDestructiveTextHex.dark)
+    static let keyDisabledText = CodeTheme.dynamic(keyDisabledTextHex.light, keyDisabledTextHex.dark)
+
+    /// A key's fill. The pointer is taken only to say, here and in the self-test, that it changes nothing: only a
+    /// press darkens a key (the owner's rule: no change under the pointer).
+    static func keyFill(enabled: Bool, pressed: Bool, hovering: Bool) -> NSColor {
+        guard enabled else { return surface }
+        return pressed ? keyPressed : key
+    }
+
+    /// A key's text: the label colour of the key, red for a destructive one, fainter when disabled.
+    static func keyTextColor(enabled: Bool, destructive: Bool) -> NSColor {
+        guard enabled else { return keyDisabledText }
+        return destructive ? keyDestructiveText : keyText
+    }
+}
+
+extension Color {
+    static let chromeSurface = Color(nsColor: ChromeSurface.surface)
+}
+
+extension EnvironmentValues {
+    /// Set by `chromeSurface()`: the view is on the chrome surface, where push buttons and pop-ups are keys.
+    @Entry var onChromeSurface: Bool = false
+}
+
+extension View {
+    /// The chrome surface behind the view, full width, and its push buttons drawn as keys (a button that asks for
+    /// another style, such as Send's or a borderless glyph, keeps it). The hairline where it meets the content is the
+    /// `Divider` each band has. The colour stays within the view: a background reaches into the safe areas by default.
+    func chromeSurface() -> some View {
+        self.buttonStyle(SurfaceKeyButtonStyle())
+            .environment(\.onChromeSurface, true)
+            .background(Color.chromeSurface, ignoresSafeAreaEdges: [])
+    }
+
+    /// A `Menu` on the chrome surface drawn as a key with the menu's indicator (a `Menu` given a button style draws no
+    /// indicator of its own). Elsewhere the menu is left as it is.
+    func surfaceMenu(_ indicator: SurfaceKeyButtonStyle.Indicator = .pullDown) -> some View {
+        modifier(SurfaceMenuModifier(indicator: indicator))
+    }
+}
+
+private struct SurfaceMenuModifier: ViewModifier {
+    let indicator: SurfaceKeyButtonStyle.Indicator
+    @Environment(\.onChromeSurface) private var onSurface
+    func body(content: Content) -> some View {
+        if onSurface {
+            content.menuStyle(.button).menuIndicator(.hidden).buttonStyle(SurfaceKeyButtonStyle(indicator: indicator))
+        } else {
+            content
+        }
+    }
+}
+
+/// A push button on the chrome surface, drawn as a light key (`ChromeSurface`). Set by `chromeSurface()` for the
+/// buttons inside it; a `Menu` takes it too (`surfaceMenu`), and `SurfacePicker` draws its pop-up with it. No hover
+/// state and no focus ring of its own (macOS draws its ring when keyboard navigation is on).
+struct SurfaceKeyButtonStyle: ButtonStyle {
+    /// The arrows of a pop-up (a value to pick) or the chevron of a pull-down menu, after the label.
+    enum Indicator { case none, popUp, pullDown }
+    var indicator: Indicator = .none
+
+    func makeBody(configuration: Configuration) -> some View { SurfaceKeyBody(configuration: configuration, indicator: indicator) }
+}
+
+private struct SurfaceKeyBody: View {
+    let configuration: ButtonStyleConfiguration
+    let indicator: SurfaceKeyButtonStyle.Indicator
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.controlSize) private var controlSize
+
+    var body: some View {
+        let small = controlSize == .small || controlSize == .mini
+        let pressed = enabled && configuration.isPressed
+        let fill = ChromeSurface.keyFill(enabled: enabled, pressed: pressed, hovering: false)
+        let text = ChromeSurface.keyTextColor(enabled: enabled, destructive: configuration.role == .destructive)
+        let shape = RoundedRectangle(cornerRadius: small ? 6 : 7, style: .continuous)
+        return HStack(spacing: 4) {
+            // Never narrower than its label, as the system's push button: in a pane too narrow for the bar the
+            // label must not shrink away and leave an empty key.
+            configuration.label
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+            if indicator != .none {
+                Spacer(minLength: 2)
+                Image(systemName: indicator == .popUp ? "chevron.up.chevron.down" : "chevron.down")
+                    .font(.system(size: small ? 8 : 9, weight: .semibold))
+                    .foregroundStyle(Color(nsColor: text))
+            }
+        }
+        .font(.system(size: small ? 11 : 13))
+        // The label's own colour where it sets one (the method's colour in its pop-up); the key's text otherwise.
+        .foregroundStyle(Color(nsColor: text))
+        .padding(.horizontal, small ? 8 : 10)
+        .frame(minHeight: small ? 20 : 24)
+        .background {
+            shape.fill(Color(nsColor: fill))
+                .overlay(shape.strokeBorder(Color(nsColor: ChromeSurface.keyEdge), lineWidth: 0.5))
+                .shadow(color: .black.opacity(enabled && !pressed ? 0.08 : 0), radius: 0.5, y: 0.5)
+        }
+        .contentShape(shape)
+    }
+}
+
+/// A pop-up that picks a value: on the chrome surface a key that opens the choices as a menu (a `Picker` draws the
+/// system's grey pop-up whatever button style it is given), elsewhere the system's pop-up as before. `options` are the
+/// picker's items (`Text(…).tag(value)`, dividers); `label` is what the key shows for the current value.
+struct SurfacePicker<Value: Hashable, Options: View, KeyLabel: View>: View {
+    @Binding var selection: Value
+    @ViewBuilder var options: () -> Options
+    @ViewBuilder var label: () -> KeyLabel
+    @Environment(\.onChromeSurface) private var onSurface
+
+    var body: some View {
+        if onSurface {
+            Menu {
+                Picker("", selection: $selection) { options() }
+                    .pickerStyle(.inline).labelsHidden()
+            } label: {
+                label()
+            }
+            .menuStyle(.button).menuIndicator(.hidden)
+            .buttonStyle(SurfaceKeyButtonStyle(indicator: .popUp))
+        } else {
+            Picker("", selection: $selection) { options() }
+                .labelsHidden()
+        }
+    }
+}
+
 extension CollectionFile {
     /// A copy for export: multi-line query and header values on one line.
     func compactedValues() -> CollectionFile {

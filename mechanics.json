@@ -67,6 +67,8 @@
     {"name": "MCP client error max length", "group": "network", "value": 600, "unit": "characters"},
     {"name": "code font face", "group": "appearance", "value": "installed member by PostScript name, or SF Mono weight token (ultralight…black, -italic); \"\" regular; missing or unknown falls back to regular"},
     {"name": "system accent trial", "group": "appearance", "value": "VOLA_SYSTEM_ACCENT=1: brand and brandText use controlAccentColor; default unchanged"},
+    {"name": "chrome surface", "group": "appearance", "value": "#F5F5F7 light / #262628 dark, solid; request header block, response status line with its tabs, response bottom bars, vertical tab column"},
+    {"name": "chrome surface keys", "group": "appearance", "value": "fill #FFFFFF / #3A3A3D, hairline #D2D2D7 / #505054, pressed #E4E4E8 / #303033, no hover change; disabled: surface colour, text #A1A1A6 / #6E6E73"},
     {"name": "import formats", "group": "import", "value": "Vola YAML, Insomnia v4 JSON / v5 YAML, Postman v2.0/v2.1, Hoppscotch collections 1–12 (REST requests 0–17, GraphQL 1–10) and environments 0–2, RapidAPI .paw, Swagger 2.0, OpenAPI 3.0/3.1 (JSON, YAML), curl commands, HAR 1.2, WSDL 1.1 (SOAP 1.1, 1.2); detected by content"},
     {"name": "import limits", "group": "import", "value": "file 100 MB; JSON depth 256; YAML indentation 512, flow depth 128, 2 000 000 values after aliases; HAR 5000 requests; schema examples depth 12, 5000 values; WSDL envelope depth 12, 2000 elements"},
     {"name": "import remote references", "group": "import", "value": "never fetched: $ref to other files or URLs, wsdl:import, xsd import/include/redefine skipped and counted in the banner"},
