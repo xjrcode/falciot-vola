@@ -5,6 +5,13 @@ import AppKit
 let httpMethods = ["GET", "QUERY", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"]
 
 /// Colour roles for methods (GET surprise, POST success, PUT warning, PATCH notice, DELETE danger, OPTIONS/HEAD info).
+/// PATCH's colour: the system yellow on a dark background; on a light one a dark mustard (#946C00, 4.8:1 on white),
+/// as the system yellow is nearly unreadable there (about 1.5:1).
+let patchColor = NSColor(name: nil) { appearance in
+    appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        ? .systemYellow : NSColor(srgbRed: 0x94 / 255.0, green: 0x6C / 255.0, blue: 0, alpha: 1)
+}
+
 func methodColor(_ m: String) -> Color {
     switch m.uppercased() {
     case "GET": return .purple
@@ -12,7 +19,7 @@ func methodColor(_ m: String) -> Color {
     case "GQL": return .pink
     case "POST": return .green
     case "PUT": return .orange
-    case "PATCH": return Color(nsColor: .systemYellow)
+    case "PATCH": return Color(nsColor: patchColor)
     case "DELETE": return .red
     case "OPTIONS", "HEAD": return .blue
     default: return .secondary
