@@ -64,11 +64,13 @@ enum SidebarDensity: String, CaseIterable, Sendable {
     static let compactFontSize: CGFloat = 13
     /// A request's method badge (GET, POST…): its text size. Comfortable keeps the badge it always had. The badge is the
     /// request's icon, left-aligned where the row's chevron would be (a request has none): the badges are of many
-    /// widths, so their common left edge is what shows a request's level; its name starts where every other row's
-    /// text of the level does (`methodRoom`, the room the badge has). The owner's rule (2026-12-14).
+    /// widths, so their common left edge is what shows a request's level; its name starts `iconGap` after the room of the
+    /// widest badge (`methodRoom`), so the requests' names line up with each other, closer to their badges than a
+    /// folder's name of the same level would be. The owner's rule (2026-12-14).
     var methodFont: CGFloat { self == .comfortable ? 10 : 9 }
-    /// The room a method badge has: the chevron slot, the space after it and the icon slot.
-    var methodRoom: CGFloat { chevronSlot + chevronGap + iconWidth }
+    /// The room a method badge has: the width of the widest badge, four letters of the bold monospaced font (PTCH,
+    /// POST, HEAD: measured 25 pt at 10 pt, 23 pt at 9 pt; three letters are 6 pt less).
+    var methodRoom: CGFloat { self == .comfortable ? 25 : 23 }
     /// A plain list instead of the sidebar list.
     var plain: Bool { self == .compact }
     /// Every density draws the outline itself: every row is a row of the list (the list knows of no nesting, so the
@@ -356,7 +358,7 @@ private struct SidebarLabelRow<Icon: View, Title: View>: View {
 }
 
 /// A request's row content: its method badge as the icon (left-aligned where the chevron would be, see
-/// `SidebarDensity.methodFont`), then `title` where every other row's text starts.
+/// `SidebarDensity.methodFont`), then `title`, `iconGap` after the widest badge's room.
 struct MethodRowLabel<Title: View>: View {
     @Environment(\.sidebarDensity) private var density
     let method: String
@@ -371,7 +373,7 @@ struct MethodRowLabel<Title: View>: View {
 }
 
 /// A request's method badge as its row's icon: left-aligned in its room (`methodRoom`), which starts where the row's
-/// chevron slot does and ends on the icon slot's trailing edge.
+/// chevron slot does and is as wide as the widest badge.
 struct MethodRowIcon: View {
     @Environment(\.sidebarDensity) private var density
     let method: String
@@ -379,7 +381,7 @@ struct MethodRowIcon: View {
     var body: some View {
         MethodLabel(method: method)
             .frame(width: density.methodRoom, alignment: .leading)
-            .frame(width: density.iconWidth, alignment: .trailing)
+            .frame(width: max(0, density.methodRoom - density.chevronSlot - density.chevronGap), alignment: .trailing)
     }
 }
 
