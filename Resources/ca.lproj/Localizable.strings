@@ -377,7 +377,7 @@
 " %d entorno(s) en archivos aparte, junto a la colección." = " %d entorn(s) en fitxers a part, al costat de la col·lecció.";
 " Sin equivalente en Postman, no exportado: " = " Sense equivalent a Postman, no exportat: ";
 "Exportada a %@ (Postman v2.1)." = "Exportada a %@ (Postman v2.1).";
-"Selecciona una colección antes de importar un entorno de Postman." = "Selecciona una col·lecció abans d'importar un entorn de Postman.";
+"Selecciona una colección antes de importar un entorno." = "Selecciona una col·lecció abans d'importar un entorn.";
 "Entorno «%@» añadido a «%@»." = "Entorn «%@» afegit a «%@».";
 " Autenticación sin equivalente (la petición hereda): " = " Autenticació sense equivalent (la petició hereta): ";
 "Colección Postman v2.1: se importa tal cual en Postman y en RapidAPI. Los entornos se escriben al lado." = "Col·lecció Postman v2.1: s'importa tal qual a Postman i a RapidAPI. Els entorns s'escriuen al costat.";
@@ -613,8 +613,8 @@
 "El archivo es demasiado grande para importarlo (máximo %d MB)." = "El fitxer és massa gran per importar-lo (%d MB com a màxim).";
 "El archivo está anidado a demasiada profundidad para importarlo." = "El fitxer està niat a massa profunditat per importar-lo.";
 "El YAML se expande a demasiados valores (alias repetidos) para importarlo." = "El YAML s'expandeix a massa valors (àlies repetits) per importar-lo.";
-"El JSON no es una exportación de Insomnia, una colección o entorno de Postman, una especificación OpenAPI o Swagger ni un archivo HAR." = "El JSON no és una exportació d'Insomnia, una col·lecció o entorn de Postman, una especificació OpenAPI o Swagger ni un fitxer HAR.";
-"Formato no reconocido. Se aceptan exportaciones de Insomnia (JSON v4 o YAML v5), colecciones de Postman v2, documentos de RapidAPI (.paw), especificaciones OpenAPI 3 y Swagger 2 (JSON o YAML), comandos cURL, archivos HAR y WSDL 1.1." = "Format no reconegut. S'accepten exportacions d'Insomnia (JSON v4 o YAML v5), col·leccions de Postman v2, documents de RapidAPI (.paw), especificacions OpenAPI 3 i Swagger 2 (JSON o YAML), ordres cURL, fitxers HAR i WSDL 1.1.";
+"El JSON no es una exportación de Insomnia o Hoppscotch, una colección o entorno de Postman, una especificación OpenAPI o Swagger ni un archivo HAR." = "El JSON no és una exportació d'Insomnia o Hoppscotch, una col·lecció o entorn de Postman, una especificació OpenAPI o Swagger ni un fitxer HAR.";
+"Formato no reconocido. Se aceptan exportaciones de Insomnia (JSON v4 o YAML v5), colecciones de Postman v2, colecciones y entornos de Hoppscotch, documentos de RapidAPI (.paw), especificaciones OpenAPI 3 y Swagger 2 (JSON o YAML), comandos cURL, archivos HAR y WSDL 1.1." = "Format no reconegut. S'accepten exportacions d'Insomnia (JSON v4 o YAML v5), col·leccions de Postman v2, col·leccions i entorns de Hoppscotch, documents de RapidAPI (.paw), especificacions OpenAPI 3 i Swagger 2 (JSON o YAML), ordres cURL, fitxers HAR i WSDL 1.1.";
 "Otros" = "Altres";
 "No se encontró ningún comando curl con una URL." = "No s'ha trobat cap ordre curl amb una URL.";
 "El XML declara un DTD (<!DOCTYPE> o <!ENTITY>) y no se importa: un WSDL no lo necesita." = "L'XML declara un DTD (<!DOCTYPE> o <!ENTITY>) i no s'importa: un WSDL no en necessita cap.";
@@ -641,7 +641,7 @@
 " %d expansión(es) de shell ($(…), `…`, $VAR) quedan como texto: no se ejecutan; revisa esos valores." = " %d expansió(ns) de shell ($(…), `…`, $VAR) queden com a text: no s'executen; revisa aquests valors.";
 " Opciones de curl sin uso aquí (ignoradas): " = " Opcions de curl sense ús aquí (ignorades): ";
 " %d entrada(s) del HAR sin URL o por encima del límite no se han importado." = " %d entrada(es) del HAR sense URL o per sobre del límit no s'han importat.";
-"Trae colecciones de Vola, Insomnia, Postman o RapidAPI, especificaciones OpenAPI y Swagger, comandos cURL, archivos HAR y servicios WSDL; exporta a Vola, Insomnia o Postman. También en el menú Archivo." = "Porta col·leccions de Vola, Insomnia, Postman o RapidAPI, especificacions OpenAPI i Swagger, ordres cURL, fitxers HAR i serveis WSDL; exporta a Vola, Insomnia o Postman. També al menú Arxiu.";
+"Trae colecciones de Vola, Insomnia, Postman, Hoppscotch o RapidAPI, especificaciones OpenAPI y Swagger, comandos cURL, archivos HAR y servicios WSDL; exporta a Vola, Insomnia o Postman. También en el menú Archivo." = "Porta col·leccions de Vola, Insomnia, Postman, Hoppscotch o RapidAPI, especificacions OpenAPI i Swagger, ordres cURL, fitxers HAR i serveis WSDL; exporta a Vola, Insomnia o Postman. També al menú Arxiu.";
 /* Several requests selected in the sidebar (bulk edit). */
 "Editar 1 petición" = "Edita 1 petició";
 "Editar %d peticiones" = "Edita %d peticions";
@@ -732,3 +732,23 @@
 "se esperaba un valor" = "s'esperava un valor";
 "se esperaba , o ] en una lista" = "s'esperava , o ] en una llista";
 "se esperaba , o } en una tabla en línea" = "s'esperava , o } en una taula en línia";
+
+/* Import of Hoppscotch collections and environments (Hoppscotch.swift) */
+"Colecciones (REST y GraphQL) y entornos exportados desde Hoppscotch (.json), de cualquier versión de su formato hasta la actual. Los valores secretos no vienen en la exportación: llegan marcados como secretos y vacíos." = "Col·leccions (REST i GraphQL) i entorns exportats des de Hoppscotch (.json), en qualsevol versió del seu format fins a l'actual. Els valors secrets no vénen a l'exportació: arriben marcats com a secrets i buits.";
+"Colección o entorno exportado de Hoppscotch (.json)." = "Col·lecció o entorn exportat de Hoppscotch (.json).";
+"La exportación de Hoppscotch está vacía." = "L'exportació de Hoppscotch és buida.";
+"El JSON no es una exportación de Hoppscotch (colecciones o entornos)." = "El JSON no és una exportació de Hoppscotch (col·leccions o entorns).";
+"El archivo de Hoppscotch usa la versión %d de su formato de %@, más nueva que las que lee Vola (hasta la %d). No se ha importado nada." = "El fitxer de Hoppscotch fa servir la versió %d del seu format de %@, més nova que les que llegeix Vola (fins a la %d). No s'ha importat res.";
+"El archivo de Hoppscotch tiene una versión de formato que Vola no reconoce (%@: %@). No se ha importado nada." = "El fitxer de Hoppscotch té una versió de format que Vola no reconeix (%@: %@). No s'ha importat res.";
+"petición REST" = "petició REST";
+"petición GraphQL" = "petició GraphQL";
+"entorno" = "entorn";
+"%d variable(s) secretas llegan vacías (Hoppscotch no exporta su valor): escríbelas de nuevo." = "%d variable(s) secretes arriben buides (Hoppscotch no n'exporta el valor): torna-les a escriure.";
+"%d autenticación(es) desactivadas en Hoppscotch llegan como «Sin autenticación», que es lo que allí se enviaba." = "%d autenticació(ns) desactivades a Hoppscotch arriben com a «Sense autenticació», que és el que s'hi enviava.";
+"%d OAuth 2.0 que ponían el token en la URL lo envían aquí en la cabecera Authorization." = "%d OAuth 2.0 que posaven el testimoni a l'URL l'envien aquí a la capçalera Authorization.";
+"%d OAuth 2.0 con opciones sin equivalente (parámetros avanzados, id_token, descubrimiento OIDC) llegan sin ellas." = "%d OAuth 2.0 amb opcions sense equivalent (paràmetres avançats, id_token, descobriment OIDC) arriben sense elles.";
+"%d archivo(s) (cuerpos binarios y partes multipart) no vienen en la exportación de Hoppscotch: elígelos de nuevo." = "%d fitxer(s) (cossos binaris i parts multipart) no vénen a l'exportació de Hoppscotch: torna'ls a triar.";
+"%d tipo(s) de contenido de partes multipart se pierden: aquí no se guardan por parte." = "Es perden %d tipus de contingut de parts multipart: aquí no es desen per part.";
+"%d variable(s) de petición se escriben en su petición, donde se usan: aquí no hay variables por petición." = "%d variable(s) de petició s'escriuen a la seva petició, on es fan servir: aquí no hi ha variables per petició.";
+"%d respuesta(s) guardadas como ejemplo no se importan." = "No s'importen %d resposta(es) desades com a exemple.";
+"Variables dinámicas de Hoppscotch sin equivalente (quedan como texto): %@." = "Variables dinàmiques de Hoppscotch sense equivalent (queden com a text): %@.";

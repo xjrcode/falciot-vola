@@ -1033,6 +1033,10 @@ enum SelfTest {
         for line in formats.info { if line.hasPrefix("SKIP ") { skip(String(line.dropFirst(5))) } else { print(line) } }
         for r in formats.results { check(r.ok, r.what) }
 
+        // Hoppscotch collections and environments, every schema version (SelfTestHoppscotch.swift).
+        let hoppscotch = await SelfTestHoppscotch.run()
+        for r in hoppscotch.results { check(r.ok, r.what) }
+
         // The security review: file gate, file names from ids, MCP redaction and origin, Digest/NTLM origin, jq
         // environment, XML entities, cookies, imports over an existing id (SelfTestSecurity.swift).
         let security = await SelfTestSecurity.run(folder: folder)

@@ -18,7 +18,7 @@ a real Mac app, and keeps your collections as plain files in a folder you choose
 - **GraphQL** with schema-aware completion, and an assistant to build queries.
 - **Readable responses:** formatted JSON and XML, headers, cookies, timings and a history per request.
 - **Authentication:** Basic, Bearer, API key, OAuth 2.0, Digest and NTLM, per request or inherited from the folder.
-- **Import** from Insomnia, Postman and RapidAPI, and from OpenAPI / Swagger, cURL, HAR and WSDL. **Export** to Vola,
+- **Import** from Insomnia, Postman, Hoppscotch and RapidAPI, and from OpenAPI / Swagger, cURL, HAR and WSDL. **Export** to Vola,
   Insomnia or Postman.
 - **MCP server** so an AI assistant can use your collections. It is off until you turn it on, never leaves your Mac
   and hides your secrets.
