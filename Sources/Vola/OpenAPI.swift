@@ -255,12 +255,18 @@ enum OpenAPI {
 
     // MARK: servers
 
-    private static func servers(_ root: JSONValue, swagger2: Bool) -> [(name: String, url: String)] {
+    /// `documentURL`: where the document was downloaded from. A server written without a host (`/api`, or none at
+    /// all) is then that address's, as the specification says; from a file there is nothing to resolve it against.
+    static func servers(_ root: JSONValue, swagger2: Bool, documentURL: URL? = nil) -> [(name: String, url: String)] {
         func trimmed(_ s: String) -> String { var t = s; while t.hasSuffix("/") { t.removeLast() }; return t }
+        func absolute(_ s: String) -> String {
+            guard let documentURL, !s.contains("://"), !s.contains("{{") else { return s }
+            return URL(string: s.isEmpty ? "/" : s, relativeTo: documentURL)?.absoluteString ?? s
+        }
         if swagger2 {
             let host = root["host"]?.string ?? "", base = root["basePath"]?.string ?? ""
             let schemes = root["schemes"]?.arrayValue.compactMap(\.string) ?? []
-            if host.isEmpty { return [(base, trimmed(base))] }
+            if host.isEmpty { return [(base, trimmed(absolute(base)))] }
             let list = schemes.isEmpty ? ["https"] : schemes.sorted { $0 == "https" && $1 != "https" }
             return list.map { ($0.uppercased(), trimmed("\($0)://\(host)\(base)")) }
         }
@@ -270,8 +276,8 @@ enum OpenAPI {
                 url = url.replacingOccurrences(of: "{\(kv.key)}", with: kv.value["default"]?.string ?? "")
             }
             let d = s["description"]?.string ?? ""
-            return (d.isEmpty ? url : d, trimmed(url))
-        } ?? []
+            return (d.isEmpty ? url : d, trimmed(absolute(url)))
+        } ?? (documentURL == nil ? [] : [("/", trimmed(absolute("/")))])
     }
 
     // MARK: operations
@@ -375,7 +381,7 @@ enum OpenAPI {
         return RequestBody(mimeType: mime, text: ImportText.literal(text))
     }
 
-    static func importDocument(_ root: JSONValue) -> Importer.Report {
+    static func importDocument(_ root: JSONValue, documentURL: URL? = nil) -> Importer.Report {
         var rep = Importer.Report()
         let swagger2 = root["swagger"] != nil
         var doc = Doc(root: root, swagger2: swagger2)
@@ -389,7 +395,7 @@ enum OpenAPI {
         c.meta = meta
 
         // Servers: the first is base_url in the base environment, every one a sub-environment when there are several.
-        let list = servers(root, swagger2: swagger2)
+        let list = servers(root, swagger2: swagger2, documentURL: documentURL)
         var data = JSONValue.object([KeyVal(key: "base_url", value: .string(ImportText.literal(list.first?.url ?? "")))])
         var env = Environments()
         if list.count > 1 {

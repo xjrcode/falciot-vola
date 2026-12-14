@@ -62,6 +62,7 @@ enum SheetKind: Identifiable {
     case export
     case importer
     case importPaste
+    case importURL
     /// "Edit N Requests…" for a sidebar selection.
     case bulkEdit(Set<Selection>)
     /// "New Group…" for a collection (its id).
@@ -77,6 +78,7 @@ enum SheetKind: Identifiable {
         case .export: return "export"
         case .importer: return "import"
         case .importPaste: return "import-paste"
+        case .importURL: return "import-url"
         case .bulkEdit(let items): return "bulk-" + items.map(\.key).sorted().joined(separator: ",")
         case .newGroup(let i): return "new-group-\(i)"
         case .renameGroup(let g): return "rename-group-\(g)"
@@ -397,6 +399,7 @@ struct ContentView: View {
                     case .installedInsomnia: model.importFromInstalledInsomnia()
                     case .file(let source): importFile(source)
                     case .paste: sheet = .importPaste
+                    case .url: sheet = .importURL
                     case nil: break
                     }
                 }
@@ -405,6 +408,11 @@ struct ContentView: View {
             ImportPasteSheet { text in
                 sheet = nil
                 if let text { model.importText(text) }
+            }
+        case .importURL:
+            ImportURLSheet { text in
+                sheet = nil
+                if let text { model.importURL(text) }
             }
         case .export:
             ExportPicker(preselected: model.selectedCollectionID) { ids, format, password in
@@ -738,7 +746,7 @@ enum ImportSource: String, CaseIterable, Identifiable {
 
 /// One place to import from, whatever the source: the counterpart of the export sheet.
 struct ImportAssistant: View {
-    enum Action { case installedInsomnia, file(ImportSource), paste }
+    enum Action { case installedInsomnia, file(ImportSource), paste, url }
     let done: (Action?) -> Void
     /// Looked up once when the sheet opens (it asks the disk and Launch Services), not on every redraw.
     @State private var installed: Set<ImportSource> = []
@@ -771,6 +779,9 @@ struct ImportAssistant: View {
                             }
                             if source == .curl {
                                 Button("Pegar…") { done(.paste) }
+                            }
+                            if source == .openapi {
+                                Button("Desde una URL…") { done(.url) }
                             }
                             Button("Elegir archivo…") { done(.file(source)) }
                         }
@@ -819,6 +830,36 @@ struct ImportPasteSheet: View {
         .padding(18)
         .frame(width: 560)
     }
+}
+
+/// The address of an OpenAPI or Swagger document to download and import (what a server publishes at `/openapi.json`,
+/// `/v3/api-docs`, `/docs-json` and the like). One GET, without cookies or stored credentials.
+struct ImportURLSheet: View {
+    let done: (String?) -> Void
+    @State private var text = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Importar desde una URL").font(.headline)
+            Text("La dirección de una especificación OpenAPI o Swagger, en JSON o YAML. Se descarga una vez, sin cookies ni credenciales; si el documento no dice el servidor, se usa el de la dirección.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            TextField("https://api.example.com/openapi.json", text: $text)
+                .textFieldStyle(.roundedBorder)
+                .font(MonoFont.ui())
+                .onSubmit { if valid { done(text) } }
+            HStack {
+                Spacer()
+                Button("Cancelar") { done(nil) }.keyboardShortcut(.cancelAction)
+                Button("Importar") { done(text) }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!valid)
+            }
+        }
+        .padding(18)
+        .frame(width: 520)
+    }
+
+    private var valid: Bool { Importer.documentURL(text) != nil }
 }
 
 /// Choose which collections to export and in which format (Vola's own, Insomnia v5 YAML or Postman v2.1 JSON).

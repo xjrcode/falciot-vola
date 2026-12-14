@@ -874,6 +874,25 @@ final class AppModel: ResponseProvider {
         catch { banner = L("No se pudo importar: ") + error.localizedDescription }
     }
 
+    /// "Import from a URL": downloads the document and imports it as a file's text would be. The result (or why it
+    /// failed) shows in the banner, as for a file.
+    func importURL(_ typed: String) {
+        guard let url = Importer.documentURL(typed) else {
+            banner = L("No se pudo importar: ") + L("La dirección no es una URL http o https.")
+            return
+        }
+        let host = url.host ?? url.absoluteString
+        banner = String(format: L("Descargando de %@…"), host)
+        Task { @MainActor in
+            do {
+                let text = try await Importer.download(url)
+                received(try Importer.fromText(text, name: host, documentURL: url), source: host)
+            } catch {
+                banner = L("No se pudo importar: ") + error.localizedDescription
+            }
+        }
+    }
+
     private func received(_ rep: Importer.Report, source: String) {
         // A Vola export with encrypted secrets: the person types the password, or imports without them.
         if rep.collections.contains(where: { $0.secrets != nil }) {

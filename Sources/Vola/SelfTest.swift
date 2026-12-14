@@ -1066,6 +1066,8 @@ enum SelfTest {
         let surface = await SelfTestChromeSurface.run()
         for line in surface.info { print(line) }
         for r in surface.results { check(r.ok, r.what) }
+        // Import from a URL: addresses, servers resolved against it, a download from a loopback server (SelfTestImportURL.swift).
+        for r in await SelfTestImportURL.run() { check(r.ok, r.what) }
         // The title bar's double-click on the empty top band, in a window never shown (SelfTestTitleBar.swift).
         for r in await SelfTestTitleBar.run() { check(r.ok, r.what) }
         // Several requests at once: bulk edit, duplicate, move, delete; the sidebar's multiple selection (SelfTestBulkEdit.swift).

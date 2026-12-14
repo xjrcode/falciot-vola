@@ -68,6 +68,35 @@ enum Importer {
     }
 
     /// Reads only the picked file, and only up to `ImportLimits.maxFileSize`.
+    /// The address typed in "Import from a URL": http or https with a host; without a scheme, https.
+    static func documentURL(_ typed: String) -> URL? {
+        var s = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !s.isEmpty, !s.contains(" ") else { return nil }
+        if !s.contains("://") { s = "https://" + s }
+        guard let u = URL(string: s), let scheme = u.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = u.host, !host.isEmpty else { return nil }
+        return u
+    }
+
+    /// Downloads the document at `url` (one GET, no cookies or stored credentials, 30 s) and returns its text.
+    static func download(_ url: URL) async throws -> String {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 30
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        var request = URLRequest(url: url)
+        request.setValue("application/json, application/yaml, text/yaml, */*;q=0.5", forHTTPHeaderField: "Accept")
+        let session = URLSession(configuration: config)
+        defer { session.finishTasksAndInvalidate() }
+        let (data, response) = try await session.data(for: request)
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw RenderError(message: String(format: L("El servidor respondió %d."), http.statusCode))
+        }
+        if data.count > ImportLimits.maxFileSize { throw ImportLimits.tooLarge() }
+        guard let text = String(data: data, encoding: .utf8) else { throw RenderError(message: L("La respuesta no es texto UTF-8.")) }
+        return text
+    }
+
     static func fromFile(_ url: URL) throws -> Report {
         if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > ImportLimits.maxFileSize { throw ImportLimits.tooLarge() }
         let data = try Data(contentsOf: url)
@@ -79,7 +108,8 @@ enum Importer {
     }
 
     /// Text from a file or pasted in the import sheet; `name` (the file's name) names collections that carry none.
-    static func fromText(_ text: String, name: String?) throws -> Report {
+    /// `documentURL`: the address the text was downloaded from (an OpenAPI document's servers are relative to it).
+    static func fromText(_ text: String, name: String?, documentURL: URL? = nil) throws -> Report {
         if text.utf8.count > ImportLimits.maxFileSize { throw ImportLimits.tooLarge() }
         let trimmed = text.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}")))
         if trimmed.hasPrefix("{") {
@@ -100,7 +130,7 @@ enum Importer {
                 }
                 return convert(docs)
             }
-            if OpenAPI.isDocument(json) { return OpenAPI.importDocument(json) }
+            if OpenAPI.isDocument(json) { return OpenAPI.importDocument(json, documentURL: documentURL) }
             if HAR.isArchive(json) { return HAR.importArchive(json, name: name) }
             if Hoppscotch.isExport(json) { return try Hoppscotch.importJSON(json) }
             throw RenderError(message: L("El JSON no es una exportación de Insomnia o Hoppscotch, una colección o entorno de Postman, una especificación OpenAPI o Swagger ni un archivo HAR."))
@@ -123,7 +153,7 @@ enum Importer {
         }
         if OpenAPI.looksLikeYAML(text) {
             let json = try ImportLimits.yamlValue(text)
-            if OpenAPI.isDocument(json) { return OpenAPI.importDocument(json) }
+            if OpenAPI.isDocument(json) { return OpenAPI.importDocument(json, documentURL: documentURL) }
         }
         throw RenderError(message: L("Formato no reconocido. Se aceptan exportaciones de Insomnia (JSON v4 o YAML v5), colecciones de Postman v2, colecciones y entornos de Hoppscotch, documentos de RapidAPI (.paw), especificaciones OpenAPI 3 y Swagger 2 (JSON o YAML), comandos cURL, archivos HAR y WSDL 1.1."))
     }

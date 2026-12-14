@@ -292,6 +292,7 @@ struct SidebarList: View {
                 if UIDemoOpen.wants("environments"), let id = model.currentDoc?.id { sheet = .environments(id) }
                 if UIDemoOpen.wants("import") { sheet = .importer }
                 if UIDemoOpen.wants("import-paste") { sheet = .importPaste }
+                if UIDemoOpen.wants("import-url") { sheet = .importURL }
                 // `open:bulk-edit[-full]`: the first folder and the first two requests at the root, selected, and the sheet.
                 if UIDemoOpen.target?.hasPrefix("bulk-edit") == true, let d = model.currentDoc {
                     let root = (d.file.collection ?? []).sortedForDisplay

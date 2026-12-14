@@ -766,3 +766,10 @@
 "%d variable(s) de petición se escriben en su petición, donde se usan: aquí no hay variables por petición." = "%d request variable(s) are written into their request where they are used: there are no per-request variables here.";
 "%d respuesta(s) guardadas como ejemplo no se importan." = "%d response(s) saved as examples are not imported.";
 "Variables dinámicas de Hoppscotch sin equivalente (quedan como texto): %@." = "Hoppscotch dynamic variables with no equivalent (kept as text): %@.";
+"El servidor respondió %d." = "The server answered %d.";
+"La respuesta no es texto UTF-8." = "The response is not UTF-8 text.";
+"La dirección no es una URL http o https." = "The address is not an http or https URL.";
+"Descargando de %@…" = "Downloading from %@…";
+"Desde una URL…" = "From a URL…";
+"Importar desde una URL" = "Import from a URL";
+"La dirección de una especificación OpenAPI o Swagger, en JSON o YAML. Se descarga una vez, sin cookies ni credenciales; si el documento no dice el servidor, se usa el de la dirección." = "The address of an OpenAPI or Swagger specification, in JSON or YAML. It is downloaded once, without cookies or credentials; if the document does not name the server, the address's is used.";

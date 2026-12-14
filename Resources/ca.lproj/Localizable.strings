@@ -766,3 +766,10 @@
 "%d variable(s) de petición se escriben en su petición, donde se usan: aquí no hay variables por petición." = "%d variable(s) de petició s'escriuen a la seva petició, on es fan servir: aquí no hi ha variables per petició.";
 "%d respuesta(s) guardadas como ejemplo no se importan." = "No s'importen %d resposta(es) desades com a exemple.";
 "Variables dinámicas de Hoppscotch sin equivalente (quedan como texto): %@." = "Variables dinàmiques de Hoppscotch sense equivalent (queden com a text): %@.";
+"El servidor respondió %d." = "El servidor ha respost %d.";
+"La respuesta no es texto UTF-8." = "La resposta no és text UTF-8.";
+"La dirección no es una URL http o https." = "L'adreça no és una URL http o https.";
+"Descargando de %@…" = "Descarregant de %@…";
+"Desde una URL…" = "Des d'una URL…";
+"Importar desde una URL" = "Importa des d'una URL";
+"La dirección de una especificación OpenAPI o Swagger, en JSON o YAML. Se descarga una vez, sin cookies ni credenciales; si el documento no dice el servidor, se usa el de la dirección." = "L'adreça d'una especificació OpenAPI o Swagger, en JSON o YAML. Es descarrega una vegada, sense galetes ni credencials; si el document no diu el servidor, es fa servir el de l'adreça.";
