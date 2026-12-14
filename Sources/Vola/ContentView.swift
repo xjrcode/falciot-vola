@@ -128,6 +128,8 @@ struct ContentView: View {
                                         // The room left for the traffic lights is top band (TitleBarDoubleClick).
                                         .overlay(alignment: .top) { TitleBarArea().frame(height: underChrome ? 44 : 0) }
                                         .frame(width: CGFloat(tabColumnWidth))
+                                        // The tab column is chrome, as the strip is: the grey surface.
+                                        .chromeSurface()
                                     TabColumnDivider(width: $tabColumnWidth)
                                 }
                                 detail
@@ -135,6 +137,9 @@ struct ContentView: View {
                         } else {
                             VStack(spacing: 0) {
                                 if hasTabs {
+                                    // Not painted with the chrome surface: the system already draws this title band grey
+                                    // (its title-bar effect lies over it), and the surface under that effect came out a
+                                    // step darker than the header block below it.
                                     TabStrip().padding(.leading, underChrome ? 136 - detailMinX : 0).frame(height: 46)
                                     Divider()
                                 }

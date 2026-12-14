@@ -38,11 +38,24 @@ struct ResponseViewer: View {
     var body: some View {
         // Only what is already in memory: the stored response is read off the main actor by the task below.
         let res = model.loadedResponse(requestID)
+        let sending = model.sending.contains(requestID)
         VStack(spacing: 0) {
-            header(res)
-                .padding(.horizontal, 12).frame(height: 44)
+            // The status line and, with a response, its section tabs: one band of the chrome surface, as the request
+            // editor's header block with its own tabs.
+            VStack(spacing: 0) {
+                header(res)
+                    .padding(.horizontal, 12).frame(height: 44)
+                if !sending, let r = res {
+                    Picker("", selection: Bindable(view).responseTab) {
+                        ForEach(ResponseTab.allCases) { t in Text(tabLabel(t, r)).tag(t) }
+                    }
+                    .pickerStyle(.segmented).labelsHidden()
+                    .padding(.horizontal, 12).padding(.bottom, 8)
+                }
+            }
+            .chromeSurface()
             Divider()
-            if model.sending.contains(requestID) {
+            if sending {
                 VStack(spacing: 10) {
                     ProgressView()
                     Text("Enviando…").foregroundStyle(.secondary)
@@ -50,11 +63,6 @@ struct ResponseViewer: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let r = res {
-                Picker("", selection: Bindable(view).responseTab) {
-                    ForEach(ResponseTab.allCases) { t in Text(tabLabel(t, r)).tag(t) }
-                }
-                .pickerStyle(.segmented).labelsHidden()
-                .padding(.horizontal, 12).padding(.vertical, 8)
                 content(r)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if model.loadedHistory(requestID) == nil {
@@ -141,6 +149,7 @@ struct ResponseViewer: View {
                         }
                     }
                 }
+                Divider()
                 HStack(spacing: 8) {
                     Picker("", selection: Binding(get: { view.headersRaw }, set: { view.setHeadersRaw($0) })) {
                         Text("Tabla").tag(false)
@@ -154,6 +163,7 @@ struct ResponseViewer: View {
                 }
                 .controlSize(.small)
                 .padding(.horizontal, 8).padding(.vertical, 8)
+                .chromeSurface()
             }
         case .cookies:
             let cookies = r.headers.filter { $0.name.lowercased() == "set-cookie" }
@@ -192,48 +202,55 @@ struct ResponseViewer: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            if filterable {
-                HStack(spacing: 6) {
-                    Image(systemName: "line.3.horizontal.decrease").foregroundStyle(.secondary)
-                    TextField(kind.filterHint ?? "", text: Binding(get: { view.filter }, set: { view.filter = $0; view.filterKind = kind }))
-                        .textFieldStyle(.roundedBorder)
-                        .font(MonoFont.ui())
-                    if filterActive {
-                        Button { view.filter = "" } label: { Image(systemName: "xmark.circle.fill") }
-                            .buttonStyle(.borderless).foregroundStyle(.secondary)
-                            .help("Quitar filtro")
+            Divider()
+            // The bottom bar (filter row and the row of view controls): chrome, on the grey surface with keys.
+            VStack(spacing: 0) {
+                if filterable {
+                    HStack(spacing: 6) {
+                        Image(systemName: "line.3.horizontal.decrease").foregroundStyle(.secondary)
+                        TextField(kind.filterHint ?? "", text: Binding(get: { view.filter }, set: { view.filter = $0; view.filterKind = kind }))
+                            .textFieldStyle(.roundedBorder)
+                            .font(MonoFont.ui())
+                        if filterActive {
+                            Button { view.filter = "" } label: { Image(systemName: "xmark.circle.fill") }
+                                .buttonStyle(.borderless).foregroundStyle(.secondary)
+                                .help("Quitar filtro")
+                        }
+                    }
+                    .padding(.horizontal, 8).padding(.top, 6)
+                    if kind == .json && ResponseFilter.jqPath == nil && filterActive && !filter.hasPrefix("$") {
+                        Text("jq no está instalado: usa JSONPath ($…) o instala jq con Homebrew.")
+                            .font(.caption).foregroundStyle(.orange).frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 10)
                     }
                 }
-                .padding(.horizontal, 8).padding(.top, 6)
-                if kind == .json && ResponseFilter.jqPath == nil && filterActive && !filter.hasPrefix("$") {
-                    Text("jq no está instalado: usa JSONPath ($…) o instala jq con Homebrew.")
-                        .font(.caption).foregroundStyle(.orange).frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 10)
-                }
-            }
 
-            HStack(spacing: 8) {
-                Picker("", selection: Binding(get: { view.previewMode }, set: { view.setPreviewMode($0) })) {
-                    ForEach(PreviewMode.allCases) { m in Text(L(m.rawValue)).tag(m) }
+                HStack(spacing: 8) {
+                    SurfacePicker(selection: Binding(get: { view.previewMode }, set: { view.setPreviewMode($0) })) {
+                        ForEach(PreviewMode.allCases) { m in Text(L(m.rawValue)).tag(m) }
+                    } label: {
+                        Text(L(mode.rawValue))
+                    }
+                    .fixedSize()
+                    .help("Cómo mostrar el cuerpo")
+                    Text(kind.label).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Color.secondary.opacity(0.12), in: Capsule())
+                    Spacer()
+                    if showsCode(r), doc?.hasFolds == true {
+                        Button { folds.collapseAll() } label: { Image(systemName: "rectangle.compress.vertical") }
+                            .help("Contraer todo")
+                        Button { folds.expandAll() } label: { Image(systemName: "rectangle.expand.vertical") }
+                            .help("Expandir todo")
+                    }
+                    Button("Copiar") { ResponseExport.copy(copyText(r)) }
+                        .help("Copia lo que se ve (con el filtro aplicado)")
+                    exportMenu(r)
                 }
-                .labelsHidden().pickerStyle(.menu).fixedSize()
-                .help("Cómo mostrar el cuerpo")
-                Text(kind.label).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(Color.secondary.opacity(0.12), in: Capsule())
-                Spacer()
-                if showsCode(r), doc?.hasFolds == true {
-                    Button { folds.collapseAll() } label: { Image(systemName: "rectangle.compress.vertical") }
-                        .help("Contraer todo")
-                    Button { folds.expandAll() } label: { Image(systemName: "rectangle.expand.vertical") }
-                        .help("Expandir todo")
-                }
-                Button("Copiar") { ResponseExport.copy(copyText(r)) }
-                    .help("Copia lo que se ve (con el filtro aplicado)")
-                exportMenu(r)
+                .controlSize(.small)
+                .padding(.horizontal, 8).padding(.vertical, 8)
             }
-            .controlSize(.small)
-            .padding(.horizontal, 8).padding(.vertical, 8)
+            .chromeSurface()
         }
         .task(id: renderKey(r)) { await render(r) }
     }
@@ -336,7 +353,7 @@ struct ResponseViewer: View {
         } label: {
             Label("Exportar", systemImage: "square.and.arrow.up")
         }
-        .menuStyle(.button).fixedSize()
+        .menuStyle(.button).surfaceMenu(.pullDown).fixedSize()
         .help("Guardar o exportar la respuesta")
     }
 }

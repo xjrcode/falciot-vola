@@ -747,6 +747,7 @@ struct TemplateField: View {
     var newlines = true
     @Environment(\.templateVariables) private var variables
     @Environment(\.templateCompletionVariables) private var completionVariables
+    @Environment(\.onChromeSurface) private var onSurface
     @State private var focused = false
     @State private var height: CGFloat = TemplateField.height
 
@@ -783,7 +784,8 @@ struct TemplateField: View {
             .frame(maxWidth: .infinity)
             .clipShape(shape)
             .background(shape.fill(Color(nsColor: .textBackgroundColor)))
-            .overlay(shape.strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1).allowsHitTesting(false))
+            // On the chrome surface the edge is the keys' hairline: the system separator over the grey is too faint.
+            .overlay(shape.strokeBorder(Color(nsColor: onSurface ? ChromeSurface.keyEdge : .separatorColor), lineWidth: 1).allowsHitTesting(false))
             .overlay {
                 if focused {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)

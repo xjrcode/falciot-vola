@@ -60,18 +60,20 @@ struct RequestEditor: View {
                 }
                 HStack(alignment: .top, spacing: 6) {
                     // "GraphQL" is a meta-type: a POST with a GraphQL body (see GraphQL.swift).
-                    Picker("", selection: Binding(get: { GraphQL.isGraphQL(req.wrappedValue) ? GraphQL.label : req.wrappedValue.method },
-                                                  set: { m in
-                                                      GraphQL.setMethod(m, on: &req.wrappedValue)
-                                                      if m == GraphQL.label { view.requestTab = .body }
-                                                  })) {
+                    let shownMethod = GraphQL.isGraphQL(req.wrappedValue) ? GraphQL.label : req.wrappedValue.method
+                    SurfacePicker(selection: Binding(get: { shownMethod },
+                                                     set: { m in
+                                                         GraphQL.setMethod(m, on: &req.wrappedValue)
+                                                         if m == GraphQL.label { view.requestTab = .body }
+                                                     })) {
                         ForEach(httpMethods + (httpMethods.contains(req.wrappedValue.method.uppercased()) ? [] : [req.wrappedValue.method]), id: \.self) { m in
                             Text(m).foregroundStyle(methodColor(m)).tag(m)
                         }
                         Divider()
                         Text(GraphQL.label).foregroundStyle(methodColor("GQL")).tag(GraphQL.label)
+                    } label: {
+                        Text(shownMethod).foregroundStyle(methodColor(shownMethod == GraphQL.label ? "GQL" : shownMethod))
                     }
-                    .labelsHidden()
                     .frame(width: 100)
                     TemplateField(L("https://api.ejemplo.com/recurso  ·  usa {{ _.variable }}"), text: req.url,
                                   onSubmit: { model.send(requestID) }, multiline: true, newlines: false)
@@ -124,6 +126,8 @@ struct RequestEditor: View {
             }
             .padding([.horizontal, .top], 12)
             .padding(.bottom, 8)
+            // The header block (name, URL row, resolved URL, section tabs) is chrome: the grey surface, keys on it.
+            .chromeSurface()
             Divider()
             Group {
                 switch view.requestTab {
@@ -143,6 +147,9 @@ struct RequestEditor: View {
             .padding(12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
+        // The content's own colour, as the response's (`controlBackgroundColor`): white, and #1E1E1E in dark mode, where the
+        // detail column's default (#272726) was too close to the chrome surface of the header block above it.
+        .background(Color(nsColor: .controlBackgroundColor))
         .environment(\.templateVariables, preview.requestID == requestID ? preview.variables : nil)
         .task {
             // Website pictures (`--ui-demo open:graphql…`): a GraphQL request shows its query, not its parameters.
