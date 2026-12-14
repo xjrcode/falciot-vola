@@ -31,20 +31,14 @@ The [website](https://xjrcode.github.io/falciot-vola/) shows all of it with scre
 Download the `.dmg` (or the `.zip`) from the [latest release](https://github.com/xjrcode/falciot-vola/releases/latest),
 open it and drag Vola to Applications. Requires macOS 26 or later on Apple silicon.
 
-The app is not signed with an Apple Developer ID, so macOS blocks it the first time. Open System Settings › Privacy &
-Security and choose "Open Anyway", or run:
-
-```bash
-xattr -dr com.apple.quarantine /Applications/Vola.app
-```
+Vola is signed with a Developer ID and notarised by Apple, so macOS opens it without a warning.
 
 ### Updates
 
 Vola can update itself, with [Sparkle](https://sparkle-project.org): Vola › Check for Updates…, or once a day if you say
 yes when Vola asks on its second launch (Settings › General changes it). Only a new version is offered, never a rebuild
-of the one you have, and only a download signed with Vola's own update key is installed. Because Vola is signed ad hoc
-rather than with a Developer ID, Sparkle removes the quarantine flag from the version it installs, so macOS should open
-it without asking again (tested only on a copy that was never quarantined; if macOS does ask, use the steps above).
+of the one you have, and only a download signed with Vola's own update key is installed. Each
+update is signed and notarised like the first download.
 
 ## Build it yourself
 
