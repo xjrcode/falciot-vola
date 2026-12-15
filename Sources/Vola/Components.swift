@@ -16,7 +16,9 @@ func methodColor(_ m: String) -> Color {
     switch m.uppercased() {
     case "GET": return .purple
     case "QUERY": return .indigo
-    case "GQL": return .pink
+    case "GQL", "GQLQ": return .pink
+    case "GQLM": return .orange
+    case "GQLS": return .teal
     case "POST": return .green
     case "PUT": return .orange
     case "PATCH": return Color(nsColor: patchColor)
@@ -32,6 +34,10 @@ func shortMethod(_ m: String) -> String {
     case "QUERY": return "QRY"
     case "OPTIONS": return "OPT"
     case "PATCH": return "PTCH"
+    // GraphQL operations (`GraphQL.badge`)
+    case "GQLQ": return "QRY"
+    case "GQLM": return "MUT"
+    case "GQLS": return "SUB"
     default: return m.uppercased()
     }
 }

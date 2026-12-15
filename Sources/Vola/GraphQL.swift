@@ -10,8 +10,9 @@ enum GraphQL {
 
     static func isGraphQL(_ r: Request) -> Bool { r.method.uppercased() == "POST" && r.body?.mimeType == mime }
 
-    /// The method shown for a request: "GQL" for the meta-type.
-    static func displayMethod(_ r: Request) -> String { isGraphQL(r) ? "GQL" : r.method }
+    /// The method shown for a request: for the meta-type, the kind of operation it runs (`badge`: QRY, MUT, SUB, or
+    /// the neutral GQL when that cannot be told).
+    static func displayMethod(_ r: Request) -> String { isGraphQL(r) ? badge(operationKind(r)) : r.method }
 
     static func makeGraphQL(_ r: inout Request) {
         r.method = "POST"
@@ -452,21 +453,73 @@ final class GQLSchemaStore {
         errors[key] = nil
         try? response.write(to: Self.file(key), options: .atomic)
     }
+
+    /// A schema kept under an earlier key (before modules: the collection and the request's URL) is copied to `key`
+    /// once, when `key` has none yet, so a converted collection keeps the schema it had.
+    func adopt(_ legacy: String, as key: String) {
+        guard !adopted.contains(key) else { return }
+        adopted.insert(key)
+        let to = Self.file(key), from = Self.file(legacy)
+        let fm = FileManager.default
+        guard !fm.fileExists(atPath: to.path), fm.fileExists(atPath: from.path) else { return }
+        try? fm.copyItem(at: from, to: to)
+        missing.remove(key)
+    }
+    @ObservationIgnored private var adopted: Set<String> = []
 }
 
 extension AppModel {
-    /// Requests of one collection that point at the same endpoint share the schema.
+    /// The schema belongs to the module: every operation of a GraphQL module shares it, whatever the module's URL is
+    /// now (a new URL keeps the old schema until the new one is in). A request outside any module (a quick request)
+    /// shares it with the requests of its collection that have the same URL, as before modules.
     func gqlSchemaKey(_ requestID: String) -> String? {
         if Self.isQuick(requestID) { return quickDrafts[Self.draftID(requestID)].map { "quick|" + $0.url } }
         guard let d = doc(containing: requestID), let r = request(requestID) else { return nil }
+        if let m = Modules.module(holding: requestID, in: d.file.collection ?? []) { return moduleSchemaKey(d, m) }
         return d.id + "|" + r.url
+    }
+
+    /// The key of a module's schema; the first time, the schema its operations had before (kept by collection and URL)
+    /// is taken over.
+    func moduleSchemaKey(_ d: CollectionDoc, _ m: Folder) -> String {
+        let key = d.id + "|module|" + m.id
+        gqlSchemas.adopt(d.id + "|" + (m.module?.url ?? ""), as: key)
+        return key
+    }
+
+    /// A request that asks for the module's schema with the module's own connection: its URL, and the authentication,
+    /// headers and variables the module and the folders above it give (as an operation with nothing of its own).
+    func moduleBuilder(_ moduleID: String) -> RequestBuilder? {
+        guard let d = doc(containing: moduleID), let m = folder(moduleID), m.isGraphQLModule else { return nil }
+        var r = Request()
+        r.meta = Meta(id: moduleID, description: nil, sortKey: nil)
+        r.name = m.name
+        r.url = m.module?.url ?? ""
+        r.method = "POST"
+        r.authentication = .object([])
+        r.headers = nil
+        let anc = ((d.file.collection ?? []).ancestors(of: moduleID) ?? []) + [m]
+        return RequestBuilder(file: d.file, request: r, ancestors: anc, subEnvironment: activeSubEnvironment(for: d), settings: settings, provider: self)
     }
 
     /// Asks the endpoint for its schema with the request's own URL, headers, authentication and environment.
     /// Nothing is stored in the history or the cookie jar. It is a send: a local file the request reads must be allowed
     /// first, as for the Send button (`fileGate(.user)`), and the question asked is answered by loading the schema.
-    func loadGQLSchema(_ requestID: String) async {
-        guard let key = gqlSchemaKey(requestID), let b = builder(for: requestID), !gqlSchemas.loading.contains(key) else { return }
+    /// For an operation of a module the request's URL is the module's and the schema is the module's. `quiet` (the
+    /// automatic load when a module is opened): a file not allowed yet is not asked about, only noted.
+    func loadGQLSchema(_ requestID: String, quiet: Bool = false) async {
+        guard let key = gqlSchemaKey(requestID), let b = builder(for: requestID) else { return }
+        await loadSchema(key: key, builder: b, sendID: requestID, quiet: quiet)
+    }
+
+    /// "Load Schema" on a module's page: the module's own connection (`moduleBuilder`).
+    func loadModuleSchema(_ moduleID: String, quiet: Bool = false) async {
+        guard let d = doc(containing: moduleID), let m = folder(moduleID), let b = moduleBuilder(moduleID) else { return }
+        await loadSchema(key: moduleSchemaKey(d, m), builder: b, sendID: moduleID, quiet: quiet)
+    }
+
+    private func loadSchema(key: String, builder b: RequestBuilder, sendID requestID: String, quiet: Bool) async {
+        guard !gqlSchemas.loading.contains(key) else { return }
         gqlSchemas.loading.insert(key)
         defer { gqlSchemas.loading.remove(key) }
         var r = b.request
@@ -474,6 +527,7 @@ extension AppModel {
         r.body = RequestBody(mimeType: GraphQL.mime, text: GraphQL.introspectionBody())
         var probe = RequestBuilder(file: b.file, request: r, ancestors: b.ancestors, subEnvironment: b.subEnvironment, settings: b.settings, provider: self)
         probe.fileGate = fileGate(.user)
+        gqlSchemaLoads += 1
         do {
             let p = try await probe.build(oauth: oauth)
             let (res, _) = await HTTPClient.send(p, requestID: requestID + "#schema") { _ in }
@@ -490,8 +544,31 @@ extension AppModel {
                 gqlSchemas.errors[key] = parsed.1 ?? String(format: L("El servidor no devolvió un esquema GraphQL (HTTP %d). Puede que la introspección esté desactivada."), res.statusCode)
             }
         } catch {
-            if let e = error as? FileApprovalNeeded { fileApproval = FileApproval(requestID: requestID, path: e.path, schema: true) }
+            if let e = error as? FileApprovalNeeded, !quiet, folder(requestID) == nil {
+                fileApproval = FileApproval(requestID: requestID, path: e.path, schema: true)
+            }
             gqlSchemas.errors[key] = error.localizedDescription
+        }
+    }
+
+    /// A GraphQL module, or one of its operations, was opened: the module's schema is loaded in the background, at
+    /// most once per run for each module, URL and (when the URL has a template) active environment, so a new URL or
+    /// another environment loads it again the next time. Never in a read-only model. A failure keeps the schema there
+    /// was and is noted beside it (`SchemaStatus`). Returns the task (for the self-test).
+    @discardableResult
+    func refreshSchemaOnOpen(_ itemID: String) -> Task<Void, Never>? {
+        guard !readOnly, let d = doc(containing: itemID), let m = Modules.context(of: itemID, in: d.file.collection ?? []) else { return nil }
+        let url = m.module?.url ?? ""
+        guard !url.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        let templated = url.contains("{{") || url.contains("{%")
+        let env = templated ? (activeSubEnvironment(for: d)?.meta?.id ?? activeSubEnvironment(for: d)?.name ?? "") : ""
+        let gate = m.id + "|" + url + "|" + env
+        guard !gqlSchemaRefreshed.contains(gate) else { return nil }
+        gqlSchemaRefreshed.insert(gate)
+        let isRequest = request(itemID) != nil
+        let moduleID = m.id
+        return Task { @MainActor in
+            if isRequest { await self.loadGQLSchema(itemID, quiet: true) } else { await self.loadModuleSchema(moduleID, quiet: true) }
         }
     }
 }
@@ -611,17 +688,24 @@ struct GraphQLEditor: View {
     }
 }
 
-private struct SchemaStatus: View {
+/// The schema's state: loading, how many types and when, or the error. A failed load that leaves an earlier schema
+/// keeps showing it, with a quiet note (the reason in its tooltip).
+struct SchemaStatus: View {
     var store: GQLSchemaStore
     let schemaKey: String
     var body: some View {
         if store.loading.contains(schemaKey) {
             ProgressView().controlSize(.small)
-        } else if let e = store.errors[schemaKey] {
-            Label(e, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange).lineLimit(1).help(e)
         } else if let s = store.schema(schemaKey) {
             let when = store.date(schemaKey).map { $0.formatted(date: .abbreviated, time: .shortened) } ?? ""
-            Text(String(format: L("Esquema: %d tipos · %@"), s.types.count, when)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            HStack(spacing: 6) {
+                Text(String(format: L("Esquema: %d tipos · %@"), s.types.count, when)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if let e = store.errors[schemaKey] {
+                    Label("No se pudo actualizar", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange).lineLimit(1).help(e)
+                }
+            }
+        } else if let e = store.errors[schemaKey] {
+            Label(e, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange).lineLimit(1).help(e)
         } else {
             Text("Sin esquema").font(.caption).foregroundStyle(.tertiary)
         }

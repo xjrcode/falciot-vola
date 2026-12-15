@@ -2,6 +2,13 @@
 
 What changed in each version of Vola. The section of the version being built is published as the notes of its release.
 
+## 1.4.0
+
+- **GraphQL modules.** Choosing GraphQL in the method menu now makes a module: a folder that holds the endpoint's URL, its authentication and headers, and the queries, mutations and subscriptions that use them. Sub-folders can go inside it. Change the URL once on the module's page and every operation follows.
+- **Your GraphQL requests move in by themselves.** Existing GraphQL requests are put into a module for each endpoint when a collection is opened or imported. What each request sends does not change.
+- **The schema loads itself.** A module's schema is fetched in the background the first time you open it or one of its operations, and it is shared by all of them.
+- Operations show what they are in the sidebar: QRY, MUT or SUB.
+
 ## 1.3.2
 
 - **Expand or collapse all folders.** A button at the end of the sidebar's "Requests" header opens every folder of the collection, or closes them all.

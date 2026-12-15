@@ -39,7 +39,7 @@
     {"name": "sidebar indent per level", "group": "sidebar", "value": "12.5 pt (Comfortable, Cosy, from level 1); 10 pt (Compact, from level 0)"},
     {"name": "sidebar chevron", "group": "sidebar", "value": "10 pt slot; chevron 10 pt (9 pt Compact), 7 pt before the icon slot"},
     {"name": "sidebar method badge", "group": "sidebar", "value": "10 pt (Comfortable), 9 pt (Cosy, Compact); left-aligned where the row's chevron slot starts, room 25 / 23 / 23 pt (the widest badge, four letters), the request's name 6 pt after it"},
-    {"name": "sidebar icon slot", "group": "sidebar", "value": "19 / 16.5 / 14.5 pt wide (Comfortable / Cosy / Compact): the median ink width of the sidebar's symbols (SidebarSymbol) at the symbol size, 17 / 15 / 13 pt; every symbol's ink centred in it, a wider one drawn smaller to fit; 7 pt after the chevron slot, text 6 pt after it"},
+    {"name": "sidebar icon slot", "group": "sidebar", "value": "19 / 16.5 / 14.5 pt wide (Comfortable / Cosy / Compact): the median ink width of the collection, folder and unsendable item symbols (SidebarSymbol.slotCases) at the symbol size, 17 / 15 / 13 pt; the GraphQL module's symbol (point.3.connected.trianglepath.dotted) drawn in the same slot, not counted; every symbol's ink centred in it, a wider one drawn smaller to fit; 7 pt after the chevron slot, text 6 pt after it"},
     {"name": "sidebar row symbol colour", "group": "sidebar", "value": "accent (Comfortable, Cosy; inactive window #D2D1D1 light / #676765 dark); text colour (Compact)"},
     {"name": "sidebar header text", "group": "sidebar", "value": 11, "unit": "pt"},
     {"name": "sidebar bar padding", "group": "sidebar", "value": "8 / 6 / 4 pt (Comfortable / Cosy / Compact)"},
@@ -95,6 +95,11 @@
     {"name": "Hoppscotch turned-off auth", "group": "import", "value": "authActive false: No auth (what Hoppscotch sends), counted in the banner"},
     {"name": "update check interval", "group": "updates", "value": 86400, "unit": "s"},
     {"name": "update framework", "group": "updates", "value": "Sparkle 2.10.1"},
-    {"name": "update compared version", "group": "updates", "value": "CFBundleVersion, which is VERSION; the build number is VolaBuildNumber"}
+    {"name": "update compared version", "group": "updates", "value": "CFBundleVersion, which is VERSION; the build number is VolaBuildNumber"},
+    {"name": "GraphQL module in the file", "group": "storage", "value": "folder with module {kind: graphql, url} after meta, written only for a module; each operation's url written as the module's (single source of truth on load); unknown kind kept as written"},
+    {"name": "GraphQL conversion", "group": "storage", "value": "every loose GraphQL request (POST + application/graphql) on load and import goes into a module: per level, grouped by URL as written; a folder of one URL's GraphQL requests becomes the module; ids, order and what is sent unchanged; deterministic, idempotent"},
+    {"name": "GraphQL module id", "group": "storage", "value": "fld_ + first 32 hex of SHA-256 of graphql-module|<first request id>|<url>"},
+    {"name": "GraphQL operation badges", "group": "sidebar", "value": "QRY pink, MUT orange, SUB teal, GQL pink (kind unknown); from GraphQLLang, operationName honoured"},
+    {"name": "GraphQL schema load", "group": "network", "value": "one schema per module; loaded by itself once per run per module, URL and (templated URL) active environment, when the module or an operation is opened; never read-only; failure keeps the previous schema"}
   ]
 }

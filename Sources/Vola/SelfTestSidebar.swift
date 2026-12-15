@@ -239,6 +239,22 @@ enum SelfTestSidebar {
         }
         check(fold.0 && fold.1 && fold.2 && fold.3,
               "barra lateral: desplegar y plegar todas las carpetas de la colección, también las anidadas; las de otras colecciones no cambian (\(fold))")
+        // What a new tab opens on: a GraphQL operation on its query, a module on its authentication, the rest as before.
+        let opens: (Bool, Bool, Bool, Bool) = await MainActor.run {
+            let m = AppModel(readOnly: true)
+            var op = Request(); op.name = "Books"; GraphQL.makeGraphQL(&op)
+            var plain = Request(); plain.name = "Health"
+            var mod = Folder(); mod.name = "Bookshop GraphQL"; mod.module = FolderModule(kind: FolderModule.graphQL, url: "https://shop.example.test/graphql")
+            mod.children = [.request(op)]
+            var other = Folder(); other.name = "Orders"
+            var file = CollectionFile(); file.collection = [.folder(mod), .folder(other), .request(plain)]
+            let doc = CollectionDoc(file: file, url: URL(fileURLWithPath: "/dev/null"))
+            m.docs = [doc]; m.selectedCollectionID = doc.id
+            return (m.viewState(for: .item(op.id)).requestTab == .body, m.viewState(for: .item(plain.id)).requestTab == .params,
+                    m.viewState(for: .item(mod.id)).folderTab == 2, m.viewState(for: .item(other.id)).folderTab == 0)
+        }
+        check(opens.0 && opens.1 && opens.2 && opens.3,
+              "pestañas: una operación GraphQL se abre en su consulta y un módulo en su autenticación; el resto, en la primera sección (\(opens))")
         return (results, info)
     }
 
@@ -258,7 +274,8 @@ enum SelfTestSidebar {
     static func iconSlots(_ d: SidebarDensity) async -> (ok: Bool, what: String, info: String) {
         let (probe, window, count) = await MainActor.run { () -> (SlotProbe, NSWindow, Int) in
             let probe = SlotProbe()
-            let symbols: [SidebarSymbol] = [.collection, .folder, .other]
+            // The GraphQL module's row is a folder's: it has the chevron too.
+            let symbols: [SidebarSymbol] = [.collection, .folder, .other, .graphQLModule]
             let methods = ["GET", "PATCH", "HEAD", "DELETE"]
             let list = List {
                 ForEach(symbols.indices, id: \.self) { i in
@@ -269,7 +286,7 @@ enum SelfTestSidebar {
                         SidebarSymbolIcon(symbols[i])
                             .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).maxX }) { probe.icon[i] = $0 }
                     }
-                    .sidebarIndent(level: 2, disclosure: i == 1 ? SidebarDisclosureState(open: false, toggle: {}) : nil)
+                    .sidebarIndent(level: 2, disclosure: i == 1 || i == 3 ? SidebarDisclosureState(open: false, toggle: {}) : nil)
                     .sidebarDensityRow()
                 }
                 ForEach(methods.indices, id: \.self) { k in
@@ -290,14 +307,15 @@ enum SelfTestSidebar {
             w.orderBack(nil)
             return (probe, w, symbols.count + methods.count)
         }
+        let symbolCount = 4
         for _ in 0..<60 {
             try? await Task.sleep(nanoseconds: 50_000_000)
-            if await MainActor.run(body: { probe.text.count >= count && probe.icon.count >= 3 }) { break }
+            if await MainActor.run(body: { probe.text.count >= count && probe.icon.count >= symbolCount }) { break }
         }
         return await MainActor.run {
             window.orderOut(nil); window.close()
-            let texts = (0..<count).compactMap { probe.text[$0] }, ends = (0..<3).compactMap { probe.icon[$0] }
-            let symbolTexts = Array(texts.prefix(3)), methodTexts = Array(texts.dropFirst(3))
+            let texts = (0..<count).compactMap { probe.text[$0] }, ends = (0..<symbolCount).compactMap { probe.icon[$0] }
+            let symbolTexts = Array(texts.prefix(symbolCount)), methodTexts = Array(texts.dropFirst(symbolCount))
             let methodSpread = (methodTexts.max() ?? 0) - (methodTexts.min() ?? 0)
             // A request's name starts `iconGap` after the widest badge's room, which starts where the chevron slot does.
             let methodShift = (symbolTexts.first ?? 0) - (methodTexts.first ?? 0) - (d.chevronSlot + d.chevronGap + d.iconWidth - d.methodRoom)
@@ -305,13 +323,13 @@ enum SelfTestSidebar {
             let start = texts.first ?? 0
             let gap = start - (ends.first ?? 0)
             // The method badges' own widths: each fits in the room before the text (chevron slot, gap, icon slot).
-            let badges = ["GET", "PATCH", "HEAD", "DELETE", "OPTIONS", "QUERY", "POST", "PUT"].map { m in
+            let badges = ["GET", "PATCH", "HEAD", "DELETE", "OPTIONS", "QUERY", "POST", "PUT", "GQL", "GQLQ", "GQLM", "GQLS"].map { m in
                 NSHostingView(rootView: MethodLabel(method: m).environment(\.sidebarDensity, d)).fittingSize.width
             }
             let ink = symbolInk(d)
-            let ok = texts.count == count && ends.count == 3 && textSpread < 0.5 && methodSpread < 0.5 && abs(methodShift) < 0.5 && endSpread < 0.5 && abs(gap - d.iconGap) < 0.5
+            let ok = texts.count == count && ends.count == symbolCount && textSpread < 0.5 && methodSpread < 0.5 && abs(methodShift) < 0.5 && endSpread < 0.5 && abs(gap - d.iconGap) < 0.5
                 && badges.allSatisfy { $0 > 0 && $0 <= d.methodRoom } && ink.bad.isEmpty
-            let what = "sidebar icon slot, \(d.rawValue): on one level the collection, a folder with its chevron, and an item that cannot be sent start their text on the same x (spread \(textSpread) pt), the requests (GET, PTCH, HEAD, DEL) theirs on one x too (spread \(methodSpread) pt), \(d.iconGap) pt after the widest badge's room (off by \(methodShift) pt); the symbols' texts, \(d.iconGap) pt after the symbols' slots, which end on one x (spread \(endSpread) pt, gap \(gap)); every method badge fits in the \(d.methodRoom) pt before the text (widest \(badges.max() ?? 0) pt); every symbol is drawn at \(d.iconHeight) pt, or smaller so that its ink is no wider than the slot, its ink the width the table gives and centred in the \(d.iconWidth) pt slot, within 0.5 pt, and every method badge's ink starts where the chevron slot does (off: \(ink.bad))"
+            let what = "sidebar icon slot, \(d.rawValue): on one level the collection, a folder and a GraphQL module with their chevrons, and an item that cannot be sent start their text on the same x (spread \(textSpread) pt), the requests (GET, PTCH, HEAD, DEL) theirs on one x too (spread \(methodSpread) pt), \(d.iconGap) pt after the widest badge's room (off by \(methodShift) pt); the symbols' texts, \(d.iconGap) pt after the symbols' slots, which end on one x (spread \(endSpread) pt, gap \(gap)); every method badge fits in the \(d.methodRoom) pt before the text (widest \(badges.max() ?? 0) pt); every symbol is drawn at \(d.iconHeight) pt, or smaller so that its ink is no wider than the slot, its ink the width the table gives and centred in the \(d.iconWidth) pt slot, within 0.5 pt, and every method badge's ink starts where the chevron slot does (off: \(ink.bad))"
             let info = "INFO sidebar icon slot, \(d.rawValue): text starts \(texts.map { String(format: "%.1f", $0) }.joined(separator: ", ")); method badges \(badges.map { String(format: "%.1f", $0) }.joined(separator: ", ")) pt; ink (w x h, right edge from the slot's): \(ink.rows.joined(separator: "; "))"
             return (ok, what, info)
         }

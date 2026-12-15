@@ -435,6 +435,9 @@ struct Request: Codable, Equatable, Sendable {
 struct Folder: Codable, Equatable, Sendable {
     var name: String = L("Nueva carpeta")
     var meta: Meta = Meta.new("fld")
+    /// A folder that is a module (GraphQLModules.swift): its kind and endpoint. Written only when set, right after
+    /// `meta`, so a plain folder is written exactly as before.
+    var module: FolderModule?
     var children: [Item]? = []
     var scripts: Scripts?
     var authentication: JSONValue?
@@ -443,6 +446,47 @@ struct Folder: Codable, Equatable, Sendable {
     var confidentialKeys: [String]?
 
     var id: String { meta.id }
+    /// A GraphQL module: the requests inside it, at any depth, are its operations (sent to `module.url`).
+    var isGraphQLModule: Bool { module?.kind == FolderModule.graphQL }
+
+    enum CodingKeys: String, CodingKey { case name, meta, module, children, scripts, authentication, headers, environment, confidentialKeys }
+
+    init() {}
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        meta = try c.decode(Meta.self, forKey: .meta)
+        // Never an error: a module of another shape (a hand-edited file) is none, and the folder is a plain one.
+        module = (try? c.decodeIfPresent(FolderModule.self, forKey: .module)) ?? nil
+        children = try c.decodeIfPresent([Item].self, forKey: .children)
+        scripts = try c.decodeIfPresent(Scripts.self, forKey: .scripts)
+        authentication = try c.decodeIfPresent(JSONValue.self, forKey: .authentication)
+        headers = try c.decodeIfPresent([KV].self, forKey: .headers)
+        environment = try c.decodeIfPresent(JSONValue.self, forKey: .environment)
+        confidentialKeys = try c.decodeIfPresent([String].self, forKey: .confidentialKeys)
+    }
+}
+
+/// What makes a folder a module (GraphQLModules.swift): a container that holds the connection (the endpoint here,
+/// the authentication, headers and variables in the folder's own fields, inherited as usual) and, inside it, the
+/// operations. `kind` is kept as written, so a kind this version does not know (a later version's) is read, kept and
+/// written back untouched, and the folder behaves as a plain one. In the file:
+///
+///     module:
+///       kind: graphql
+///       url: https://shop.example.test/graphql
+struct FolderModule: Codable, Equatable, Sendable {
+    static let graphQL = "graphql"
+    var kind: String
+    /// The endpoint, as written (templates and environment variables allowed, like any URL).
+    var url: String
+
+    init(kind: String, url: String) { self.kind = kind; self.url = url }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try c.decode(String.self, forKey: .kind)
+        url = (try? c.decodeIfPresent(String.self, forKey: .url)) ?? ""
+    }
 }
 
 enum Item: Codable, Equatable, Sendable {

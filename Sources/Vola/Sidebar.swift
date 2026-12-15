@@ -222,10 +222,14 @@ struct SidebarList: View {
             // Moving stays inside one collection (search results can list several).
             if let d = model.doc(containing: top[0]), top.allSatisfy({ model.doc(containing: $0) === d }) {
                 let locked = foldersWithin(top, in: d)
+                let items = d.file.collection ?? []
+                // A target some selected item may not go to (GraphQL modules) is disabled.
                 Menu("Mover a") {
                     Button("Raíz de la colección") { model.move(top, toFolder: nil) }
-                    ForEach(allFolders(d.file.collection ?? [], prefix: ""), id: \.0) { f in
-                        Button(f.1) { model.move(top, toFolder: f.0) }.disabled(locked.contains(f.0))
+                        .disabled(!top.allSatisfy { Modules.canMove($0, into: nil, in: items) })
+                    ForEach(allFolders(items, prefix: ""), id: \.0) { f in
+                        Button(f.1) { model.move(top, toFolder: f.0) }
+                            .disabled(locked.contains(f.0) || !top.allSatisfy { Modules.canMove($0, into: f.0, in: items) })
                     }
                 }
             }
@@ -405,9 +409,18 @@ struct SidebarList: View {
 
     @ViewBuilder
     private func itemMenu(_ node: TreeNode, doc d: CollectionDoc) -> some View {
-        if case .folder = node.kind {
-            Button("Nueva petición aquí") { model.addRequest(in: d.id, parent: node.id) }
+        let items = d.file.collection ?? []
+        if node.kind == .folder || node.kind == .module {
+            // Inside a GraphQL module a new request is an operation and a new folder is part of the module.
+            if Modules.context(of: node.id, in: items) != nil {
+                Button("Nueva operación GraphQL aquí") { model.addRequest(in: d.id, parent: node.id) }
+            } else {
+                Button("Nueva petición aquí") { model.addRequest(in: d.id, parent: node.id) }
+            }
             Button("Nueva carpeta aquí") { model.addFolder(in: d.id, parent: node.id) }
+            if node.kind == .module {
+                Button("Cargar esquema") { Task { await model.loadModuleSchema(node.id) } }
+            }
             Divider()
         }
         if case .request = node.kind {
@@ -420,10 +433,13 @@ struct SidebarList: View {
         }
         Button("Renombrar…") { sheet = .rename(node.id, node.name) }
         Button("Duplicar") { model.duplicate(node.id) }
+        // Where it may not go (GraphQL modules: `Modules.canMove`) is disabled.
         Menu("Mover a") {
             Button("Raíz de la colección") { model.move(node.id, toFolder: nil) }
-            ForEach(allFolders(d.file.collection ?? [], prefix: ""), id: \.0) { f in
-                Button(f.1) { model.move(node.id, toFolder: f.0) }.disabled(f.0 == node.id)
+                .disabled(!Modules.canMove(node.id, into: nil, in: items))
+            ForEach(allFolders(items, prefix: ""), id: \.0) { f in
+                Button(f.1) { model.move(node.id, toFolder: f.0) }
+                    .disabled(f.0 == node.id || !Modules.canMove(node.id, into: f.0, in: items))
             }
         }
         Divider()
@@ -466,6 +482,9 @@ struct SidebarItemRow: View {
             }
         case .folder:
             Label { Text(name) } icon: { SidebarSymbolIcon(.folder).sidebarRowIcon() }
+        case .module:
+            Label { Text(name) } icon: { SidebarSymbolIcon(.graphQLModule).sidebarRowIcon() }
+                .help("Módulo GraphQL")
         case .other:
             Label { Text(name) } icon: { SidebarSymbolIcon(.other) }.foregroundStyle(.secondary)
                 .help("gRPC / WebSocket: se conserva en el archivo, no se puede enviar desde aquí")

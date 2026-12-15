@@ -3,7 +3,8 @@ import AppKit
 import UniformTypeIdentifiers
 
 struct TreeNode: Identifiable, Hashable {
-    enum Kind: Hashable { case request(String), folder, other }
+    /// `module`: a GraphQL module (a folder with `module`, GraphQLModules.swift).
+    enum Kind: Hashable { case request(String), folder, module, other }
     let id: String
     let name: String
     let kind: Kind
@@ -17,7 +18,7 @@ func treeNodes(_ items: [Item]) -> [TreeNode] {
 func treeNode(_ it: Item) -> TreeNode {
     switch it {
     case .request(let r): return TreeNode(id: r.id, name: r.name, kind: .request(GraphQL.displayMethod(r)), children: nil)
-    case .folder(let f): return TreeNode(id: f.id, name: f.name, kind: .folder, children: treeNodes(f.children ?? []))
+    case .folder(let f): return TreeNode(id: f.id, name: f.name, kind: f.isGraphQLModule ? .module : .folder, children: treeNodes(f.children ?? []))
     case .other(let v): return TreeNode(id: it.id, name: v["name"]?.string ?? L("(otro)"), kind: .other, children: nil)
     }
 }
@@ -40,7 +41,9 @@ func searchRequests(_ docs: [CollectionDoc], query: String) -> [SearchHit] {
         for it in items.sortedForDisplay {
             switch it {
             case .request(let r):
-                let hay = ([r.name, r.url, r.method] + path).joined(separator: " ").lowercased()
+                // A GraphQL operation is also found by "graphql" and its kind (query, mutation, subscription).
+                let kind = GraphQL.isGraphQL(r) ? ["graphql", GraphQL.operationKind(r)?.rawValue ?? ""] : []
+                let hay = ([r.name, r.url, r.method] + kind + path).joined(separator: " ").lowercased()
                 if words.allSatisfy({ hay.contains($0) }) {
                     out.append(SearchHit(id: r.id, name: r.name, method: GraphQL.displayMethod(r), url: r.url, path: path.joined(separator: " › ")))
                 }

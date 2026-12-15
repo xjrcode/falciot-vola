@@ -107,7 +107,7 @@ enum SelfTestChromeSurface {
             // Texts with a colour of their own that sit on the surface keep at least 90% of their contrast on the content.
             var coloured: [(String, NSColor)] = [("secondary caption", .secondaryLabelColor), ("accent text", .brandText),
                                                  ("warning orange", .systemOrange)]
-            for m in httpMethods + ["GQL"] { coloured.append((m, NSColor(methodColor(m)))) }
+            for m in httpMethods + ["GQL", "GQLM", "GQLS"] { coloured.append((m, NSColor(methodColor(m)))) }
             var lowest = CGFloat.infinity, bad: [String] = []
             for (what, c) in coloured {
                 let on = ratio(resolved(c, name, over: surface), surface), off = ratio(resolved(c, name, over: white), white)

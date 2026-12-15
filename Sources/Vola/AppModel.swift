@@ -62,6 +62,10 @@ final class AppModel: ResponseProvider {
     @ObservationIgnored var sourceTasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored var sourceKept: [String: Set<String>] = [:]
     var sourceStatus: [String: SourceStatus] = [:]
+    /// GraphQL modules whose schema was loaded by itself in this run (`refreshSchemaOnOpen`), by module, URL and
+    /// environment; and how many schema loads were started (for the self-test).
+    @ObservationIgnored var gqlSchemaRefreshed: Set<String> = []
+    @ObservationIgnored var gqlSchemaLoads = 0
     /// Requests that left their collection's document, waiting for the person to delete or keep them.
     var sourceRemovals: [SourceRemoval] = []
     /// The active tab. Selecting something in the sidebar opens it as a tab.
@@ -90,6 +94,11 @@ final class AppModel: ResponseProvider {
     func viewState(for s: Selection) -> TabViewState {
         if let v = tabViews[s] { return v }
         let v = TabViewState()
+        // A GraphQL operation opens on its query, a GraphQL module on the connection it gives its operations.
+        if case .item(let id) = s {
+            if let r = request(id), GraphQL.isGraphQL(r) { v.requestTab = .body }
+            else if folder(id)?.isGraphQLModule == true { v.folderTab = 2 }
+        }
         // Kept only for an open tab, so nothing outlives its tab.
         if openTabs.contains(s) { tabViews[s] = v }
         return v
@@ -454,6 +463,8 @@ final class AppModel: ResponseProvider {
         h.meta.sortKey = topSortKey(items)
         items.insert(.request(h), into: nil)
         d.file.collection = items
+        // A GraphQL quick request goes into a module of the collection, like any GraphQL request (GraphQLModules.swift).
+        Modules.convert(&d.file, foldersBecomeModules: false)
         changed(d)
         var copy = res
         copy.requestID = h.id
@@ -480,6 +491,7 @@ final class AppModel: ResponseProvider {
         r.meta.sortKey = topSortKey(items)
         items.insert(.request(r), into: nil)
         d.file.collection = items
+        Modules.convert(&d.file, foldersBecomeModules: false)
         changed(d)
         banner = String(format: L("Guardada en «%@»."), d.file.displayName)
     }
@@ -508,7 +520,9 @@ final class AppModel: ResponseProvider {
             return (0, [:])
         }
         guard format == .postman else {
-            try InsomniaFormat.yaml(d.file.compactedValues()).write(to: url, atomically: true, encoding: .utf8)
+            // Insomnia knows no modules: each one is a plain folder, its operations with the module's URL (already
+            // theirs, `Modules.syncURLs`), its authentication and headers inherited as Insomnia's folders do.
+            try InsomniaFormat.yaml(Modules.flattened(d.file).compactedValues()).write(to: url, atomically: true, encoding: .utf8)
             return (0, [:])
         }
         let e = Postman.export(d.file.compactedValues())
@@ -648,6 +662,9 @@ final class AppModel: ResponseProvider {
     // MARK: editing
 
     func changed(_ doc: CollectionDoc) {
+        // The module's URL is the operations' URL (a module's URL edited, an operation moved to another module).
+        var items = doc.file.collection ?? []
+        if Modules.syncURLs(&items) { doc.file.collection = items }
         revision += 1
         guard !readOnly else { return }
         pendingSave[doc.id]?.cancel()
@@ -749,6 +766,8 @@ final class AppModel: ResponseProvider {
         r.name = L("Nueva petición")
         r.authentication = .object([])
         var items = d.file.collection ?? []
+        // Inside a GraphQL module a new request is one of its operations (sent to the module's URL).
+        if let m = Modules.context(of: parent, in: items) { Self.makeOperation(&r, url: m.module?.url ?? "") }
         let siblings = parent.flatMap { p -> [Item]? in if case .folder(let f)? = items.find(p) { return f.children ?? [] }; return nil } ?? items
         r.meta.sortKey = topSortKey(siblings)
         items.insert(.request(r), into: parent)
@@ -769,8 +788,40 @@ final class AppModel: ResponseProvider {
         items.insert(.request(r), into: parent)
         guard items.find(r.id) != nil else { return false }
         d.file.collection = items
+        // A GraphQL request made outside a module goes into one (GraphQLModules.swift).
+        Modules.convert(&d.file, foldersBecomeModules: false)
         changed(d)
         return true
+    }
+
+    /// A GraphQL operation as a module holds it: a POST with a GraphQL body (an empty one when it had none), the
+    /// module's URL. Its own headers are left as they are (the body type sends `Content-Type: application/json`).
+    static func makeOperation(_ r: inout Request, url: String) {
+        r.method = "POST"
+        var b = r.body ?? RequestBody()
+        if b.mimeType != GraphQL.mime { b.mimeType = GraphQL.mime }
+        if (b.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { b.text = GraphQL.emptyBody }
+        r.body = b
+        r.url = url
+    }
+
+    /// "GraphQL" chosen in a request's method menu (or its body type): the request becomes GraphQL and goes into a
+    /// module, one of the same level with its URL that it fits into without a change to what it sends, else a new one
+    /// in its place (`Modules.convert`; the person's folder stays a folder). Quick requests belong to no collection and
+    /// stay as they are. Returns the module's id.
+    @discardableResult
+    func makeGraphQLOperation(_ requestID: String) -> String? {
+        updateRequest(requestID) { GraphQL.makeGraphQL(&$0) }
+        guard !Self.isQuick(requestID), let d = doc(containing: requestID) else { return nil }
+        if Modules.module(holding: requestID, in: d.file.collection ?? []) == nil { adoptLooseGraphQL(d.id) }
+        return Modules.module(holding: requestID, in: d.file.collection ?? [])?.id
+    }
+
+    /// The loose GraphQL requests of a collection go into modules (`Modules.convert`; a folder stays a folder).
+    func adoptLooseGraphQL(_ collectionID: String) {
+        guard let d = docs.first(where: { $0.id == collectionID }) else { return }
+        guard Modules.convert(&d.file, foldersBecomeModules: false) > 0 else { return }
+        changed(d)
     }
 
     func addFolder(in collectionID: String, parent: String?) {
@@ -816,6 +867,8 @@ final class AppModel: ResponseProvider {
         guard let d = doc(containing: id), id != target else { return }
         var items = d.file.collection ?? []
         if let t = target, case .folder(let f)? = items.find(id), (f.children ?? []).find(t) != nil { return } // into itself
+        // GraphQL modules: an operation stays in a module, nothing else goes into one, no module inside another.
+        guard Modules.canMove(id, into: target, in: items) else { banner = Self.moveRefusal(id, items); return }
         guard var it = items.remove(id) else { return }
         switch it {
         case .request(var r): r.meta.sortKey = Num(((items.map { $0.sortKey }.max() ?? 0) + 100).rounded()); it = .request(r)
@@ -835,6 +888,18 @@ final class AppModel: ResponseProvider {
             case .folder(var f): f.name = name; it = .folder(f)
             default: break
             }
+        }
+    }
+
+    /// Why a move was refused (GraphQL modules).
+    static func moveRefusal(_ id: String, _ items: [Item]) -> String {
+        switch items.find(id) {
+        case .request(let r)? where GraphQL.isGraphQL(r):
+            return L("Una operación GraphQL solo puede ir a un módulo GraphQL.")
+        case .folder(let f)? where f.module != nil:
+            return L("Un módulo GraphQL no puede ir dentro de otro.")
+        default:
+            return L("En un módulo GraphQL solo caben operaciones GraphQL y carpetas suyas.")
         }
     }
 
@@ -1027,6 +1092,8 @@ final class AppModel: ResponseProvider {
         for imported in rep.collections {
             var c = imported
             c.secrets = nil
+            // Loose GraphQL requests go into modules (GraphQLModules.swift); a Vola file's modules stay as they are.
+            Modules.convert(&c)
             // Values sealed with a Vola key are never opened on the way in: they are emptied and counted, like the
             // stored secrets below (`Secrets.withoutSealed`).
             let cleaned = Secrets.withoutSealed(c)

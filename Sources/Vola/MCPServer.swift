@@ -183,7 +183,7 @@ struct MCPTools {
 
     static let definitions: [[String: Any]] = [
         tool("list_collections", "List the collections open in Vola, with their environments and the active one."),
-        tool("list_requests", "List requests and folders. Filter by collection, folder or a text query (matches name, URL and folder path). Returns id, name, method, URL and folder path.",
+        tool("list_requests", "List requests and folders. Filter by collection, folder or a text query (matches name, URL and folder path). Returns id, name, method, URL and folder path. A GraphQL request has graphql: true and its operation (query, mutation, subscription, or null when it cannot be told); inside a GraphQL module (a folder with module: graphql and the endpoint url) it also has module_id and module, and its URL is the module's.",
              ["collection_id": str("Only this collection."), "folder_id": str("Only items inside this folder."),
               "query": str("Case-insensitive text to find in the name, URL or path."), "limit": int("Maximum results (default 200).")]),
         tool("get_request", "Full definition of one request: URL, query parameters, headers, body, authentication type and notes. Secret values are shown as (hidden); template tags such as {{ _.token }} are shown as written.",
@@ -203,10 +203,10 @@ struct MCPTools {
         tool("quick_request", "Send a one-off request that belongs to no collection. It opens as a Quick Request tab in the app and returns the response.",
              requestFields.filter { $0.key != "name" }.merging(["max_body_chars": int("Maximum body characters to return (default 20000).")]) { a, _ in a },
              required: ["url"]),
-        tool("create_request", "Create a request in a collection (optionally inside a folder). Saved to the collection file.",
+        tool("create_request", "Create a request in a collection (optionally inside a folder). Saved to the collection file. Inside a GraphQL module the request is one of its operations: a POST with a GraphQL body (body_text {\"query\": ..., \"variables\": {...}}) sent to the module's URL, so leave url, method and body_mime_type out. A GraphQL request (POST, body_mime_type application/graphql) created elsewhere is put into a GraphQL module for its URL.",
              requestFields.merging(["collection_id": str("Collection id."), "folder_id": str("Parent folder id; omit for the collection root.")]) { a, _ in a },
-             required: ["collection_id", "name", "url"]),
-        tool("update_request", "Change fields of an existing request; fields left out stay as they are. headers and parameters replace the whole list. A value sent as (hidden), as get_request showed it, keeps the stored value.",
+             required: ["collection_id", "name"]),
+        tool("update_request", "Change fields of an existing request; fields left out stay as they are. headers and parameters replace the whole list. A value sent as (hidden), as get_request showed it, keeps the stored value. The URL, method and body type of an operation of a GraphQL module are the module's and cannot be changed here.",
              requestFields.merging(["request_id": str("Request id.")]) { a, _ in a }, required: ["request_id"]),
     ]
     static let names = Set(definitions.compactMap { $0["name"] as? String })
@@ -238,18 +238,40 @@ struct MCPTools {
             try writable()
             let d = try doc(try string(a, "collection_id"))
             var r = Request(); r.authentication = .object([])
-            try apply(a, to: &r)
             let parent = a["folder_id"] as? String
             if let p = parent, model.folder(p) == nil { throw MCPToolError(message: "No folder with id \(p)") }
+            if let m = Modules.context(of: parent, in: d.file.collection ?? []) {
+                // An operation of a GraphQL module: the module's URL, a POST with a GraphQL body.
+                let url = m.module?.url ?? ""
+                if let v = a["method"] as? String, !v.isEmpty, v.uppercased() != "POST" { throw MCPToolError(message: "A request in a GraphQL module is a GraphQL operation (POST); leave method out") }
+                if let v = a["body_mime_type"] as? String, v != GraphQL.mime { throw MCPToolError(message: "A request in a GraphQL module is a GraphQL operation; leave body_mime_type out") }
+                if let v = a["url"] as? String, !v.isEmpty, v != url { throw MCPToolError(message: "A request in a GraphQL module is sent to the module's URL (\(url)); leave url out") }
+                var b = a
+                b["url"] = nil
+                try apply(b, to: &r)
+                AppModel.makeOperation(&r, url: url)
+            } else {
+                guard let url = a["url"] as? String, !url.isEmpty else { throw MCPToolError(message: "Missing argument: url") }
+                _ = url
+                try apply(a, to: &r)
+            }
             guard model.insertRequest(r, in: d.id, parent: parent) else { throw MCPToolError(message: "Could not create the request") }
             return ["request_id": r.id, "collection": d.file.displayName]
         case "update_request":
             try writable()
             let id = try string(a, "request_id")
             guard var r = model.request(id) else { throw MCPToolError(message: "No request with id \(id)") }
+            if let m = model.operationModule(id) {
+                // An operation keeps the module's URL, POST and GraphQL body.
+                if let v = a["method"] as? String, !v.isEmpty, v.uppercased() != "POST" { throw MCPToolError(message: "This request is an operation of the GraphQL module \"\(m.name)\" and is always a POST") }
+                if let v = a["body_mime_type"] as? String, v != GraphQL.mime { throw MCPToolError(message: "This request is an operation of the GraphQL module \"\(m.name)\"; its body stays GraphQL") }
+                if let v = a["url"] as? String, v != (m.module?.url ?? "") { throw MCPToolError(message: "This request is an operation of the GraphQL module \"\(m.name)\"; its URL is the module's (change it on the module)") }
+            }
             try apply(a, to: &r)
             let updated = r
             model.updateRequest(id) { $0 = updated }
+            // A request made GraphQL goes into a GraphQL module (GraphQLModules.swift).
+            if GraphQL.isGraphQL(updated), model.operationModule(id) == nil, let d = model.doc(containing: id) { model.adoptLooseGraphQL(d.id) }
             return try getRequest(id)
         default: throw MCPToolError(message: "Unknown tool: \(name)")
         }
@@ -333,8 +355,12 @@ struct MCPTools {
                 if let fid = a["folder_id"] as? String, !row.folderIDs.contains(fid) { continue }
                 var e: [String: Any] = ["collection_id": d.id, "collection": d.file.displayName, "path": row.path.joined(separator: " / ")]
                 switch row.item {
-                case .request(let r): e["type"] = "request"; e["id"] = r.id; e["name"] = r.name; e["method"] = r.method; e["url"] = r.url
-                case .folder(let f): e["type"] = "folder"; e["id"] = f.id; e["name"] = f.name
+                case .request(let r):
+                    e["type"] = "request"; e["id"] = r.id; e["name"] = r.name; e["method"] = r.method; e["url"] = r.url
+                    graphQLFields(r, in: d).forEach { e[$0.key] = $0.value }
+                case .folder(let f):
+                    e["type"] = "folder"; e["id"] = f.id; e["name"] = f.name
+                    if let m = f.module { e["module"] = m.kind; e["url"] = m.url }
                 case .other: continue
                 }
                 if !query.isEmpty {
@@ -353,6 +379,7 @@ struct MCPTools {
         var out: [String: Any] = ["id": r.id, "name": r.name, "method": r.method, "url": Self.redactedQuery(r.url, []),
                                   "parameters": Self.list(r.parameters, secretHeaders: true), "headers": Self.list(r.headers, secretHeaders: true)]
         if let d = model.doc(containing: id) {
+            graphQLFields(r, in: d).forEach { out[$0.key] = $0.value }
             out["collection_id"] = d.id; out["collection"] = d.file.displayName
             out["path"] = ((d.file.collection ?? []).ancestors(of: id) ?? []).map { $0.name }.joined(separator: " / ")
             out["active_environment"] = model.activeSubEnvironment(for: d)?.name ?? NSNull()
@@ -366,6 +393,14 @@ struct MCPTools {
         }
         if let auth = r.authentication, !auth.objectPairs.isEmpty { out["authentication"] = Self.plain(auth, hideSecrets: true) }
         if let notes = r.meta.description, !notes.isEmpty { out["notes"] = notes }
+        return out
+    }
+
+    /// A GraphQL request: `graphql`, its `operation`, and for an operation of a module the module's id and name.
+    private func graphQLFields(_ r: Request, in d: CollectionDoc) -> [String: Any] {
+        guard GraphQL.isGraphQL(r) else { return [:] }
+        var out: [String: Any] = ["graphql": true, "operation": GraphQL.operationKind(r)?.rawValue ?? NSNull()]
+        if let m = Modules.module(holding: r.id, in: d.file.collection ?? []) { out["module_id"] = m.id; out["module"] = m.name }
         return out
     }
 

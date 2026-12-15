@@ -796,3 +796,20 @@
 "Ordenar y filtrar por grupo" = "Ordena i filtra per grup";
 "Desplegar todas las carpetas" = "Desplega totes les carpetes";
 "Plegar todas las carpetas" = "Plega totes les carpetes";
+
+/* GraphQL modules */
+"Módulo GraphQL" = "Mòdul GraphQL";
+"Nueva operación GraphQL aquí" = "Operació GraphQL nova aquí";
+"Una operación GraphQL solo puede ir a un módulo GraphQL." = "Una operació GraphQL només pot anar a un mòdul GraphQL.";
+"Un módulo GraphQL no puede ir dentro de otro." = "Un mòdul GraphQL no pot anar dins d'un altre.";
+"En un módulo GraphQL solo caben operaciones GraphQL y carpetas suyas." = "En un mòdul GraphQL només hi caben operacions GraphQL i carpetes seves.";
+"No se pudo actualizar" = "No s'ha pogut actualitzar";
+"Operación GraphQL: se envía con POST a la URL de su módulo" = "Operació GraphQL: s'envia amb POST a la URL del seu mòdul";
+"El módulo no tiene URL" = "El mòdul no té URL";
+"Abrir el módulo, donde se cambia la URL" = "Obre el mòdul, on es canvia la URL";
+"%d operaciones" = "%d operacions";
+"URL" = "URL";
+"https://api.ejemplo.com/graphql  ·  usa {{ _.variable }}" = "https://api.exemple.com/graphql  ·  fes servir {{ _.variable }}";
+"Todas las operaciones del módulo se envían a esta URL, con su autenticación y sus cabeceras." = "Totes les operacions del mòdul s'envien a aquesta URL, amb la seva autenticació i les seves capçaleres.";
+"Pide el esquema al servidor con la URL, la autenticación y las cabeceras del módulo" = "Demana l'esquema al servidor amb la URL, l'autenticació i les capçaleres del mòdul";
+"Variables del módulo" = "Variables del mòdul";

@@ -1074,6 +1074,10 @@ enum SelfTest {
         for r in source.results { check(r.ok, r.what) }
         // The title bar's double-click on the empty top band, in a window never shown (SelfTestTitleBar.swift).
         for r in await SelfTestTitleBar.run() { check(r.ok, r.what) }
+        // GraphQL modules: the file, the conversion, creating and moving, the schema, exports, MCP (SelfTestModules.swift).
+        let modules = await SelfTestModules.run(folder: folder)
+        for line in modules.info { print(line) }
+        for r in modules.results { check(r.ok, r.what) }
         // Several requests at once: bulk edit, duplicate, move, delete; the sidebar's multiple selection (SelfTestBulkEdit.swift).
         let bulk = await SelfTestBulkEdit.run(folder: folder)
         for line in bulk.info { if line.hasPrefix("SKIP ") { skip(String(line.dropFirst(5))) } else { print(line) } }

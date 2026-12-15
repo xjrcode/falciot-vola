@@ -46,6 +46,8 @@ struct RequestEditor: View {
         let isQuick = AppModel.isQuick(requestID)
         let envDoc = isQuick ? model.quickDoc : model.doc(containing: requestID)
         let env = envDoc.flatMap { model.activeSubEnvironment(for: $0) }
+        // An operation of a GraphQL module: its URL and method are the module's (GraphQLModules.swift).
+        let module: Folder? = isQuick ? nil : model.operationModule(requestID)
         VStack(spacing: 0) {
             VStack(spacing: 8) {
                 if isQuick {
@@ -59,12 +61,18 @@ struct RequestEditor: View {
                     NameField(placeholder: L("Nombre"), text: req.name)
                 }
                 HStack(alignment: .top, spacing: 6) {
-                    // "GraphQL" is a meta-type: a POST with a GraphQL body (see GraphQL.swift).
+                  if let module {
+                    OperationKindLabel(request: req.wrappedValue).frame(width: 100)
+                    ModuleURLBox(module: module) { model.openPreview(.item(module.id)) }
+                  } else {
+                    // "GraphQL" is a meta-type: a POST with a GraphQL body (see GraphQL.swift). Chosen for a request of a
+                    // collection, the request becomes an operation of a GraphQL module (`makeGraphQLOperation`).
                     let shownMethod = GraphQL.isGraphQL(req.wrappedValue) ? GraphQL.label : req.wrappedValue.method
                     SurfacePicker(selection: Binding(get: { shownMethod },
                                                      set: { m in
                                                          GraphQL.setMethod(m, on: &req.wrappedValue)
                                                          if m == GraphQL.label { view.requestTab = .body }
+                                                         if GraphQL.isGraphQL(req.wrappedValue), !isQuick { model.makeGraphQLOperation(requestID) }
                                                      })) {
                         ForEach(httpMethods + (httpMethods.contains(req.wrappedValue.method.uppercased()) ? [] : [req.wrappedValue.method]), id: \.self) { m in
                             Text(m).foregroundStyle(methodColor(m)).tag(m)
@@ -83,6 +91,7 @@ struct RequestEditor: View {
                                     .help(e.name)
                             }
                         }
+                  }
                     if model.sending.contains(requestID) {
                         Button("Cancelar") { model.cancel(requestID) }
                     } else {
@@ -155,6 +164,8 @@ struct RequestEditor: View {
             // Website pictures (`--ui-demo open:graphql…`): a GraphQL request shows its query, not its parameters.
             if UIDemoOpen.target?.hasPrefix("graphql") == true, GraphQL.isGraphQL(req.wrappedValue) { view.requestTab = .body }
         }
+        // The module's schema, loaded by itself once per run (GraphQL.swift, `refreshSchemaOnOpen`).
+        .task(id: requestID) { model.refreshSchemaOnOpen(requestID) }
         .task(id: PreviewKey(requestID: requestID, revision: model.revision, sending: model.sending.count)) {
             await refreshPreview()
         }
@@ -237,7 +248,12 @@ struct BodyTab: View {
 
     var body: some View {
         let mime = req.body?.mimeType ?? ""
+        let operation = requestID.map { !AppModel.isQuick($0) && model.operationModule($0) != nil } ?? false
         VStack(alignment: .leading, spacing: 8) {
+            if operation {
+                // An operation of a GraphQL module: its body is a GraphQL document, nothing else.
+                GraphQLEditor(text: bodyText, requestID: requestID, store: model.gqlSchemas)
+            } else {
             HStack {
                 Picker("Tipo", selection: Binding(get: { bodyTypes.contains { $0.mime == mime } ? mime : "__other" }, set: { setType($0) })) {
                     ForEach(bodyTypes) { t in Text(L(t.label)).tag(t.mime) }
@@ -278,6 +294,7 @@ struct BodyTab: View {
                     }
                 }
             }
+            }
         }
     }
 
@@ -301,6 +318,12 @@ struct BodyTab: View {
         b.mimeType = mime
         if mime == GraphQL.mime && (b.text ?? "").isEmpty { b.text = GraphQL.emptyBody }
         req.body = b
+        defer {
+            // A GraphQL request of a collection goes into a GraphQL module (GraphQLModules.swift).
+            if mime == GraphQL.mime, req.method.uppercased() == "POST", let id = requestID, !AppModel.isQuick(id) {
+                model.makeGraphQLOperation(id)
+            }
+        }
         var headers = req.headers ?? []
         let ct: String? = {
             switch mime {
@@ -515,12 +538,22 @@ struct FolderEditor: View {
     var body: some View {
         let f = model.folderBinding(folderID)
         @Bindable var view = tabState ?? .detached
+        let isModule = f.wrappedValue.isGraphQLModule
         VStack(alignment: .leading, spacing: 10) {
             NameField(placeholder: L("Nombre"), text: f.name)
-            Picker("", selection: $view.folderTab) {
-                Text("Variables de carpeta").tag(0); Text("Cabeceras").tag(1); Text("Autenticación").tag(2); Text("Notas").tag(3)
+            // A GraphQL module: its URL and schema first, then the connection it gives its operations (GraphQLModules.swift).
+            if isModule {
+                ModuleHeader(folderID: folderID, folder: f)
+                Picker("", selection: $view.folderTab) {
+                    Text("Autenticación").tag(2); Text("Cabeceras").tag(1); Text("Variables del módulo").tag(0); Text("Notas").tag(3)
+                }
+                .pickerStyle(.segmented).labelsHidden()
+            } else {
+                Picker("", selection: $view.folderTab) {
+                    Text("Variables de carpeta").tag(0); Text("Cabeceras").tag(1); Text("Autenticación").tag(2); Text("Notas").tag(3)
+                }
+                .pickerStyle(.segmented).labelsHidden()
             }
-            .pickerStyle(.segmented).labelsHidden()
             Divider()
             switch view.folderTab {
             case 0:
@@ -549,6 +582,8 @@ struct FolderEditor: View {
         .environment(\.templateCompletionVariables, completionVariables(model, doc: model.doc(containing: folderID), folderID: folderID))
         .onAppear { envText = (model.folder(folderID)?.environment ?? .object([])).prettyJSON() }
         .onChange(of: folderID) { _, id in envText = (model.folder(id)?.environment ?? .object([])).prettyJSON() }
+        // The module's schema, loaded by itself once per run (GraphQL.swift, `refreshSchemaOnOpen`).
+        .task(id: folderID) { model.refreshSchemaOnOpen(folderID) }
     }
 }
 

@@ -15,7 +15,8 @@ a real Mac app, and keeps your collections as plain files in a folder you choose
   share it like any other file.
 - **Environments** with variables you can see and reuse in any field, and secrets kept encrypted.
 - **Quick requests** to try an endpoint without saving anything.
-- **GraphQL** with schema-aware completion, and an assistant to build queries.
+- **GraphQL** modules: each endpoint's URL and credentials in one place, its schema loaded by itself, schema-aware
+  completion, and an assistant to build queries.
 - **Readable responses:** formatted JSON and XML, headers, cookies, timings and a history per request.
 - **Authentication:** Basic, Bearer, API key, OAuth 2.0, Digest and NTLM, per request or inherited from the folder.
 - **Import** from Insomnia, Postman, Hoppscotch and RapidAPI, and from OpenAPI / Swagger, cURL, HAR and WSDL. **Export** to Vola,

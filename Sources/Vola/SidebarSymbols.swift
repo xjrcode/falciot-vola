@@ -19,6 +19,8 @@ enum SidebarSymbol: String, CaseIterable, Sendable {
     case folder = "folder"
     /// An item the app keeps but cannot send (gRPC, WebSocket).
     case other = "bolt.horizontal"
+    /// A GraphQL module (GraphQLModules.swift): three points joined in a triangle, the figure of GraphQL's own mark.
+    case graphQLModule = "point.3.connected.trianglepath.dotted"
 
     struct Ink {
         let width: CGFloat
@@ -32,8 +34,15 @@ enum SidebarSymbol: String, CaseIterable, Sendable {
         case .collection: return Ink(width: 0.985, height: 1.0625, trailing: 0.1275)
         case .folder: return Ink(width: 1.1075, height: 0.8925, trailing: 0.1275)
         case .other: return Ink(width: 1.345, height: 0.6025, trailing: 0.1025)
+        case .graphQLModule: return Ink(width: 1.0425, height: 0.85, trailing: 0.1275)
         }
     }
+
+    /// The symbols the slot's width is the median of: the collection, the folder and the item that cannot be sent, as
+    /// when the rule was set (the owner's rule, 2026-12-14). A GraphQL module is a kind of folder: its symbol is drawn
+    /// in that slot (narrower than it, so centred with more space on both sides) and does not move it; counted in the
+    /// median, four symbols would have narrowed the slot by half a point at every density and drawn the folder smaller.
+    static let slotCases: [SidebarSymbol] = [.collection, .folder, .other]
 
     /// The size the symbol is drawn at: the density's symbol size, or smaller for a symbol whose ink would be wider
     /// than the icon slot (the median ink width): none is drawn wider than the slot.
@@ -41,7 +50,7 @@ enum SidebarSymbol: String, CaseIterable, Sendable {
 
     /// The median of the symbols' ink widths, per point of font size: the icon slot's width (`SidebarDensity.iconWidth`).
     static let medianInkWidth: CGFloat = {
-        let widths = allCases.map(\.ink.width).sorted()
+        let widths = slotCases.map(\.ink.width).sorted()
         let mid = widths.count / 2
         return widths.count % 2 == 1 ? widths[mid] : (widths[mid - 1] + widths[mid]) / 2
     }()

@@ -250,6 +250,8 @@ extension AppModel {
             SourceSync.insert(diff.added, into: &items)
             c.collection = items
             c.source?.operations = diff.operations
+            // A new GraphQL request goes into a GraphQL module, as on import (GraphQLModules.swift).
+            Modules.convert(&c, foldersBecomeModules: false)
         }
         sourceStatus[id] = .upToDate
         let name = d.file.displayName

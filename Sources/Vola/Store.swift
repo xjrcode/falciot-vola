@@ -204,7 +204,10 @@ enum FolderStore {
             }
             do {
                 let restored = SecretStore.restore(try YAMLIO.decode(text), dataFolder: folder)
-                let doc = CollectionDoc(file: restored.file, url: f)
+                // Loose GraphQL requests go into modules, in memory (GraphQLModules.swift). After the secrets are filled in,
+                // so an authentication that moves into a module takes its value with it; the app saves the result like
+                // any file loaded in an older shape (`AppModel.load`), and a read-only run writes nothing.
+                let doc = CollectionDoc(file: Modules.converted(restored.file), url: f)
                 doc.lockedSecrets = restored.locked
                 doc.lastWritten = text
                 r.docs.append(doc)

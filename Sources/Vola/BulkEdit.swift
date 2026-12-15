@@ -193,9 +193,12 @@ extension AppModel {
         var items = d.file.collection ?? []
         if let t = target, items.find(t) == nil { return }
         var any = false
+        var refused: String?
         for id in ids where id != target {
             guard let it = items.find(id) else { continue }
             if let t = target, case .folder(let f) = it, (f.children ?? []).find(t) != nil { continue }
+            // GraphQL modules: an operation stays in a module, nothing else goes into one, no module inside another.
+            guard Modules.canMove(id, into: target, in: items) else { refused = refused ?? Self.moveRefusal(id, items); continue }
             if (items.ancestors(of: id)?.last?.id) == target { continue }        // already there
             guard var moved = items.remove(id) else { continue }
             let siblings: [Item] = target.flatMap { t -> [Item]? in if case .folder(let f)? = items.find(t) { return f.children ?? [] }; return nil } ?? items
@@ -209,6 +212,7 @@ extension AppModel {
             any = true
         }
         if any { d.file.collection = items; changed(d) }
+        if let refused { banner = refused }
     }
 
     /// Delete for several items: one change per collection; the tabs of what went away (requests inside a deleted
