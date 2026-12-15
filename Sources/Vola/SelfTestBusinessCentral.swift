@@ -305,6 +305,20 @@ enum SelfTestBusinessCentral {
         let get = BusinessCentral.request(s, metadata: api)
         check(get.url.hasSuffix("/customers(" + companyID + ")") && (get.parameters ?? []).map(\.name) == ["$select", "$expand", "$schemaversion"] && get.name == "Obtener customer",
               "business central assistant: Get one — the key in the URL, $select and $expand only")
+        // An expand with options of its own: its fields, a filter, and what is expanded inside it.
+        check(BCExpandOptions.text("salesOrders", select: [], filter: " ", nested: []) == "salesOrders"
+              && BCExpandOptions.text("salesOrders", select: ["number", "id"], filter: "number ne ''", nested: ["customer($select=email)"])
+                 == "salesOrders($select=number,id;$filter=number ne '';$expand=customer($select=email))",
+              "business central assistant: an expand's options go in its parentheses, separated by semicolons")
+        if let customer = api.targets(webServices: false).first(where: { $0.name == "customers" }).flatMap({ api.entityType($0.type) }) {
+            var o: [String: BCExpandOptions] = ["salesOrders": BCExpandOptions(), "paymentTerm": BCExpandOptions()]
+            let plain = BCExpandOptions.texts(type: customer, path: "", options: o, metadata: api)
+            o["salesOrders"]?.filter = "number ne ''"
+            o["orphan/inside"] = BCExpandOptions()
+            let withFilter = BCExpandOptions.texts(type: customer, path: "", options: o, metadata: api)
+            check(plain == ["paymentTerm", "salesOrders"] && withFilter == ["paymentTerm", "salesOrders($filter=number ne '')"],
+                  "business central assistant: ticked expands come in alphabetical order, each with its own options")
+        } else { check(false, "business central assistant: the test $metadata has the customer type") }
         s.operation = .create; s.select = []; s.schemaVersion1 = false; s.readOnlyIntent = false
         s.body = customers.flatMap { api.entityType($0.type) }.map { api.writable($0) } ?? []
         let create = BusinessCentral.request(s, metadata: api)

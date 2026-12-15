@@ -182,7 +182,8 @@ struct BCAssistant: View {
     @State private var actionName: String?
     @State private var keyValues: [String: String] = [:]
     @State private var fields: Set<String> = []
-    @State private var expand: Set<String> = []
+    /// The navigation properties ticked, by path (`paymentTerm`, `salesOrders/salesOrderLines`), each with its own options.
+    @State private var expandOptions: [String: BCExpandOptions] = [:]
     @State private var filter = ""
     @State private var top = ""
     @State private var orderby = ""
@@ -232,7 +233,7 @@ struct BCAssistant: View {
         s.keys = keyProperties.map { p in (p.name, p.type, keyValues[p.name] ?? "") }
         let props = entityType?.properties ?? []
         s.select = props.map(\.name).filter { fields.contains($0) }
-        s.expand = (entityType?.navigation ?? []).map(\.name).filter { expand.contains($0) }
+        s.expand = entityType.map { BCExpandOptions.texts(type: $0, path: "", options: expandOptions, metadata: metadata) } ?? []
         s.filter = filter; s.top = top; s.orderby = orderby
         if let t = entityType {
             let chosen = props.filter { fields.contains($0.name) }
@@ -272,7 +273,7 @@ struct BCAssistant: View {
             }
         }
         .padding(18)
-        .frame(width: 960, height: 640)
+        .frame(width: 980, height: 740)
         .task(id: family) { await loadMetadata(again: false) }
     }
 
@@ -325,48 +326,58 @@ struct BCAssistant: View {
                 ScrollView { options(spec.operation).frame(maxWidth: .infinity, alignment: .leading) }
                     .frame(maxHeight: .infinity)
                 TextField(L("Nombre (opcional)"), text: $name).textFieldStyle(.roundedBorder)
-                CodeTextView(text: .constant(preview()), editable: false).frame(height: 150)
+                CodeTextView(text: .constant(preview()), editable: false).frame(height: 110)
             }
         }
     }
 
     @ViewBuilder
     private func options(_ op: BusinessCentral.Operation) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let props = (entityType?.properties ?? []).sorted { BCSort.before($0.name, $1.name) }
+        VStack(alignment: .leading, spacing: 10) {
             if op.needsKey || (op == .action && spec.action.map { !CSDL.bindsCollection($0) } == true && target != nil) {
-                ForEach(keyProperties, id: \.name) { p in
-                    HStack {
-                        Text(p.name).font(MonoFont.ui(-1)).frame(width: 130, alignment: .trailing)
-                        TextField(placeholderKey(p.type), text: Binding(get: { keyValues[p.name] ?? "" }, set: { (v: String) in keyValues[p.name] = v }))
-                            .textFieldStyle(.roundedBorder).font(MonoFont.ui(-1))
+                BCSection(L("Clave")) {
+                    ForEach(keyProperties, id: \.name) { p in
+                        HStack {
+                            Text(p.name).font(MonoFont.ui(-1)).frame(width: 130, alignment: .trailing)
+                            TextField(placeholderKey(p.type), text: Binding(get: { keyValues[p.name] ?? "" }, set: { (v: String) in keyValues[p.name] = v }))
+                                .textFieldStyle(.roundedBorder).font(MonoFont.ui(-1))
+                        }
                     }
                 }
             }
             if op == .action, !boundActions.isEmpty {
-                Picker("Acción", selection: Binding(get: { spec.action?.qualifiedName ?? "" }, set: { (v: String) in actionName = v })) {
-                    ForEach(boundActions, id: \.qualifiedName) { a in Text(a.name).tag(a.qualifiedName) }
+                BCSection(L("Acción")) {
+                    Picker("", selection: Binding(get: { spec.action?.qualifiedName ?? "" }, set: { (v: String) in actionName = v })) {
+                        ForEach(boundActions, id: \.qualifiedName) { a in Text(a.name).tag(a.qualifiedName) }
+                    }
+                    .labelsHidden().frame(maxWidth: 360)
                 }
-                .frame(maxWidth: 360)
             }
             if op == .list {
-                queryField("$filter", L("p. ej. displayName eq 'Bookshop'"), $filter)
-                queryField("$orderby", L("p. ej. number desc"), $orderby)
-                queryField("$top", "50", $top)
+                BCSection(L("Consulta")) {
+                    queryField("$filter", L("p. ej. displayName eq 'Bookshop'"), $filter)
+                    queryField("$orderby", L("p. ej. number desc"), $orderby)
+                    queryField("$top", "50", $top)
+                }
             }
             if op == .list || op == .get || op == .create || op == .update {
-                Text(op == .create || op == .update ? L("Campos del cuerpo (sin marcar: todos los que se pueden escribir)") : L("Campos ($select; sin marcar: todos)"))
-                    .font(.caption).foregroundStyle(.secondary)
-                checkList((entityType?.properties ?? []).map { ($0.name, $0.type) }, $fields)
+                BCSection(op == .create || op == .update ? L("Campos del cuerpo (sin marcar: todos los que se pueden escribir)") : L("Campos ($select; sin marcar: todos)")) {
+                    BCCheckGrid(items: props.map { ($0.name, $0.type) }, set: $fields)
+                }
             }
-            if (op == .list || op == .get), let nav = entityType?.navigation, !nav.isEmpty {
-                Text("Expandir ($expand)").font(.caption).foregroundStyle(.secondary)
-                checkList(nav.map { ($0.name, CSDL.elementType($0.type)) }, $expand)
+            if (op == .list || op == .get), let t = entityType, !t.navigation.isEmpty {
+                BCSection(L("Expandir ($expand)")) {
+                    BCExpandPicker(metadata: metadata, type: t, path: "", depth: 0, options: $expandOptions)
+                }
             }
-            if op == .list || op == .get {
-                Toggle("Cabecera Data-Access-Intent: ReadOnly", isOn: $readOnlyIntent).toggleStyle(.checkbox)
-                    .help("Pide leer de una réplica de solo lectura, si la hay")
+            BCSection(L("Opciones")) {
+                if op == .list || op == .get {
+                    Toggle("Cabecera Data-Access-Intent: ReadOnly", isOn: $readOnlyIntent).toggleStyle(.checkbox)
+                        .help("Pide leer de una réplica de solo lectura, si la hay")
+                }
+                Toggle("$schemaversion=1.0 (enumeraciones como texto)", isOn: $schemaVersion1).toggleStyle(.checkbox)
             }
-            Toggle("$schemaversion=1.0 (enumeraciones como texto)", isOn: $schemaVersion1).toggleStyle(.checkbox)
         }
     }
 
@@ -374,19 +385,6 @@ struct BCAssistant: View {
         HStack {
             Text(verbatim: label).font(MonoFont.ui(-1)).frame(width: 80, alignment: .trailing)
             TextField(placeholder, text: text).textFieldStyle(.roundedBorder).font(MonoFont.ui(-1))
-        }
-    }
-
-    private func checkList(_ items: [(String, String)], _ set: Binding<Set<String>>) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), alignment: .leading)], alignment: .leading, spacing: 2) {
-            ForEach(items, id: \.0) { it in
-                Toggle(isOn: Binding(get: { set.wrappedValue.contains(it.0) }, set: { (on: Bool) in
-                    if on { set.wrappedValue.insert(it.0) } else { set.wrappedValue.remove(it.0) }
-                })) {
-                    Text(it.0).font(MonoFont.ui(-1)).lineLimit(1)
-                }
-                .toggleStyle(.checkbox).help(it.1)
-            }
         }
     }
 
@@ -407,7 +405,7 @@ struct BCAssistant: View {
     private func select(_ id: String?) {
         guard id != targetID else { return }
         targetID = id
-        fields = []; expand = []; keyValues = [:]; actionName = nil; name = ""
+        fields = []; expandOptions = [:]; keyValues = [:]; actionName = nil; name = ""
     }
 
     private func addRoute() {
@@ -434,6 +432,7 @@ struct BCAssistant: View {
         guard UIDemoOpen.wants("bc-assistant"), targetID == nil, let t = targets.first(where: { $0.name == "customers" }) else { return }
         targetID = "set:" + t.name
         fields = ["number", "displayName", "email"]
+        expandOptions = ["salesOrders": BCExpandOptions(select: ["number"], filter: "number ne ''")]
         filter = "displayName eq 'Bookshop'"
         top = "50"
     }
@@ -442,5 +441,150 @@ struct BCAssistant: View {
         let r = BusinessCentral.request(spec, metadata: metadata)
         model.insertBusinessCentralRequest(r, parent: folderID)
         done()
+    }
+}
+
+// MARK: - Assistant pieces
+
+/// Names in alphabetical order, whatever their case (the `$metadata` lists them as declared).
+enum BCSort {
+    static func before(_ a: String, _ b: String) -> Bool { a.localizedCaseInsensitiveCompare(b) == .orderedAscending }
+}
+
+/// A titled group of the assistant's options.
+struct BCSection<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: () -> Content
+    init(_ title: String, @ViewBuilder content: @escaping () -> Content) { self.title = title; self.content = content }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(verbatim: title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 6) { content() }
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.04)))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.08)))
+        }
+    }
+}
+
+/// Names to tick, in columns.
+struct BCCheckGrid: View {
+    let items: [(String, String)]
+    @Binding var set: Set<String>
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), alignment: .leading)], alignment: .leading, spacing: 2) {
+            ForEach(items, id: \.0) { it in
+                Toggle(isOn: Binding(get: { set.contains(it.0) }, set: { (on: Bool) in
+                    if on { set.insert(it.0) } else { set.remove(it.0) }
+                })) {
+                    Text(it.0).font(MonoFont.ui(-1)).lineLimit(1)
+                }
+                .toggleStyle(.checkbox).help(it.1)
+            }
+        }
+    }
+}
+
+/// What one expanded navigation property asks for: some of its fields, and (a collection) a filter. The ones nested
+/// in it are other entries of the same table, under longer paths.
+struct BCExpandOptions: Equatable, Sendable {
+    var select: Set<String> = []
+    var filter = ""
+
+    /// How deep the assistant nests expands (Business Central answers slowly, or not at all, beyond a few levels).
+    static let maxDepth = 3
+
+    /// One `$expand` entry: `name`, or `name($select=a,b;$filter=…;$expand=…)` with its options.
+    static func text(_ name: String, select: [String], filter: String, nested: [String]) -> String {
+        var parts: [String] = []
+        if !select.isEmpty { parts.append("$select=" + select.joined(separator: ",")) }
+        let f = filter.trimmingCharacters(in: .whitespaces)
+        if !f.isEmpty { parts.append("$filter=" + f) }
+        if !nested.isEmpty { parts.append("$expand=" + nested.joined(separator: ",")) }
+        return parts.isEmpty ? name : name + "(" + parts.joined(separator: ";") + ")"
+    }
+
+    /// The `$expand` entries of `type` at `path`, in alphabetical order: those ticked, each with what is ticked in it.
+    static func texts(type: CSDL.EntityType, path: String, options: [String: BCExpandOptions], metadata: CSDL?, depth: Int = 0) -> [String] {
+        let navs = type.navigation.sorted { BCSort.before($0.name, $1.name) }
+        var out: [String] = []
+        for n in navs {
+            let p = path.isEmpty ? n.name : path + "/" + n.name
+            guard let o = options[p] else { continue }
+            let inner = metadata?.entityType(n.type)
+            let fields = (inner?.properties ?? []).map(\.name).filter { o.select.contains($0) }.sorted { BCSort.before($0, $1) }
+            var nested: [String] = []
+            if let inner, depth + 1 < maxDepth { nested = texts(type: inner, path: p, options: options, metadata: metadata, depth: depth + 1) }
+            out.append(text(n.name, select: fields, filter: o.filter, nested: nested))
+        }
+        return out
+    }
+}
+
+/// The navigation properties of a type to tick, and under each ticked one its own options: its fields, a filter (a
+/// collection) and the navigation properties of its type, the same way.
+struct BCExpandPicker: View {
+    let metadata: CSDL?
+    let type: CSDL.EntityType
+    let path: String
+    let depth: Int
+    @Binding var options: [String: BCExpandOptions]
+
+    private func key(_ name: String) -> String { path.isEmpty ? name : path + "/" + name }
+
+    private func toggle(_ p: String, _ on: Bool) {
+        if on { options[p] = BCExpandOptions(); return }
+        // Unticked: what was ticked inside it goes too.
+        for k in options.keys where k == p || k.hasPrefix(p + "/") { options[k] = nil }
+    }
+
+    var body: some View {
+        let navs = type.navigation.sorted { BCSort.before($0.name, $1.name) }
+        VStack(alignment: .leading, spacing: 6) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), alignment: .leading)], alignment: .leading, spacing: 2) {
+                ForEach(navs, id: \.name) { n in
+                    let p = key(n.name)
+                    Toggle(isOn: Binding(get: { options[p] != nil }, set: { (on: Bool) in toggle(p, on) })) {
+                        Text(n.name).font(MonoFont.ui(-1)).lineLimit(1)
+                    }
+                    .toggleStyle(.checkbox).help(CSDL.elementType(n.type))
+                }
+            }
+            ForEach(navs.filter { options[key($0.name)] != nil }, id: \.name) { n in
+                detail(n)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func detail(_ n: CSDL.Navigation) -> some View {
+        let p = key(n.name)
+        if let t = metadata?.entityType(n.type) {
+            let props = t.properties.sorted { BCSort.before($0.name, $1.name) }
+            VStack(alignment: .leading, spacing: 6) {
+                Text(verbatim: n.name).font(MonoFont.ui(-1).weight(.semibold))
+                if n.type.hasPrefix("Collection(") {
+                    HStack {
+                        Text(verbatim: "$filter").font(MonoFont.ui(-1)).frame(width: 60, alignment: .trailing)
+                        TextField("", text: Binding(get: { options[p]?.filter ?? "" }, set: { (v: String) in options[p]?.filter = v }))
+                            .textFieldStyle(.roundedBorder).font(MonoFont.ui(-1))
+                    }
+                }
+                if !props.isEmpty {
+                    Text(verbatim: "$select").font(MonoFont.ui(-1)).foregroundStyle(.secondary)
+                    BCCheckGrid(items: props.map { ($0.name, $0.type) },
+                                set: Binding(get: { options[p]?.select ?? [] }, set: { (v: Set<String>) in options[p]?.select = v }))
+                }
+                if depth + 1 < BCExpandOptions.maxDepth, !t.navigation.isEmpty {
+                    Text(verbatim: "$expand").font(MonoFont.ui(-1)).foregroundStyle(.secondary)
+                    BCExpandPicker(metadata: metadata, type: t, path: p, depth: depth + 1, options: $options)
+                }
+            }
+            .padding(.leading, 10)
+            .overlay(alignment: .leading) { Rectangle().fill(Color.accentColor.opacity(0.5)).frame(width: 2) }
+        }
     }
 }
