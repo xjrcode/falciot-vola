@@ -8,6 +8,7 @@ What changed in each version of Vola. The section of the version being built is 
 - **Your GraphQL requests move in by themselves.** Existing GraphQL requests are put into a module for each endpoint when a collection is opened or imported. What each request sends does not change. Credentials that came encrypted from another app are asked for once, on the module, not once per request.
 - **The schema loads itself.** A module's schema is fetched in the background the first time you open it or one of its operations, and it is shared by all of them.
 - Operations show what they are in the sidebar: QRY, MUT or SUB.
+- The variables of a GraphQL operation, and its RAW body, are coloured as JSON. Variables another app saved as text are read as the object they are.
 
 ## 1.3.2
 

@@ -627,7 +627,7 @@ struct GraphQLEditor: View {
             }
             .padding(.horizontal, 12)       // the buttons, off the pane's edges; the code panes run edge to edge
             if raw {
-                CodeTextView(text: $text, highlightTemplates: true, scrollSlot: "graphql.raw")
+                CodeTextView(text: $text, highlightTemplates: true, json: true, scrollSlot: "graphql.raw")
                 if parsed == nil { Text("El cuerpo no es JSON válido: se envía tal cual.").font(.caption).foregroundStyle(.orange) }
             } else if let p = parsed {
                 VSplitView {
@@ -644,7 +644,7 @@ struct GraphQLEditor: View {
                         CodeTextView(text: Binding(get: { (GraphQL.objectVariables(p["variables"]) ?? p["variables"]).map { $0.prettyJSON() } ?? "{}" }, set: { vtext in
                             guard let vars = try? OrderedJSON.parse(vtext.isEmpty ? "{}" : vtext) else { return }
                             set("variables", vars)
-                        }), highlightTemplates: true, scrollSlot: "graphql.variables")
+                        }), highlightTemplates: true, json: true, scrollSlot: "graphql.variables")
                     }
                     .frame(minHeight: 80)
                 }
