@@ -2,6 +2,10 @@
 
 What changed in each version of Vola. The section of the version being built is published as the notes of its release.
 
+## 1.4.3
+
+- **What's new, in the update window.** When an update is offered, its window lists the changes of that version and of every version since the one you have. This starts with the update after this one: the copy being replaced still hides the notes.
+
 ## 1.4.2
 
 - Settings › MCP: Claude Code no longer stays on "needs update" after updating it. Recent versions of Claude Code hide the token they hold, so Vola could never see that it was the current one.

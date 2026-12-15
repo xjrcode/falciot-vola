@@ -96,6 +96,7 @@
     {"name": "update check interval", "group": "updates", "value": 86400, "unit": "s"},
     {"name": "update framework", "group": "updates", "value": "Sparkle 2.10.1"},
     {"name": "update compared version", "group": "updates", "value": "CFBundleVersion, which is VERSION; the build number is VolaBuildNumber"},
+    {"name": "update release notes", "group": "updates", "value": "appcast item <description>: HTML of the CHANGELOG.md sections up to the version (tools/release-notes.py); the installed version's section and older ones hidden through Sparkle's sparkle-installed-version class; SUShowReleaseNotes left out of Info.plist"},
     {"name": "GraphQL module in the file", "group": "storage", "value": "folder with module {kind: graphql, url} after meta, written only for a module; each operation's url written as the module's (single source of truth on load); unknown kind kept as written"},
     {"name": "GraphQL conversion", "group": "storage", "value": "every loose GraphQL request (POST + application/graphql) on load and import goes into a module: per level, grouped by URL as written; a folder of one URL's GraphQL requests becomes the module; ids, order and what is sent unchanged; deterministic, idempotent"},
     {"name": "GraphQL module id", "group": "storage", "value": "fld_ + first 32 hex of SHA-256 of graphql-module|<first request id>|<url>"},

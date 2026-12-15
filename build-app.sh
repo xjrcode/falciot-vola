@@ -7,7 +7,7 @@ cd "$(dirname "$0")"
 swift build -c release --disable-keychain --disable-netrc
 # The version: shown in About, and the one updates compare (MECHANICS.md, "Updates"): change it to publish an update.
 # BUILD, the build number (the release workflow's run number), is shown in About and is never offered as an update.
-VERSION="${VERSION:-1.4.2}"
+VERSION="${VERSION:-1.4.3}"
 BUILD="${BUILD:-3}"
 # APP=build/dev/Vola.app ./build-app.sh builds a second copy, leaving a running build/Vola.app alone.
 APP="${APP:-build/Vola.app}"
@@ -75,6 +75,8 @@ xcrun actool "$ASSETS" "$PWD/Resources/AppIcon.icon" --app-icon AppIcon --compil
   echo "build-app.sh: actool failed compiling the accent colour and the icon; see .build/accent/actool.log" >&2; exit 1; }
 # CFBundleVersion is VERSION, not BUILD: Sparkle compares it with the appcast's sparkle:version, so a rebuild of the
 # same version is never offered (MECHANICS.md, "Updates"). The build number is VolaBuildNumber.
+# SUShowReleaseNotes is left out: Sparkle's update window then shows the release notes the appcast item carries
+# (tools/release-notes.py; MECHANICS.md, "Updates"). Set to false, it would hide them whatever the appcast holds.
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -100,7 +102,6 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 $UPDATE_KEY_PLIST
 <key>SUEnableSystemProfiling</key><false/>
 <key>SUVerifyUpdateBeforeExtraction</key><true/>
-<key>SUShowReleaseNotes</key><false/>
 $UPDATE_TEST_PLIST
 </dict></plist>
 PLIST
