@@ -41,6 +41,20 @@ enum Entry {
             Task.detached { exit(await SelfTest.run(folder: folder, baseURL: base)) }
             while true { RunLoop.main.run(until: .distantFuture) }
         }
+        // `--import-report <file>`: what importing that file would bring, as counts and the banner's notes; nothing is
+        // stored and no name or value of the file is printed (MECHANICS.md › Hoppscotch).
+        if let i = args.firstIndex(of: "--import-report"), i + 1 < args.count {
+            do {
+                let r = try Importer.fromFile(URL(fileURLWithPath: args[i + 1]))
+                let subs = r.collections.map { $0.environments?.subEnvironments?.count ?? 0 }
+                print("collections \(r.collections.count) folders \(r.folders) requests \(r.requests) environments \(r.environments.count) sub-environments \(subs)")
+                for n in r.notes { print("note: " + n) }
+                exit(0)
+            } catch {
+                print("refused: " + error.localizedDescription)
+                exit(1)
+            }
+        }
         DefaultsMigration.run()
         VolaApp.main()
     }

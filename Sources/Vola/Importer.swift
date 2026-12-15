@@ -104,7 +104,14 @@ enum Importer {
         let data = try Data(contentsOf: url)
         if data.count > ImportLimits.maxFileSize { throw ImportLimits.tooLarge() }
         let name = url.deletingPathExtension().lastPathComponent
-        if Paw.isPaw(data) { return try Paw.importDocument(data, name: name) }
+        return try fromData(data, name: name)
+    }
+
+    /// A file's bytes: a .zip is Hoppscotch's export of its workspaces, a binary store a RapidAPI document, the rest text.
+    static func fromData(_ data: Data, name: String?) throws -> Report {
+        if data.count > ImportLimits.maxFileSize { throw ImportLimits.tooLarge() }
+        if ZipReader.isZip(data) { return try Hoppscotch.importArchive(data) }
+        if Paw.isPaw(data) { return try Paw.importDocument(data, name: name ?? "") }
         guard let text = String(data: data, encoding: .utf8) else { throw RenderError(message: L("El archivo no es texto UTF-8 ni un documento de RapidAPI.")) }
         return try fromText(text, name: name)
     }

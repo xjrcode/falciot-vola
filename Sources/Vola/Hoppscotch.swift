@@ -10,6 +10,8 @@ import Foundation
 enum Hoppscotch {
     /// The newest schema versions read here.
     static let collectionVersion = 12, restVersion = 17, graphQLVersion = 10, environmentVersion = 2
+    /// The newest `version` of a workspaces export's `manifest.json` read here.
+    static let workspacesVersion = 1
 
     // MARK: - Detection
 
@@ -63,6 +65,72 @@ enum Hoppscotch {
         } else {
             throw RenderError(message: L("El JSON no es una exportación de Hoppscotch (colecciones o entornos)."))
         }
+        reader.rep.notes = reader.notes()
+        return reader.rep
+    }
+
+    // MARK: - Workspaces export (.zip)
+
+    /// A workspaces export keeps a collection's or folder's own settings (auth, headers, variables, description) as
+    /// JSON text in `data`: they are read as if written on the object itself.
+    static func withData(_ j: JSONValue) -> JSONValue {
+        guard case .string(let text)? = j["data"], let d = try? OrderedJSON.parse(text), case .object = d else { return j }
+        var out = j
+        for kv in d.objectPairs where out[kv.key] == nil { out[kv.key] = kv.value }
+        return out
+    }
+
+    private static func notWorkspaces() -> RenderError {
+        RenderError(message: L("El archivo .zip no es una exportación de espacios de trabajo de Hoppscotch."))
+    }
+
+    /// The export of every workspace (a .zip): `manifest.json` lists the workspaces and the folder of each, and
+    /// the folder (`workspaces/<name>`) holds `collections.json` and `environments.json` (`members.json`, people's names and
+    /// addresses, is not read). In Hoppscotch an environment belongs to the workspace and serves all its collections,
+    /// so each collection gets the workspace's environments; a workspace without collections gives them as
+    /// environments for the selected collection, as an environment file does.
+    static func importArchive(_ data: Data) throws -> Importer.Report {
+        let zip: ZipReader
+        do { zip = try ZipReader(data) } catch { throw RenderError(message: L("El archivo .zip está dañado o usa un formato que Vola no lee (cifrado o ZIP64).")) }
+        func json(_ name: String) throws -> JSONValue? {
+            let found: Data?
+            do { found = try zip.data(name, limit: ImportLimits.maxFileSize) } catch { throw RenderError(message: L("El archivo .zip está dañado o usa un formato que Vola no lee (cifrado o ZIP64).")) }
+            guard let found else { return nil }
+            guard let text = String(data: found, encoding: .utf8) else { throw notWorkspaces() }
+            try ImportLimits.checkJSONDepth(text)
+            return try OrderedJSON.parse(text)
+        }
+        guard let manifest = try json("manifest.json"), case .array(let spaces)? = manifest["workspaces"] else { throw notWorkspaces() }
+        if let raw = manifest["version"] {
+            guard let v = number(raw) else { throw unknownVersion(L("exportación de espacios de trabajo"), raw) }
+            guard v <= workspacesVersion else { throw tooNew(L("exportación de espacios de trabajo"), v, workspacesVersion) }
+        }
+        var reader = Reader()
+        for space in spaces {
+            // The folder (`workspaces/<name>`) is a key inside the archive, never a path on disk; one that climbs is not Hoppscotch's.
+            guard let folder = space["folder"]?.string, !folder.contains("\\"),
+                  folder.split(separator: "/", omittingEmptySubsequences: false).allSatisfy({ !$0.isEmpty && $0 != ".." && $0 != "." }) else { continue }
+            var collections: [CollectionFile] = []
+            if let j = try json("\(folder)/collections.json") {
+                guard case .array(let list) = j, list.allSatisfy(isCollection) else { throw notWorkspaces() }
+                for c in list { collections.append(try reader.collection(c)) }
+            }
+            var environments: [SubEnvironment] = []
+            if let j = try json("\(folder)/environments.json") {
+                guard case .array(let list) = j, list.allSatisfy(isEnvironment) else { throw notWorkspaces() }
+                for e in list { environments.append(try reader.environment(e)) }
+            }
+            if collections.isEmpty { reader.rep.environments += environments }
+            else if !environments.isEmpty {
+                for i in collections.indices {
+                    var own = collections[i].environments ?? Environments()
+                    own.subEnvironments = environments.map { var e = $0; e.meta = Meta.new("env"); return e }
+                    collections[i].environments = own
+                }
+            }
+            reader.rep.collections += collections
+        }
+        guard !reader.rep.collections.isEmpty || !reader.rep.environments.isEmpty else { throw RenderError(message: L("La exportación de Hoppscotch está vacía.")) }
         reader.rep.notes = reader.notes()
         return reader.rep
     }
@@ -451,7 +519,8 @@ enum Hoppscotch {
         /// Folders first, then requests, as Hoppscotch lists them.
         mutating func items(_ j: JSONValue) throws -> [Item] {
             var out: [Item] = []
-            for f in j["folders"]?.arrayValue ?? [] {
+            for raw in j["folders"]?.arrayValue ?? [] {
+                let f = Hoppscotch.withData(raw)
                 guard case .object = f else { throw Hoppscotch.unknownVersion(L("colección"), f) }
                 try collectionVersion(f)
                 var folder = Folder()
@@ -475,7 +544,8 @@ enum Hoppscotch {
             return out
         }
 
-        mutating func collection(_ j: JSONValue) throws -> CollectionFile {
+        mutating func collection(_ written: JSONValue) throws -> CollectionFile {
+            let j = Hoppscotch.withData(written)
             try collectionVersion(j)
             var c = CollectionFile()
             c.name = j["name"]?.string ?? L("Colección")

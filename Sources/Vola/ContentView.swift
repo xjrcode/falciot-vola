@@ -727,7 +727,7 @@ enum ImportSource: String, CaseIterable, Identifiable {
         case .vola: return "Colecciones exportadas desde Vola (.yaml). Si el archivo trae secretos cifrados, se pide la contraseña; también se puede importar sin ellos."
         case .insomnia: return "Lee las colecciones de la instalación de este Mac, sin modificarla. También acepta sus exportaciones (JSON v4 o YAML v5)."
         case .postman: return "Postman guarda las colecciones en su cuenta: expórtalas allí (⋯ › Export › Collection v2.1) y elige el archivo. También acepta entornos."
-        case .hoppscotch: return "Colecciones (REST y GraphQL) y entornos exportados desde Hoppscotch (.json), de cualquier versión de su formato hasta la actual. Los valores secretos no vienen en la exportación: llegan marcados como secretos y vacíos."
+        case .hoppscotch: return "Colecciones (REST y GraphQL) y entornos exportados desde Hoppscotch (.json), de cualquier versión de su formato hasta la actual, y la exportación de sus espacios de trabajo (.zip). Los valores secretos no vienen en la exportación: llegan marcados como secretos y vacíos."
         case .rapidapi: return "Elige el documento .paw (la app se llamaba Paw). Se leen peticiones, carpetas, cabeceras, parámetros y entornos."
         case .openapi: return "Especificaciones OpenAPI 3.0 y 3.1 y Swagger 2.0, en JSON o YAML: una petición por operación, carpetas por etiqueta y el servidor como variable base_url. Las referencias a otros archivos no se siguen."
         case .curl: return "Uno o varios comandos curl, pegados o en un archivo de texto. Solo se lee el texto: no se ejecuta nada."
@@ -740,7 +740,7 @@ enum ImportSource: String, CaseIterable, Identifiable {
         case .vola: return "Colección exportada de Vola (.yaml)."
         case .insomnia: return "Exportación de Insomnia (JSON v4 o YAML v5)."
         case .postman: return "Colección o entorno exportado de Postman (.json)."
-        case .hoppscotch: return "Colección o entorno exportado de Hoppscotch (.json)."
+        case .hoppscotch: return "Colección o entorno exportado de Hoppscotch (.json), o la exportación de sus espacios de trabajo (.zip)."
         case .rapidapi: return "Documento de RapidAPI (.paw)."
         case .openapi: return "Especificación OpenAPI o Swagger (.json, .yaml)."
         case .curl: return "Comandos curl en un archivo de texto."
@@ -752,7 +752,8 @@ enum ImportSource: String, CaseIterable, Identifiable {
         switch self {
         case .vola: return [.yaml, UTType(filenameExtension: "yml") ?? .yaml]
         case .insomnia: return [.json, .yaml, UTType(filenameExtension: "yml") ?? .yaml]
-        case .postman, .hoppscotch: return [.json]
+        case .postman: return [.json]
+        case .hoppscotch: return [.json, .zip]
         case .rapidapi: return [UTType(filenameExtension: "paw") ?? .data]
         case .openapi: return [.json, .yaml, UTType(filenameExtension: "yml") ?? .yaml]
         case .curl: return [.plainText, .shellScript, UTType(filenameExtension: "curl") ?? .plainText]

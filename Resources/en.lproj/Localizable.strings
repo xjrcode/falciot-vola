@@ -748,8 +748,11 @@
 "grupo de la colección" = "collection group";
 
 /* Import of Hoppscotch collections and environments (Hoppscotch.swift) */
-"Colecciones (REST y GraphQL) y entornos exportados desde Hoppscotch (.json), de cualquier versión de su formato hasta la actual. Los valores secretos no vienen en la exportación: llegan marcados como secretos y vacíos." = "Collections (REST and GraphQL) and environments exported from Hoppscotch (.json), in any version of its format up to the current one. Secret values are not in the export: they arrive marked secret and empty.";
-"Colección o entorno exportado de Hoppscotch (.json)." = "Collection or environment exported from Hoppscotch (.json).";
+"Colecciones (REST y GraphQL) y entornos exportados desde Hoppscotch (.json), de cualquier versión de su formato hasta la actual, y la exportación de sus espacios de trabajo (.zip). Los valores secretos no vienen en la exportación: llegan marcados como secretos y vacíos." = "Collections (REST and GraphQL) and environments exported from Hoppscotch (.json), in any version of its format up to the current one, and the export of its workspaces (.zip). Secret values are not in the export: they arrive marked secret and empty.";
+"Colección o entorno exportado de Hoppscotch (.json), o la exportación de sus espacios de trabajo (.zip)." = "Collection or environment exported from Hoppscotch (.json), or the export of its workspaces (.zip).";
+"El archivo .zip no es una exportación de espacios de trabajo de Hoppscotch." = "The .zip file is not a Hoppscotch workspaces export.";
+"El archivo .zip está dañado o usa un formato que Vola no lee (cifrado o ZIP64)." = "The .zip file is damaged or uses a format Vola does not read (encrypted or ZIP64).";
+"exportación de espacios de trabajo" = "workspaces export";
 "La exportación de Hoppscotch está vacía." = "The Hoppscotch export is empty.";
 "El JSON no es una exportación de Hoppscotch (colecciones o entornos)." = "The JSON is not a Hoppscotch export (collections or environments).";
 "El archivo de Hoppscotch usa la versión %d de su formato de %@, más nueva que las que lee Vola (hasta la %d). No se ha importado nada." = "The Hoppscotch file uses version %d of its %@ format, newer than the ones Vola reads (up to %d). Nothing was imported.";

@@ -748,8 +748,11 @@
 "grupo de la colección" = "grup de la col·lecció";
 
 /* Import of Hoppscotch collections and environments (Hoppscotch.swift) */
-"Colecciones (REST y GraphQL) y entornos exportados desde Hoppscotch (.json), de cualquier versión de su formato hasta la actual. Los valores secretos no vienen en la exportación: llegan marcados como secretos y vacíos." = "Col·leccions (REST i GraphQL) i entorns exportats des de Hoppscotch (.json), en qualsevol versió del seu format fins a l'actual. Els valors secrets no vénen a l'exportació: arriben marcats com a secrets i buits.";
-"Colección o entorno exportado de Hoppscotch (.json)." = "Col·lecció o entorn exportat de Hoppscotch (.json).";
+"Colecciones (REST y GraphQL) y entornos exportados desde Hoppscotch (.json), de cualquier versión de su formato hasta la actual, y la exportación de sus espacios de trabajo (.zip). Los valores secretos no vienen en la exportación: llegan marcados como secretos y vacíos." = "Col·leccions (REST i GraphQL) i entorns exportats des de Hoppscotch (.json), en qualsevol versió del seu format fins a l'actual, i l'exportació dels seus espais de treball (.zip). Els valors secrets no vénen a l'exportació: arriben marcats com a secrets i buits.";
+"Colección o entorno exportado de Hoppscotch (.json), o la exportación de sus espacios de trabajo (.zip)." = "Col·lecció o entorn exportat de Hoppscotch (.json), o l'exportació dels seus espais de treball (.zip).";
+"El archivo .zip no es una exportación de espacios de trabajo de Hoppscotch." = "El fitxer .zip no és una exportació d'espais de treball de Hoppscotch.";
+"El archivo .zip está dañado o usa un formato que Vola no lee (cifrado o ZIP64)." = "El fitxer .zip està malmès o fa servir un format que Vola no llegeix (xifrat o ZIP64).";
+"exportación de espacios de trabajo" = "exportació d'espais de treball";
 "La exportación de Hoppscotch está vacía." = "L'exportació de Hoppscotch és buida.";
 "El JSON no es una exportación de Hoppscotch (colecciones o entornos)." = "El JSON no és una exportació de Hoppscotch (col·leccions o entorns).";
 "El archivo de Hoppscotch usa la versión %d de su formato de %@, más nueva que las que lee Vola (hasta la %d). No se ha importado nada." = "El fitxer de Hoppscotch fa servir la versió %d del seu format de %@, més nova que les que llegeix Vola (fins a la %d). No s'ha importat res.";

@@ -1,4 +1,5 @@
 import Foundation
+import Compression
 
 /// Checks of the Hoppscotch import (MECHANICS.md › Hoppscotch). The files are invented and built here in the shape
 /// of Hoppscotch's own schemas (`packages/hoppscotch-data`) and of its CLI test fixtures: one per schema version of a
@@ -209,12 +210,97 @@ enum SelfTestHoppscotch {
                 "preRequestScript": "pw.env.set('trace', '1')", "testScript": "pw.test('root', () => {})"]
     }
 
+    // MARK: a workspaces export (.zip)
+
+    /// A .zip with these files, stored or deflated; `encrypted` sets the flag an encrypted archive carries.
+    private static func archive(_ files: [(name: String, text: String)], deflate: Bool, encrypted: Bool = false) -> Data {
+        func le(_ v: Int, _ n: Int) -> [UInt8] { (0..<n).map { UInt8((v >> (8 * $0)) & 0xFF) } }
+        var out: [UInt8] = [], directory: [UInt8] = []
+        for f in files {
+            let plain = [UInt8](f.text.utf8), name = [UInt8](f.name.utf8)
+            var packed = plain
+            if deflate, !plain.isEmpty {
+                var buffer = [UInt8](repeating: 0, count: plain.count + 256)
+                let n = compression_encode_buffer(&buffer, buffer.count, plain, plain.count, nil, COMPRESSION_ZLIB)
+                packed = Array(buffer[0..<n])
+            }
+            let method = deflate && !plain.isEmpty ? 8 : 0, flags = encrypted ? 1 : 0, offset = out.count
+            let sizes = le(0, 4) + le(packed.count, 4) + le(plain.count, 4) + le(name.count, 2) + le(0, 2)
+            out += [0x50, 0x4B, 3, 4] + le(20, 2) + le(flags, 2) + le(method, 2) + le(0, 4) + sizes + name + packed
+            directory += [0x50, 0x4B, 1, 2] + le(20, 2) + le(20, 2) + le(flags, 2) + le(method, 2) + le(0, 4) + sizes
+            directory += le(0, 2) + le(0, 2) + le(0, 2) + le(0, 4) + le(offset, 4) + name
+        }
+        let start = out.count
+        out += directory
+        out += [0x50, 0x4B, 5, 6] + le(0, 4) + le(files.count, 2) + le(files.count, 2) + le(directory.count, 4) + le(start, 4) + le(0, 2)
+        return Data(out)
+    }
+
+    /// One workspace ("Bookshop team") with two collections and two environments, as the export writes them: no `v`
+    /// on collections, their own settings as JSON text in `data`.
+    private static func workspaces(version: Int = 1, folder: String = "workspaces/ws_demo01") -> [(name: String, text: String)] {
+        let request: [String: Any] = ["v": "11", "id": "r1", "name": "List books", "method": "GET", "endpoint": "https://api.example.com/books",
+                                      "params": [], "headers": [], "preRequestScript": "", "testScript": "",
+                                      "auth": ["authType": "inherit", "authActive": true], "body": ["contentType": NSNull(), "body": NSNull()],
+                                      "requestVariables": [], "responses": [:]]
+        let keyed = json(["auth": ["authType": "api-key", "authActive": true, "addTo": "HEADERS", "key": "X-Demo-Key", "value": "demo-key"],
+                          "headers": [["key": "X-Shop", "value": "demo-shop", "active": true, "description": ""]]])
+        let bearer = json(["auth": ["authType": "bearer", "authActive": true, "token": "demo-token"], "headers": []])
+        let collections: [[String: Any]] = [
+            ["id": "c1", "name": "Books", "data": keyed, "requests": [request],
+             "folders": [["id": "f1", "name": "Admin", "data": bearer, "folders": [], "requests": [request, request]]]],
+            ["id": "c2", "name": "Orders", "data": NSNull(), "folders": [], "requests": [request]],
+        ]
+        let environments: [[String: Any]] = [
+            ["id": "e1", "name": "Staging", "variables": [["key": "host", "secret": false, "currentValue": "staging.example.com", "initialValue": ""]]],
+            ["id": "e2", "name": "Live", "variables": [["key": "host", "secret": false, "currentValue": "", "initialValue": "api.example.com"]]],
+        ]
+        let manifest: [String: Any] = ["version": version, "exportedAt": "2026-01-01T00:00:00Z",
+                                       "workspaces": [["id": "w1", "name": "Bookshop team", "folder": folder, "collections": 2, "environments": 2, "members": 1]]]
+        return [("workspaces/ws_demo01/collections.json", json(collections)), ("workspaces/ws_demo01/environments.json", json(environments)),
+                ("workspaces/ws_demo01/members.json", json([["email": "reader@example.com", "displayName": "Reader", "role": "OWNER"]])),
+                ("manifest.json", json(manifest))]
+    }
+
+    private static func archiveChecks(_ check: (Bool, String) -> Void) {
+        func refusal(_ d: Data) -> String { do { _ = try Importer.fromData(d, name: nil); return "" } catch { return error.localizedDescription } }
+        for deflate in [false, true] {
+            let rep = try? Importer.fromData(archive(workspaces(), deflate: deflate), name: "export")
+            let books = rep?.collections.first, orders = rep?.collections.last
+            let admin = folders(books?.collection).first
+            let names = { (c: CollectionFile?) in (c?.environments?.subEnvironments ?? []).map(\.name) }
+            let ids = Set((rep?.collections ?? []).flatMap { ($0.environments?.subEnvironments ?? []).compactMap { $0.meta?.id } })
+            check(rep?.collections.map(\.name) == ["Books", "Orders"] && rep?.requests == 4 && rep?.folders == 1 && rep?.environments.isEmpty == true,
+                  "Hoppscotch: a workspaces export (.zip, \(deflate ? "deflated" : "stored")) brings every collection of the workspace")
+            check(books?.authentication?["type"]?.string == "apikey" && pairs(books?.headers) == ["X-Shop=demo-shop"]
+                  && admin?.authentication?["type"]?.string == "bearer" && orders?.authentication?["type"]?.string != "apikey",
+                  "Hoppscotch: a collection's and a folder's own auth and headers are read from the JSON text in `data` (\(deflate ? "deflated" : "stored"))")
+            check(names(books) == ["Staging", "Live"] && names(orders) == ["Staging", "Live"] && ids.count == 4,
+                  "Hoppscotch: the workspace's environments go to each of its collections, each copy with its own id (\(deflate ? "deflated" : "stored"))")
+        }
+        var alone = workspaces(); alone.removeAll { $0.name.hasSuffix("collections.json") }
+        let onlyEnvironments = try? Importer.fromData(archive(alone, deflate: true), name: nil)
+        check(onlyEnvironments?.collections.isEmpty == true && onlyEnvironments?.environments.map(\.name) == ["Staging", "Live"],
+              "Hoppscotch: a workspace without collections gives its environments for the selected collection")
+        let whole = archive(workspaces(), deflate: true)
+        check(refusal(archive([("notes.json", "{}")], deflate: false)) == L("El archivo .zip no es una exportación de espacios de trabajo de Hoppscotch.")
+              && refusal(archive(workspaces(version: 2), deflate: true)).contains("2")
+              && refusal(archive(workspaces(folder: "workspaces/../workspaces/ws_demo01"), deflate: true)) == L("La exportación de Hoppscotch está vacía."),
+              "Hoppscotch: another .zip, a newer manifest and a folder that climbs out are refused, each with its reason")
+        let damaged = L("El archivo .zip está dañado o usa un formato que Vola no lee (cifrado o ZIP64).")
+        var cut = true
+        for n in stride(from: 0, to: whole.count, by: max(1, whole.count / 60)) where !refusal(whole.prefix(n) + Data([0x50, 0x4B, 5, 6])).isEmpty == false { cut = false }
+        check(refusal(archive(workspaces(), deflate: true, encrypted: true)) == damaged && refusal(Data([0x50, 0x4B, 3, 4, 0, 0])) == damaged && cut,
+              "Hoppscotch: an encrypted, truncated or cut .zip is refused without reading past its end")
+    }
+
     // MARK: checks
 
     @MainActor
     static func run() async -> (results: [Result], info: [String]) {
         var results: [Result] = []
         func check(_ ok: Bool, _ what: String) { results.append(Result(ok: ok, what: what)) }
+        archiveChecks(check)
         func render(_ s: String, _ ctx: JSONValue = .object([])) async -> String? { try? await Renderer(context: ctx, provider: nil).render(s) }
 
         // REST requests, versions 0–17, each in a current collection.

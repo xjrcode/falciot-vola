@@ -2,6 +2,10 @@
 
 What changed in each version of Vola. The section of the version being built is published as the notes of its release.
 
+## 1.4.1
+
+- **Hoppscotch workspaces in one go.** File › Import now takes the .zip that Hoppscotch writes when you export your workspaces: every collection comes in with its folders, requests, credentials and headers, and the workspace's environments are added to each collection.
+
 ## 1.4.0
 
 - **GraphQL modules.** Choosing GraphQL in the method menu now makes a module: a folder that holds the endpoint's URL, its authentication and headers, and the queries, mutations and subscriptions that use them. Sub-folders can go inside it. Change the URL once on the module's page and every operation follows.
