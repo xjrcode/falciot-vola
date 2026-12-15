@@ -207,7 +207,7 @@ enum FolderStore {
                 // Loose GraphQL requests go into modules, in memory (GraphQLModules.swift). After the secrets are filled in,
                 // so an authentication that moves into a module takes its value with it; the app saves the result like
                 // any file loaded in an older shape (`AppModel.load`), and a read-only run writes nothing.
-                let doc = CollectionDoc(file: Modules.converted(restored.file), url: f)
+                let doc = CollectionDoc(file: BusinessCentral.synced(Modules.converted(restored.file)), url: f)
                 doc.lockedSecrets = restored.locked
                 doc.lastWritten = text
                 r.docs.append(doc)

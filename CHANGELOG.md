@@ -2,6 +2,13 @@
 
 What changed in each version of Vola. The section of the version being built is published as the notes of its release.
 
+## 1.5.0
+
+- **Business Central modules.** File › New Business Central Module (also in the sidebar's + menu) makes a folder that holds the connection to one Business Central environment: the tenant, the environment, the company and the credentials (OAuth 2.0 client credentials with Microsoft Entra, already set up: only the client id and secret are left to fill in). The requests inside are ordinary requests that use the module's variables, so changing the environment or the company on the module's page changes all of them. Sub-folders can go inside it, and requests can move in and out.
+- **Companies and routes found by themselves.** When the module or one of its requests is opened, its companies are listed in the background, to pick one, and the API routes published in the environment are found once a company is chosen.
+- **An assistant for Business Central requests.** It reads the `$metadata` of the standard API, an extension's API or the OData V4 web services, and writes the request you pick: list, get one, create, update, delete or call an action, with `$select`, `$filter`, `$top`, `$orderby` and `$expand`, a JSON body with the entity's fields, and `If-Match: *` where it is needed.
+- Collections with a Business Central module still open in Vola 1.4.1, as a plain folder that sends the same requests.
+
 ## 1.4.1
 
 - **Hoppscotch workspaces in one go.** File › Import now takes the .zip that Hoppscotch writes when you export your workspaces: every collection comes in with its folders, requests, credentials and headers, and the workspace's environments are added to each collection.

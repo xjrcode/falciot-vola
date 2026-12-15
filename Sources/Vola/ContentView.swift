@@ -3,8 +3,9 @@ import AppKit
 import UniformTypeIdentifiers
 
 struct TreeNode: Identifiable, Hashable {
-    /// `module`: a GraphQL module (a folder with `module`, GraphQLModules.swift).
-    enum Kind: Hashable { case request(String), folder, module, other }
+    /// `module`: a GraphQL module (a folder with `module`, GraphQLModules.swift); `businessCentral`: a Business Central
+    /// module (BusinessCentral.swift).
+    enum Kind: Hashable { case request(String), folder, module, businessCentral, other }
     let id: String
     let name: String
     let kind: Kind
@@ -18,7 +19,9 @@ func treeNodes(_ items: [Item]) -> [TreeNode] {
 func treeNode(_ it: Item) -> TreeNode {
     switch it {
     case .request(let r): return TreeNode(id: r.id, name: r.name, kind: .request(GraphQL.displayMethod(r)), children: nil)
-    case .folder(let f): return TreeNode(id: f.id, name: f.name, kind: f.isGraphQLModule ? .module : .folder, children: treeNodes(f.children ?? []))
+    case .folder(let f):
+        let kind: TreeNode.Kind = f.isGraphQLModule ? .module : (f.isBusinessCentralModule ? .businessCentral : .folder)
+        return TreeNode(id: f.id, name: f.name, kind: kind, children: treeNodes(f.children ?? []))
     case .other(let v): return TreeNode(id: it.id, name: v["name"]?.string ?? L("(otro)"), kind: .other, children: nil)
     }
 }
@@ -72,6 +75,8 @@ enum SheetKind: Identifiable {
     case newGroup(String)
     /// "Rename Group “name”…": the group's name (renamed on every collection that has it).
     case renameGroup(String)
+    /// The Business Central assistant, opened from a folder of a module (its id).
+    case bcAssistant(String)
     var id: String {
         switch self {
         case .rename(let i, _): return "rename-\(i)"
@@ -85,6 +90,7 @@ enum SheetKind: Identifiable {
         case .bulkEdit(let items): return "bulk-" + items.map(\.key).sorted().joined(separator: ",")
         case .newGroup(let i): return "new-group-\(i)"
         case .renameGroup(let g): return "rename-group-\(g)"
+        case .bcAssistant(let f): return "bc-assistant-\(f)"
         }
     }
 }
@@ -246,6 +252,9 @@ struct ContentView: View {
             if let c = model.selectedCollectionID { model.addFolder(in: c, parent: model.currentFolderTarget()) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .volaNewCollection)) { _ in sheet = .newCollection }
+        .onReceive(NotificationCenter.default.publisher(for: .volaNewBusinessCentral)) { _ in
+            if let c = model.selectedCollectionID { model.addBusinessCentralModule(in: c, parent: model.currentFolderTarget()) }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .volaSendRequest)) { _ in
             if let r = model.selectedRequestID { model.send(r) }
         }
@@ -395,6 +404,8 @@ struct ContentView: View {
             CookieEditor(collectionID: id) { sheet = nil }.environment(model)
         case .bulkEdit(let items):
             BulkEditSheet(targets: model.bulkTargets(items)) { sheet = nil }.environment(model)
+        case .bcAssistant(let folderID):
+            BCAssistant(folderID: folderID) { sheet = nil }.environment(model)
         case .importer:
             ImportAssistant { action in
                 sheet = nil
@@ -684,6 +695,7 @@ struct WelcomeView: View {
 extension Notification.Name {
     static let volaNewRequest = Notification.Name("vola.newRequest")
     static let volaNewFolder = Notification.Name("vola.newFolder")
+    static let volaNewBusinessCentral = Notification.Name("vola.newBusinessCentral")
     static let volaNewCollection = Notification.Name("vola.newCollection")
     static let volaSendRequest = Notification.Name("vola.sendRequest")
     static let volaImportFile = Notification.Name("vola.importFile")

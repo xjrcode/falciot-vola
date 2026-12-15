@@ -17,6 +17,8 @@ a real Mac app, and keeps your collections as plain files in a folder you choose
 - **Quick requests** to try an endpoint without saving anything.
 - **GraphQL** modules: each endpoint's URL and credentials in one place, its schema loaded by itself, schema-aware
   completion, and an assistant to build queries.
+- **Business Central** modules: tenant, environment, company and credentials in one place, the companies and API
+  routes found by themselves, and an assistant that writes the request for an entity set or action from its `$metadata`.
 - **Readable responses:** formatted JSON and XML, headers, cookies, timings and a history per request.
 - **Authentication:** Basic, Bearer, API key, OAuth 2.0, Digest and NTLM, per request or inherited from the folder.
 - **Import** from Insomnia, Postman, Hoppscotch and RapidAPI, and from OpenAPI / Swagger, cURL, HAR and WSDL. **Export** to Vola,

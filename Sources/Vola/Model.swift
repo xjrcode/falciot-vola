@@ -448,6 +448,8 @@ struct Folder: Codable, Equatable, Sendable {
     var id: String { meta.id }
     /// A GraphQL module: the requests inside it, at any depth, are its operations (sent to `module.url`).
     var isGraphQLModule: Bool { module?.kind == FolderModule.graphQL }
+    /// A Business Central module (BusinessCentral.swift): its requests are plain HTTP requests that use its variables.
+    var isBusinessCentralModule: Bool { module?.kind == FolderModule.businessCentral }
 
     enum CodingKeys: String, CodingKey { case name, meta, module, children, scripts, authentication, headers, environment, confidentialKeys }
 
@@ -475,17 +477,58 @@ struct Folder: Codable, Equatable, Sendable {
 ///     module:
 ///       kind: graphql
 ///       url: https://shop.example.test/graphql
+///
+/// A Business Central module (BusinessCentral.swift) keeps its settings here too; `url` is then the custom root (empty
+/// for Business Central online):
+///
+///     module:
+///       kind: businesscentral
+///       tenant: 00000000-0000-0000-0000-000000000000
+///       environment: production
+///       companyId: 11111111-1111-1111-1111-111111111111
+///       companyName: Bookshop Ltd
+///
+/// Keys this version does not know (a later version's) are kept in `extra` and written back after the known ones.
 struct FolderModule: Codable, Equatable, Sendable {
     static let graphQL = "graphql"
+    static let businessCentral = "businesscentral"
     var kind: String
-    /// The endpoint, as written (templates and environment variables allowed, like any URL).
+    /// The endpoint, as written (templates and environment variables allowed, like any URL). A Business Central
+    /// module: the custom root (on-premises or another host), empty for Business Central online.
     var url: String
+    /// Business Central: the Microsoft Entra tenant id, the environment's name, the chosen company (its id and name).
+    /// nil for any other kind, and for a module an older build saved (it drops them; see `BusinessCentral.sync`).
+    var tenant: String?
+    var environment: String?
+    var companyId: String?
+    var companyName: String?
+    /// What this version does not know, as it was written.
+    var extra: [KeyVal] = []
+
+    private static let known: Set<String> = ["kind", "url", "tenant", "environment", "companyId", "companyName"]
 
     init(kind: String, url: String) { self.kind = kind; self.url = url }
     init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        kind = try c.decode(String.self, forKey: .kind)
-        url = (try? c.decodeIfPresent(String.self, forKey: .url)) ?? ""
+        guard case .object(let pairs) = try JSONValue(from: decoder), case .string(let k)? = pairs.first(where: { $0.key == "kind" })?.value else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "module without kind"))
+        }
+        func text(_ key: String) -> String? { pairs.first { $0.key == key }?.value.string }
+        kind = k
+        url = text("url") ?? ""
+        tenant = text("tenant")
+        environment = text("environment")
+        companyId = text("companyId")
+        companyName = text("companyName")
+        extra = pairs.filter { !Self.known.contains($0.key) }
+    }
+    /// `url` is always written for a GraphQL module (as before), otherwise only when set; the Business Central fields
+    /// only when set; then the unknown keys.
+    func encode(to encoder: Encoder) throws {
+        var o: [KeyVal] = [KeyVal(key: "kind", value: .string(kind))]
+        if kind == Self.graphQL || !url.isEmpty { o.append(KeyVal(key: "url", value: .string(url))) }
+        let fields: [(String, String?)] = [("tenant", tenant), ("environment", environment), ("companyId", companyId), ("companyName", companyName)]
+        for (k, v) in fields { if let v { o.append(KeyVal(key: k, value: .string(v))) } }
+        try JSONValue.object(o + extra).encode(to: encoder)
     }
 }
 

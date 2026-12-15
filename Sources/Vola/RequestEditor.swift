@@ -164,8 +164,9 @@ struct RequestEditor: View {
             // Website pictures (`--ui-demo open:graphql…`): a GraphQL request shows its query, not its parameters.
             if UIDemoOpen.target?.hasPrefix("graphql") == true, GraphQL.isGraphQL(req.wrappedValue) { view.requestTab = .body }
         }
-        // The module's schema, loaded by itself once per run (GraphQL.swift, `refreshSchemaOnOpen`).
-        .task(id: requestID) { model.refreshSchemaOnOpen(requestID) }
+        // The module's schema, loaded by itself once per run (GraphQL.swift, `refreshSchemaOnOpen`); a Business
+        // Central module's companies and routes the same way (BusinessCentralDiscovery.swift).
+        .task(id: requestID) { model.refreshSchemaOnOpen(requestID); model.refreshBusinessCentralOnOpen(requestID) }
         .task(id: PreviewKey(requestID: requestID, revision: model.revision, sending: model.sending.count)) {
             await refreshPreview()
         }
@@ -539,11 +540,13 @@ struct FolderEditor: View {
         let f = model.folderBinding(folderID)
         @Bindable var view = tabState ?? .detached
         let isModule = f.wrappedValue.isGraphQLModule
+        let isBC = f.wrappedValue.isBusinessCentralModule
         VStack(alignment: .leading, spacing: 10) {
             NameField(placeholder: L("Nombre"), text: f.name)
             // A GraphQL module: its URL and schema first, then the connection it gives its operations (GraphQLModules.swift).
-            if isModule {
-                ModuleHeader(folderID: folderID, folder: f)
+            // A Business Central module: its settings and what it found out (BusinessCentral.swift).
+            if isModule || isBC {
+                if isBC { BCModuleHeader(folderID: folderID, folder: f) } else { ModuleHeader(folderID: folderID, folder: f) }
                 Picker("", selection: $view.folderTab) {
                     Text("Autenticación").tag(2); Text("Cabeceras").tag(1); Text("Variables del módulo").tag(0); Text("Notas").tag(3)
                 }
@@ -558,6 +561,10 @@ struct FolderEditor: View {
             switch view.folderTab {
             case 0:
                 Text("JSON. Estas variables tienen prioridad sobre los entornos para las peticiones de esta carpeta.").font(.caption).foregroundStyle(.secondary)
+                if isBC {
+                    Text("bc_root, bc_tenant, bc_environment, bc_company_id, bc_company_name y bc_company_key las escribe el módulo a partir de sus ajustes: cámbialas arriba.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
                 CodeTextView(text: Binding(get: { envText }, set: { t in
                     envText = t
                     do {
@@ -582,8 +589,15 @@ struct FolderEditor: View {
         .environment(\.templateCompletionVariables, completionVariables(model, doc: model.doc(containing: folderID), folderID: folderID))
         .onAppear { envText = (model.folder(folderID)?.environment ?? .object([])).prettyJSON() }
         .onChange(of: folderID) { _, id in envText = (model.folder(id)?.environment ?? .object([])).prettyJSON() }
-        // The module's schema, loaded by itself once per run (GraphQL.swift, `refreshSchemaOnOpen`).
-        .task(id: folderID) { model.refreshSchemaOnOpen(folderID) }
+        // Variables changed elsewhere (a Business Central module's settings write theirs): the text follows, unless
+        // it is what was just typed.
+        .onChange(of: f.wrappedValue.environment) { _, env in
+            let typed = try? OrderedJSON.parse(envText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "{}" : envText)
+            if typed != (env ?? .object([])) { envText = (env ?? .object([])).prettyJSON() }
+        }
+        // The module's schema, loaded by itself once per run (GraphQL.swift, `refreshSchemaOnOpen`); a Business
+        // Central module's companies and routes the same way (BusinessCentralDiscovery.swift).
+        .task(id: folderID) { model.refreshSchemaOnOpen(folderID); model.refreshBusinessCentralOnOpen(folderID) }
     }
 }
 

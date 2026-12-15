@@ -21,6 +21,8 @@ enum SidebarSymbol: String, CaseIterable, Sendable {
     case other = "bolt.horizontal"
     /// A GraphQL module (GraphQLModules.swift): three points joined in a triangle, the figure of GraphQL's own mark.
     case graphQLModule = "point.3.connected.trianglepath.dotted"
+    /// A Business Central module (BusinessCentral.swift): two buildings, a company's offices.
+    case businessCentralModule = "building.2"
 
     struct Ink {
         let width: CGFloat
@@ -35,6 +37,7 @@ enum SidebarSymbol: String, CaseIterable, Sendable {
         case .folder: return Ink(width: 1.1075, height: 0.8925, trailing: 0.1275)
         case .other: return Ink(width: 1.345, height: 0.6025, trailing: 0.1025)
         case .graphQLModule: return Ink(width: 1.0425, height: 0.85, trailing: 0.1275)
+        case .businessCentralModule: return Ink(width: 0.95, height: 1.1425, trailing: 0.125)
         }
     }
 
@@ -42,6 +45,7 @@ enum SidebarSymbol: String, CaseIterable, Sendable {
     /// when the rule was set (the owner's rule, 2026-12-14). A GraphQL module is a kind of folder: its symbol is drawn
     /// in that slot (narrower than it, so centred with more space on both sides) and does not move it; counted in the
     /// median, four symbols would have narrowed the slot by half a point at every density and drawn the folder smaller.
+    /// A Business Central module is another kind of folder: the same, its symbol drawn in that slot and not counted.
     static let slotCases: [SidebarSymbol] = [.collection, .folder, .other]
 
     /// The size the symbol is drawn at: the density's symbol size, or smaller for a symbol whose ink would be wider

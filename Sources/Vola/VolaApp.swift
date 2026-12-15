@@ -15,8 +15,9 @@ let screenshotPath: String? = {
 /// One argument: AppKit takes loose arguments for files to open, and then opens no window.
 /// Also `settings-scroll`, `ctrltab`, `titlezoom` (the title bar's double-click, TitleZoomScene.swift) and
 /// `sidebar-scroll` (frame times while the sidebar scrolls, SidebarScrollScene.swift),
-/// and `open:environments | open:collections | open:graphql | open:graphql-assistant`: the main window with that sheet or
-/// popover open, or a GraphQL request on its query (`UIDemoOpen`), for the website's pictures.
+/// and `open:environments | open:collections | open:graphql | open:graphql-assistant | open:bc-module | open:bc-assistant`:
+/// the main window with that sheet or popover open, a GraphQL request on its query, or the first Business Central module
+/// on its page (with invented findings; `bc-assistant` also opens its assistant) (`UIDemoOpen`), for the website's pictures.
 let uiDemo: [String]? = {
     let args = CommandLine.arguments
     guard let i = args.firstIndex(of: "--ui-demo"), i + 1 < args.count else { return nil }
@@ -425,6 +426,7 @@ struct VolaCommands: Commands {
             Button("Nueva petición") { post(.volaNewRequest) }.keyboardShortcut("n")
             Button("Petición rápida") { model.newQuick() }.keyboardShortcut("t")
             Button("Nueva carpeta") { post(.volaNewFolder) }.keyboardShortcut("n", modifiers: [.command, .shift])
+            Button("Nuevo módulo Business Central") { post(.volaNewBusinessCentral) }
             Button("Nueva colección…") { post(.volaNewCollection) }
         }
         CommandGroup(after: .newItem) {

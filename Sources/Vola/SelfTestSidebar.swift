@@ -274,8 +274,8 @@ enum SelfTestSidebar {
     static func iconSlots(_ d: SidebarDensity) async -> (ok: Bool, what: String, info: String) {
         let (probe, window, count) = await MainActor.run { () -> (SlotProbe, NSWindow, Int) in
             let probe = SlotProbe()
-            // The GraphQL module's row is a folder's: it has the chevron too.
-            let symbols: [SidebarSymbol] = [.collection, .folder, .other, .graphQLModule]
+            // The GraphQL and Business Central modules' rows are a folder's: they have the chevron too.
+            let symbols: [SidebarSymbol] = [.collection, .folder, .other, .graphQLModule, .businessCentralModule]
             let methods = ["GET", "PATCH", "HEAD", "DELETE"]
             let list = List {
                 ForEach(symbols.indices, id: \.self) { i in
@@ -286,7 +286,7 @@ enum SelfTestSidebar {
                         SidebarSymbolIcon(symbols[i])
                             .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).maxX }) { probe.icon[i] = $0 }
                     }
-                    .sidebarIndent(level: 2, disclosure: i == 1 || i == 3 ? SidebarDisclosureState(open: false, toggle: {}) : nil)
+                    .sidebarIndent(level: 2, disclosure: i == 1 || i >= 3 ? SidebarDisclosureState(open: false, toggle: {}) : nil)
                     .sidebarDensityRow()
                 }
                 ForEach(methods.indices, id: \.self) { k in
@@ -307,7 +307,7 @@ enum SelfTestSidebar {
             w.orderBack(nil)
             return (probe, w, symbols.count + methods.count)
         }
-        let symbolCount = 4
+        let symbolCount = 5
         for _ in 0..<60 {
             try? await Task.sleep(nanoseconds: 50_000_000)
             if await MainActor.run(body: { probe.text.count >= count && probe.icon.count >= symbolCount }) { break }
@@ -329,7 +329,7 @@ enum SelfTestSidebar {
             let ink = symbolInk(d)
             let ok = texts.count == count && ends.count == symbolCount && textSpread < 0.5 && methodSpread < 0.5 && abs(methodShift) < 0.5 && endSpread < 0.5 && abs(gap - d.iconGap) < 0.5
                 && badges.allSatisfy { $0 > 0 && $0 <= d.methodRoom } && ink.bad.isEmpty
-            let what = "sidebar icon slot, \(d.rawValue): on one level the collection, a folder and a GraphQL module with their chevrons, and an item that cannot be sent start their text on the same x (spread \(textSpread) pt), the requests (GET, PTCH, HEAD, DEL) theirs on one x too (spread \(methodSpread) pt), \(d.iconGap) pt after the widest badge's room (off by \(methodShift) pt); the symbols' texts, \(d.iconGap) pt after the symbols' slots, which end on one x (spread \(endSpread) pt, gap \(gap)); every method badge fits in the \(d.methodRoom) pt before the text (widest \(badges.max() ?? 0) pt); every symbol is drawn at \(d.iconHeight) pt, or smaller so that its ink is no wider than the slot, its ink the width the table gives and centred in the \(d.iconWidth) pt slot, within 0.5 pt, and every method badge's ink starts where the chevron slot does (off: \(ink.bad))"
+            let what = "sidebar icon slot, \(d.rawValue): on one level the collection, a folder, a GraphQL module and a Business Central module with their chevrons, and an item that cannot be sent start their text on the same x (spread \(textSpread) pt), the requests (GET, PTCH, HEAD, DEL) theirs on one x too (spread \(methodSpread) pt), \(d.iconGap) pt after the widest badge's room (off by \(methodShift) pt); the symbols' texts, \(d.iconGap) pt after the symbols' slots, which end on one x (spread \(endSpread) pt, gap \(gap)); every method badge fits in the \(d.methodRoom) pt before the text (widest \(badges.max() ?? 0) pt); every symbol is drawn at \(d.iconHeight) pt, or smaller so that its ink is no wider than the slot, its ink the width the table gives and centred in the \(d.iconWidth) pt slot, within 0.5 pt, and every method badge's ink starts where the chevron slot does (off: \(ink.bad))"
             let info = "INFO sidebar icon slot, \(d.rawValue): text starts \(texts.map { String(format: "%.1f", $0) }.joined(separator: ", ")); method badges \(badges.map { String(format: "%.1f", $0) }.joined(separator: ", ")) pt; ink (w x h, right edge from the slot's): \(ink.rows.joined(separator: "; "))"
             return (ok, what, info)
         }

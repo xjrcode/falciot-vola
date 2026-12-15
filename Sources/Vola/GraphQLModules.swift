@@ -380,18 +380,21 @@ enum Modules {
 
     /// Whether `id` may move into `target` (nil: the collection's root) as far as modules go: a GraphQL operation
     /// only into a GraphQL module (its own or another, where it then uses that one's URL); a request that is not
-    /// GraphQL, or an item the app cannot send, never into one; a module never inside another; a folder only where
-    /// everything it holds may go.
+    /// GraphQL, or an item the app cannot send, never into one; a module (of any kind) never inside another; a folder
+    /// only where everything it holds may go. A Business Central module holds plain requests: they come and go as
+    /// in any folder (BusinessCentral.swift).
     static func canMove(_ id: String, into target: String?, in items: [Item]) -> Bool {
         guard let it = items.find(id) else { return false }
         let inModule = context(of: target, in: items) != nil
+        let inAnyModule = BusinessCentral.anyModule(target, in: items) != nil
         switch it {
         case .request(let r): return GraphQL.isGraphQL(r) && module(holding: id, in: items) != nil ? inModule : !inModule
         case .other: return !inModule
         case .folder(let f):
-            if f.module != nil { return !inModule }
+            if f.module != nil { return !inAnyModule }
             let content = folderContent(f.children ?? [], insideModule: module(holding: id, in: items) != nil)
             if inModule { return !content.modules && !content.plain }
+            if inAnyModule && content.modules { return false }
             return !content.operations
         }
     }
@@ -419,12 +422,13 @@ enum Modules {
     // MARK: exports
 
     /// For a format that knows no modules (Insomnia): every module a plain folder. The operations already carry the
-    /// module's URL (`syncURLs`), and the folder keeps its authentication, headers and variables.
+    /// module's URL (`syncURLs`), and the folder keeps its authentication, headers and variables (a Business Central
+    /// module's requests use those variables).
     static func flattened(_ file: CollectionFile) -> CollectionFile {
         func flat(_ list: [Item]) -> [Item] {
             list.map { it in
                 guard case .folder(var f) = it else { return it }
-                if f.isGraphQLModule { f.module = nil }
+                if f.module != nil { f.module = nil }
                 f.children = f.children.map(flat)
                 return .folder(f)
             }

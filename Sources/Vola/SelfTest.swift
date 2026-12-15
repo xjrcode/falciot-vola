@@ -1078,6 +1078,10 @@ enum SelfTest {
         let modules = await SelfTestModules.run(folder: folder)
         for line in modules.info { print(line) }
         for r in modules.results { check(r.ok, r.what) }
+        // Business Central modules: URLs, $metadata, variables, the assistant, the file, discovery without network (SelfTestBusinessCentral.swift).
+        let bc = await SelfTestBusinessCentral.run(folder: folder)
+        for line in bc.info { print(line) }
+        for r in bc.results { check(r.ok, r.what) }
         // Several requests at once: bulk edit, duplicate, move, delete; the sidebar's multiple selection (SelfTestBulkEdit.swift).
         let bulk = await SelfTestBulkEdit.run(folder: folder)
         for line in bulk.info { if line.hasPrefix("SKIP ") { skip(String(line.dropFirst(5))) } else { print(line) } }

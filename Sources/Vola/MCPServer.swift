@@ -360,7 +360,8 @@ struct MCPTools {
                     graphQLFields(r, in: d).forEach { e[$0.key] = $0.value }
                 case .folder(let f):
                     e["type"] = "folder"; e["id"] = f.id; e["name"] = f.name
-                    if let m = f.module { e["module"] = m.kind; e["url"] = m.url }
+                    // A Business Central module's URL is its root (`bc_root`), the start of every request in it.
+                    if let m = f.module { e["module"] = m.kind; e["url"] = f.isBusinessCentralModule ? BusinessCentral.root(m) : m.url }
                 case .other: continue
                 }
                 if !query.isEmpty {
@@ -396,11 +397,16 @@ struct MCPTools {
         return out
     }
 
-    /// A GraphQL request: `graphql`, its `operation`, and for an operation of a module the module's id and name.
+    /// A GraphQL request: `graphql`, its `operation`, and for an operation of a module the module's id and name. A
+    /// request of a Business Central module: the module's id and name.
     private func graphQLFields(_ r: Request, in d: CollectionDoc) -> [String: Any] {
-        guard GraphQL.isGraphQL(r) else { return [:] }
-        var out: [String: Any] = ["graphql": true, "operation": GraphQL.operationKind(r)?.rawValue ?? NSNull()]
-        if let m = Modules.module(holding: r.id, in: d.file.collection ?? []) { out["module_id"] = m.id; out["module"] = m.name }
+        let items = d.file.collection ?? []
+        var out: [String: Any] = [:]
+        if let m = BusinessCentral.module(holding: r.id, in: items) { out["module_id"] = m.id; out["module"] = m.name }
+        guard GraphQL.isGraphQL(r) else { return out }
+        out["graphql"] = true
+        out["operation"] = GraphQL.operationKind(r)?.rawValue ?? NSNull()
+        if let m = Modules.module(holding: r.id, in: items) { out["module_id"] = m.id; out["module"] = m.name }
         return out
     }
 

@@ -302,8 +302,8 @@ struct SidebarList: View {
             }
             .buttonStyle(.borderless)
             .help("Cambiar de colección")
-            // Test aid (`--ui-demo open:collections | open:environments | open:import | open:import-paste`, read-only
-            // run): open it for a picture.
+            // Test aid (`--ui-demo open:collections | open:environments | open:import | open:import-paste | open:bc-module`,
+            // read-only run): open it for a picture.
             .task {
                 guard UIDemoOpen.target != nil else { return }
                 try? await Task.sleep(for: .milliseconds(700))
@@ -318,6 +318,12 @@ struct SidebarList: View {
                 if UIDemoOpen.wants("import") { sheet = .importer }
                 if UIDemoOpen.wants("import-paste") { sheet = .importPaste }
                 if UIDemoOpen.wants("import-url") { sheet = .importURL }
+                // `open:bc-module | open:bc-assistant`: the current collection's first Business Central module, open on
+                // its page (BusinessCentralViews.swift seeds invented findings and opens the assistant).
+                if UIDemoOpen.target?.hasPrefix("bc-") == true, let d = model.currentDoc,
+                   let m = BusinessCentral.all(d.file.collection ?? []).first {
+                    model.selection = .item(m.id)
+                }
                 // `open:bulk-edit[-full]`: the first folder and the first two requests at the root, selected, and the sheet.
                 if UIDemoOpen.target?.hasPrefix("bulk-edit") == true, let d = model.currentDoc {
                     let root = (d.file.collection ?? []).sortedForDisplay
@@ -349,6 +355,7 @@ struct SidebarList: View {
             Menu {
                 Button("Nueva petición") { if let c = model.selectedCollectionID { model.addRequest(in: c, parent: model.currentFolderTarget()) } }
                 Button("Nueva carpeta") { if let c = model.selectedCollectionID { model.addFolder(in: c, parent: model.currentFolderTarget()) } }
+                Button("Nuevo módulo Business Central") { if let c = model.selectedCollectionID { model.addBusinessCentralModule(in: c, parent: model.currentFolderTarget()) } }
                 Button("Petición rápida") { model.newQuick() }
                 Button("Nueva colección…") { sheet = .newCollection }
                 Divider()
@@ -392,6 +399,7 @@ struct SidebarList: View {
     private func rootMenu(_ d: CollectionDoc) -> some View {
         Button("Nueva petición") { model.addRequest(in: d.id, parent: nil) }
         Button("Nueva carpeta") { model.addFolder(in: d.id, parent: nil) }
+        Button("Nuevo módulo Business Central") { model.addBusinessCentralModule(in: d.id, parent: nil) }
         Divider()
         Button("Entornos…") { sheet = .environments(d.id) }
         Button("Cookies…") { sheet = .cookies(d.id) }
@@ -410,16 +418,27 @@ struct SidebarList: View {
     @ViewBuilder
     private func itemMenu(_ node: TreeNode, doc d: CollectionDoc) -> some View {
         let items = d.file.collection ?? []
-        if node.kind == .folder || node.kind == .module {
+        if node.kind == .folder || node.kind == .module || node.kind == .businessCentral {
             // Inside a GraphQL module a new request is an operation and a new folder is part of the module.
+            let bc = BusinessCentral.context(of: node.id, in: items)
             if Modules.context(of: node.id, in: items) != nil {
                 Button("Nueva operación GraphQL aquí") { model.addRequest(in: d.id, parent: node.id) }
             } else {
                 Button("Nueva petición aquí") { model.addRequest(in: d.id, parent: node.id) }
             }
+            // Inside a Business Central module the assistant makes the request in this folder (BusinessCentral.swift).
+            if bc != nil {
+                Button("Asistente Business Central…") { sheet = .bcAssistant(node.id) }
+            }
             Button("Nueva carpeta aquí") { model.addFolder(in: d.id, parent: node.id) }
+            if BusinessCentral.anyModule(node.id, in: items) == nil {
+                Button("Nuevo módulo Business Central aquí") { model.addBusinessCentralModule(in: d.id, parent: node.id) }
+            }
             if node.kind == .module {
                 Button("Cargar esquema") { Task { await model.loadModuleSchema(node.id) } }
+            }
+            if node.kind == .businessCentral {
+                Button("Recargar empresas y rutas") { Task { await model.discoverBusinessCentral(node.id) } }
             }
             Divider()
         }
@@ -485,6 +504,9 @@ struct SidebarItemRow: View {
         case .module:
             Label { Text(name) } icon: { SidebarSymbolIcon(.graphQLModule).sidebarRowIcon() }
                 .help("Módulo GraphQL")
+        case .businessCentral:
+            Label { Text(name) } icon: { SidebarSymbolIcon(.businessCentralModule).sidebarRowIcon() }
+                .help("Módulo Business Central")
         case .other:
             Label { Text(name) } icon: { SidebarSymbolIcon(.other) }.foregroundStyle(.secondary)
                 .help("gRPC / WebSocket: se conserva en el archivo, no se puede enviar desde aquí")

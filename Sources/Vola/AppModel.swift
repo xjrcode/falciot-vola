@@ -46,6 +46,8 @@ final class AppModel: ResponseProvider {
     var settings: AppSettings
     let mcp = MCPServer()
     let gqlSchemas = GQLSchemaStore()
+    /// What Business Central modules found out in this run (BusinessCentralDiscovery.swift).
+    let bcStore = BCStore()
     var docs: [CollectionDoc] = []
     /// The current collection. Opening one that follows a URL downloads its document again, once per run (SourceSync.swift).
     var selectedCollectionID: String? {
@@ -94,10 +96,11 @@ final class AppModel: ResponseProvider {
     func viewState(for s: Selection) -> TabViewState {
         if let v = tabViews[s] { return v }
         let v = TabViewState()
-        // A GraphQL operation opens on its query, a GraphQL module on the connection it gives its operations.
+        // A GraphQL operation opens on its query, a module (GraphQL or Business Central) on the connection it gives
+        // what it holds.
         if case .item(let id) = s {
             if let r = request(id), GraphQL.isGraphQL(r) { v.requestTab = .body }
-            else if folder(id)?.isGraphQLModule == true { v.folderTab = 2 }
+            else if folder(id)?.module != nil { v.folderTab = 2 }
         }
         // Kept only for an open tab, so nothing outlives its tab.
         if openTabs.contains(s) { tabViews[s] = v }
@@ -525,7 +528,8 @@ final class AppModel: ResponseProvider {
             try InsomniaFormat.yaml(Modules.flattened(d.file).compactedValues()).write(to: url, atomically: true, encoding: .utf8)
             return (0, [:])
         }
-        let e = Postman.export(d.file.compactedValues())
+        // Postman keeps no folder variables: a Business Central module's are written into its requests (BusinessCentral.swift).
+        let e = Postman.export(BusinessCentral.inlined(d.file).compactedValues())
         try (e.collection.prettyJSON() + "\n").write(to: url, atomically: true, encoding: .utf8)
         let base = url.deletingPathExtension().lastPathComponent.replacingOccurrences(of: ".postman_collection", with: "")
         for env in e.environments {
@@ -664,7 +668,9 @@ final class AppModel: ResponseProvider {
     func changed(_ doc: CollectionDoc) {
         // The module's URL is the operations' URL (a module's URL edited, an operation moved to another module).
         var items = doc.file.collection ?? []
-        if Modules.syncURLs(&items) { doc.file.collection = items }
+        // A Business Central module's variables follow its settings (BusinessCentral.swift).
+        let bc = BusinessCentral.sync(&items)
+        if Modules.syncURLs(&items) || bc { doc.file.collection = items }
         revision += 1
         guard !readOnly else { return }
         pendingSave[doc.id]?.cancel()
@@ -768,6 +774,8 @@ final class AppModel: ResponseProvider {
         var items = d.file.collection ?? []
         // Inside a GraphQL module a new request is one of its operations (sent to the module's URL).
         if let m = Modules.context(of: parent, in: items) { Self.makeOperation(&r, url: m.module?.url ?? "") }
+        // Inside a Business Central module it starts at the module's root (BusinessCentral.swift).
+        else if BusinessCentral.context(of: parent, in: items) != nil { r.url = "{{ _.\(BusinessCentral.Var.root) }}/" }
         let siblings = parent.flatMap { p -> [Item]? in if case .folder(let f)? = items.find(p) { return f.children ?? [] }; return nil } ?? items
         r.meta.sortKey = topSortKey(siblings)
         items.insert(.request(r), into: parent)
@@ -896,8 +904,12 @@ final class AppModel: ResponseProvider {
         switch items.find(id) {
         case .request(let r)? where GraphQL.isGraphQL(r):
             return L("Una operación GraphQL solo puede ir a un módulo GraphQL.")
-        case .folder(let f)? where f.module != nil:
+        case .folder(let f)? where f.isGraphQLModule:
             return L("Un módulo GraphQL no puede ir dentro de otro.")
+        case .folder(let f)? where f.module != nil:
+            return L("Un módulo no puede ir dentro de otro módulo.")
+        case .folder(let f)? where BusinessCentral.holdsModule(f.children ?? []):
+            return L("Una carpeta con módulos no puede ir dentro de otro módulo.")
         default:
             return L("En un módulo GraphQL solo caben operaciones GraphQL y carpetas suyas.")
         }
@@ -1094,6 +1106,8 @@ final class AppModel: ResponseProvider {
             c.secrets = nil
             // Loose GraphQL requests go into modules (GraphQLModules.swift); a Vola file's modules stay as they are.
             Modules.convert(&c)
+            // A Business Central module a build without them saved gets its settings back (BusinessCentral.swift).
+            c = BusinessCentral.synced(c)
             // Values sealed with a Vola key are never opened on the way in: they are emptied and counted, like the
             // stored secrets below (`Secrets.withoutSealed`).
             let cleaned = Secrets.withoutSealed(c)
