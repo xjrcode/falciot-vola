@@ -25,6 +25,9 @@ struct AppSettings: Codable, Equatable, Sendable {
     var verticalTabs: Bool = false
     /// Let the desktop show through the sidebar (blurred). Off by default: see `SidebarTranslucency`.
     var translucentSidebar: Bool = false
+    /// Appearance › Liquid Glass: the bands of the window (request, response, tab column) drawn as floating glass
+    /// panels with glass buttons, instead of the flat chrome surface. Off by default.
+    var liquidGlass: Bool = false
     /// The sidebar's rows: "comfortable" (the default, the system's row size), "cosy" or "compact" (`SidebarDensity`).
     var sidebarDensity = "comfortable"
     /// Local MCP server for AI clients: off by default, loopback only, bearer token required.
@@ -63,6 +66,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         previewTab = try? c.decodeIfPresent(String.self, forKey: .previewTab)
         verticalTabs = (try? c.decodeIfPresent(Bool.self, forKey: .verticalTabs)) ?? d.verticalTabs
         translucentSidebar = (try? c.decodeIfPresent(Bool.self, forKey: .translucentSidebar)) ?? false
+        liquidGlass = (try? c.decodeIfPresent(Bool.self, forKey: .liquidGlass)) ?? false
         sidebarDensity = (try? c.decodeIfPresent(String.self, forKey: .sidebarDensity)) ?? d.sidebarDensity
         mcpEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .mcpEnabled)) ?? false
         mcpPort = (try? c.decodeIfPresent(Int.self, forKey: .mcpPort)) ?? d.mcpPort

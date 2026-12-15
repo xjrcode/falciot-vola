@@ -275,6 +275,25 @@ extension Color {
 extension EnvironmentValues {
     /// Set by `chromeSurface()`: the view is on the chrome surface, where push buttons and pop-ups are keys.
     @Entry var onChromeSurface: Bool = false
+    /// Appearance › Liquid Glass is on (set once for the main window's views): the bands are glass panels.
+    @Entry var liquidGlass: Bool = false
+}
+
+/// `chromeSurface()`: the flat chrome surface with its keys, or with Liquid Glass on a floating glass panel whose
+/// buttons are the system's glass ones.
+private struct ChromeSurfaceModifier: ViewModifier {
+    @Environment(\.liquidGlass) private var glass
+    func body(content: Content) -> some View {
+        if glass {
+            content.buttonStyle(.glass)
+                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14))
+                .padding(.horizontal, 8).padding(.vertical, 6)
+        } else {
+            content.buttonStyle(SurfaceKeyButtonStyle())
+                .environment(\.onChromeSurface, true)
+                .background(Color.chromeSurface, ignoresSafeAreaEdges: [])
+        }
+    }
 }
 
 extension View {
@@ -282,9 +301,7 @@ extension View {
     /// another style, such as Send's or a borderless glyph, keeps it). The hairline where it meets the content is the
     /// `Divider` each band has. The colour stays within the view: a background reaches into the safe areas by default.
     func chromeSurface() -> some View {
-        self.buttonStyle(SurfaceKeyButtonStyle())
-            .environment(\.onChromeSurface, true)
-            .background(Color.chromeSurface, ignoresSafeAreaEdges: [])
+        modifier(ChromeSurfaceModifier())
     }
 
     /// A `Menu` on the chrome surface drawn as a key with the menu's indicator (a `Menu` given a button style draws no

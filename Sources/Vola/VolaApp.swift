@@ -394,6 +394,7 @@ struct VolaApp: App {
         Window("Vola", id: "main") {
             ContentView()
                 .environment(model)
+                .environment(\.liquidGlass, model.settings.liquidGlass)
                 .frame(minWidth: 960, minHeight: 560)
                 .id(monoFamily + "|" + monoFace + "|" + String(monoSize))   // code font changed: rebuild the views that cached it
                 .tint(Color.brand)

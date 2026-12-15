@@ -1176,6 +1176,11 @@ struct AppearanceSettings: View {
                     Toggle("", isOn: model.settingBinding(\.translucentSidebar)).toggleStyle(.switch).labelsHidden()
                 }
             }
+            SettingCard(title: L("Liquid Glass")) {
+                SettingRow(title: L("Paneles de cristal"), detail: L("Dibuja las bandas de la petición, de la respuesta y la columna de pestañas como paneles de cristal flotantes, con botones de cristal.")) {
+                    Toggle("", isOn: model.settingBinding(\.liquidGlass)).toggleStyle(.switch).labelsHidden()
+                }
+            }
             SettingCard(title: L("Código")) {
                 SettingRow(title: L("Fuente del código"),
                            detail: L("La letra de los campos, el editor del cuerpo, la URL resuelta, la respuesta, las cabeceras y las cookies.")) {
