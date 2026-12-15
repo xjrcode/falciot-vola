@@ -149,7 +149,7 @@ struct SidebarList: View {
             let open = model.allFoldersExpanded
             let title = open ? L("Plegar todas las carpetas") : L("Desplegar todas las carpetas")
             Button { model.setAllFoldersExpanded(!open) } label: {
-                Image(systemName: open ? "arrow.down.and.line.horizontal.and.arrow.up" : "arrow.up.and.line.horizontal.and.arrow.down")
+                Image(systemName: open ? "rectangle.compress.vertical" : "rectangle.expand.vertical")
                     .font(.system(size: 11, weight: .medium))
                     .frame(width: 20, height: 18)
                     .contentShape(Rectangle())
