@@ -75,6 +75,8 @@ xcrun actool "$ASSETS" "$PWD/Resources/AppIcon.icon" --app-icon AppIcon --compil
   echo "build-app.sh: actool failed compiling the accent colour and the icon; see .build/accent/actool.log" >&2; exit 1; }
 # CFBundleVersion is VERSION, not BUILD: Sparkle compares it with the appcast's sparkle:version, so a rebuild of the
 # same version is never offered (MECHANICS.md, "Updates"). The build number is VolaBuildNumber.
+# SUShowReleaseNotes is left out: Sparkle's update window then shows the release notes the appcast item carries
+# (tools/release-notes.py; MECHANICS.md, "Updates"). Set to false, it would hide them whatever the appcast holds.
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -100,7 +102,6 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 $UPDATE_KEY_PLIST
 <key>SUEnableSystemProfiling</key><false/>
 <key>SUVerifyUpdateBeforeExtraction</key><true/>
-<key>SUShowReleaseNotes</key><false/>
 $UPDATE_TEST_PLIST
 </dict></plist>
 PLIST

@@ -12,6 +12,8 @@ What changed in each version of Vola. The section of the version being built is 
 - In a window too narrow for the request and the response side by side, the response goes below the request instead of squeezing it to a strip.
 - A module's page scrolls when it is taller than the window.
 - Collections with a Business Central module still open in Vola 1.4.1, as a plain folder that sends the same requests.
+- **What's new, in the update window.** When an update is offered, its window lists the changes of that version and of every version since the one you have. This starts with the update after this one: the copy being replaced still hides the notes.
+
 
 ## 1.4.2
 

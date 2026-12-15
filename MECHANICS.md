@@ -384,7 +384,7 @@ describes Vola's own behaviour.
 
 Vola updates itself with [Sparkle](https://sparkle-project.org) 2.10.1 (SwiftPM, pinned exactly in `Package.swift`) and
 Sparkle's standard windows. Code: `Sources/Vola/Updates.swift`; build: `build-app.sh`; release:
-`.github/workflows/build.yml`, `tools/make-appcast.py`.
+`.github/workflows/build.yml`, `tools/make-appcast.py`, `tools/release-notes.py`.
 
 ### Where it looks, and what it sends
 
@@ -422,7 +422,39 @@ Sparkle's standard windows. Code: `Sources/Vola/Updates.swift`; build: `build-ap
   check. A copy of the same version never downloads anything. No combination installs a file the key did not sign.
 - Self-tests (`make test`): `UpdatePolicy.isOffered` (same version with a higher build not offered, 1.3.0 over 1.2.0, 1.10.0 over 1.9.0,
   older not offered) and, run from the app bundle, its Info.plist (`--selftest`, "actualizaciones:" lines); `tools/test-appcast.py` (in
-  `make test`) runs the appcast script on sample zips.
+  `make test`) runs the appcast script on sample zips; `tools/test-release-notes.py` (`make test-notes`, in `make test`)
+  the release notes.
+
+### Release notes in the update window
+
+- Sparkle's update window shows notes when the appcast item has a `<description>` (or a `sparkle:releaseNotesLink`)
+  and the running copy's Info.plist does not say otherwise. `SUShowReleaseNotes` is read from the installed copy's
+  Info.plist only (`SUHost.m`; no user default changes it), and set to false it hides the notes whatever the feed holds.
+  Up to 1.4.2 `build-app.sh` set it to false; since 1.4.3 it is left out (`tools/test-release-notes.py` checks this). So
+  the window of the update to 1.4.3 still shows no notes (the 1.4.2 copy decides); from a 1.4.3 copy on, it does.
+- The notes travel inside the appcast: nothing else is hosted or downloaded. The release workflow runs
+  `tools/make-appcast.py --changelog CHANGELOG.md`, and `tools/release-notes.py` turns every `## <version>` section up
+  to the release's version into HTML (`###` headings, lists, paragraphs, `code`, bold, italic, http/https/mailto
+  links; all text HTML-escaped, so no raw HTML from the CHANGELOG reaches the window), each section in a
+  `<div data-sparkle-version="<version>">` headed by its version, newest first, inside `<![CDATA[…]]>`. Sections that
+  are not a version (`## Unreleased`) or newer than the release are left out; a release whose version has no section
+  gets no description (no notes rather than only older ones). Its text is the release page's "What's new", plus history.
+- Skipped versions: the feed only ever carries the latest release (`releases/latest/download/appcast.xml`), so the
+  history goes inside that one item. Sparkle (2.5 and later, HTML notes) adds the class `sparkle-installed-version` to
+  the element whose `data-sparkle-version` equals the running copy's `CFBundleVersion` (`SUWKWebView.m`; Sparkle's
+  documentation, "Publishing an update"), and the description's own `<style>` hides that div and every div after it
+  (`div.sparkle-installed-version ~ div`). A 1.4.0 copy offered 1.4.3 sees the notes of 1.4.3, 1.4.2 and 1.4.1. A
+  copy whose version has no section in `CHANGELOG.md` sees the whole history (a few kB).
+- What the window does with it (Sparkle 2.10.1 source, `SUUpdateAlert.m`, `SUWKWebView.m`): a WKWebView with
+  JavaScript off (`SUEnableJavaScript` is not set; Sparkle's own scripts still run, which is how the class, the system
+  font and the dark-mode colours get in), no base URL, `file:` links refused, a clicked link opened in the default
+  browser. The feed itself is not signed, so the view would load external images or styles; the generator writes none.
+- Preview: `python3 tools/release-notes.py CHANGELOG.md 1.4.3` prints the HTML. Checks: `make test-notes` (invented
+  CHANGELOG: sections chosen, escaping, links, CDATA, `build-app.sh`) and `tools/test-appcast.py` (the description in
+  the appcast written with `--changelog`, none without).
+- Not tried: the notes in a real update window (no end-to-end update run since this change). Read in the source, not
+  seen: the WKWebView is used because Vola's Info.plist does not set `SUEnableDownloaderService` (with Sparkle's
+  Downloader XPC service a legacy web view is used, which ignores the class and so shows the whole history).
 
 ### Signing the update
 
