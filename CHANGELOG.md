@@ -2,6 +2,10 @@
 
 What changed in each version of Vola. The section of the version being built is published as the notes of its release.
 
+## 1.4.2
+
+- Settings › MCP: Claude Code no longer stays on "needs update" after updating it. Recent versions of Claude Code hide the token they hold, so Vola could never see that it was the current one.
+
 ## 1.4.1
 
 - **Hoppscotch workspaces in one go.** File › Import now takes the .zip that Hoppscotch writes when you export your workspaces: every collection comes in with its folders, requests, credentials and headers, and the workspace's environments are added to each collection.
