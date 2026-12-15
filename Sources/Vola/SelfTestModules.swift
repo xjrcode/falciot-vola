@@ -104,6 +104,50 @@ enum SelfTestModules {
         }
         SettingsStore.save(saved)
         info.append("INFO modules: \(results.filter(\.ok).count) of \(results.count) checks passed")
+        // Credentials another app left encrypted: typed once, on the module.
+        do {
+            func key(_ n: String, _ v: String) -> JSONValue {
+                .object([KeyVal(key: "type", value: .string("apikey")), KeyVal(key: "key", value: .string(n)), KeyVal(key: "value", value: .string(v))])
+            }
+            let sealed = EncryptedValue.importedPrefix
+            func ops(_ auths: [JSONValue]) -> [Item] {
+                auths.enumerated().map { i, a in
+                    var r = gql("req_sealed0\(i)", "Op \(i)", url: shop, query: "query Q\(i) { books { id } }", sort: Double(i + 1))
+                    r.authentication = a
+                    return Item.request(r)
+                }
+            }
+            func module(_ f: CollectionFile) -> Folder? {
+                for it in f.collection ?? [] { if case .folder(let x) = it, x.isGraphQLModule { return x } }
+                return nil
+            }
+            func inherits(_ f: Folder?) -> Bool {
+                (f?.children ?? []).allSatisfy { if case .request(let r) = $0 { return r.authentication?.isEmptyObject == true }; return true }
+            }
+            var all = CollectionFile(); all.collection = ops([key(sealed + "aaa", sealed + "bbb"), key(sealed + "ccc", sealed + "ddd"), key(sealed + "eee", sealed + "fff")])
+            let c1 = Modules.converted(all)
+            let m1 = module(c1)
+            check(m1?.authentication?["type"]?.string == "apikey" && inherits(m1) && Modules.converted(c1) == c1,
+                  "modules: operations whose credentials came encrypted by another app give the module one credential to type; a second run changes nothing")
+            var mixed = CollectionFile(); mixed.collection = ops([key(sealed + "aaa", sealed + "bbb"), key("X-Shop-Token", "invented-token"), key(sealed + "eee", sealed + "fff")])
+            let m2 = module(Modules.converted(mixed))
+            check(m2?.authentication == key("X-Shop-Token", "invented-token") && inherits(m2),
+                  "modules: the one readable credential among unreadable ones of the same type becomes the module's")
+            var other = CollectionFile(); other.collection = ops([key(sealed + "aaa", sealed + "bbb"), bearer("invented-token")])
+            let m3 = module(Modules.converted(other))
+            var two = CollectionFile(); two.collection = ops([key("X-Shop-Token", "one"), key("X-Shop-Token", "two"), key(sealed + "aaa", sealed + "bbb")])
+            let m4 = module(Modules.converted(two))
+            check(m3 != nil && m3?.authentication == nil && !inherits(m3) && m4 != nil && m4?.authentication == nil && !inherits(m4),
+                  "modules: credentials of another type, or two different readable ones, stay on their operations")
+            // A module made by an earlier build, its operations still with their own unreadable credentials: on load.
+            var old = Folder(); old.name = "Bookshop GraphQL"; old.module = FolderModule(kind: FolderModule.graphQL, url: shop)
+            old.children = ops([key(sealed + "aaa", sealed + "bbb"), key(sealed + "ccc", sealed + "ddd")])
+            var had = CollectionFile(); had.collection = [.folder(old)]
+            let m5 = module(Modules.converted(had))
+            var typed = had; Modules.convert(&typed, foldersBecomeModules: false)
+            check(m5?.authentication?["type"]?.string == "apikey" && inherits(m5) && typed == had,
+                  "modules: a module that already exists gets its operations' shared credential when the collection is loaded, not while it is edited")
+        }
         return (results, info)
     }
 

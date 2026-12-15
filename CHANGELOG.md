@@ -5,7 +5,7 @@ What changed in each version of Vola. The section of the version being built is 
 ## 1.4.0
 
 - **GraphQL modules.** Choosing GraphQL in the method menu now makes a module: a folder that holds the endpoint's URL, its authentication and headers, and the queries, mutations and subscriptions that use them. Sub-folders can go inside it. Change the URL once on the module's page and every operation follows.
-- **Your GraphQL requests move in by themselves.** Existing GraphQL requests are put into a module for each endpoint when a collection is opened or imported. What each request sends does not change.
+- **Your GraphQL requests move in by themselves.** Existing GraphQL requests are put into a module for each endpoint when a collection is opened or imported. What each request sends does not change. Credentials that came encrypted from another app are asked for once, on the module, not once per request.
 - **The schema loads itself.** A module's schema is fetched in the background the first time you open it or one of its operations, and it is shared by all of them.
 - Operations show what they are in the sidebar: QRY, MUT or SUB.
 

@@ -92,8 +92,8 @@ enum Modules {
         var items = file.collection ?? []
         var count = 0
         convertLevel(&items, foldersBecomeModules: foldersBecomeModules, count: &count)
-        let synced = syncURLs(&items)
-        if count > 0 || synced { file.collection = items }
+        _ = syncURLs(&items)
+        if items != (file.collection ?? []) { file.collection = items }
         return count
     }
 
@@ -108,7 +108,11 @@ enum Modules {
         // Folders first: a folder that qualifies becomes the module; the others are walked.
         for i in items.indices {
             guard case .folder(var f) = items[i] else { continue }
-            if f.module != nil { continue }      // a module (of any kind) holds no loose requests to convert
+            if f.module != nil {                 // a module (of any kind) holds no loose requests to convert
+                // On load and import, what its operations share moves up (again): credentials are set once, on the module.
+                if foldersBecomeModules, f.isGraphQLModule { promoteShared(into: &f); items[i] = .folder(f) }
+                continue
+            }
             if foldersBecomeModules, let found = soleURL(f) {
                 f.module = FolderModule(kind: FolderModule.graphQL, url: found.url)
                 promoteShared(into: &f)
@@ -239,6 +243,17 @@ enum Modules {
         return a
     }
 
+    /// The authentication still holds a value another app encrypted ("enc:insomnia:v1:…"): Vola can never open it, so
+    /// it is no credential at all, only a reminder to type one.
+    static func isUnreadable(_ a: JSONValue) -> Bool {
+        switch a {
+        case .string(let s): return s.hasPrefix(EncryptedValue.importedPrefix)
+        case .array(let l): return l.contains(where: isUnreadable)
+        case .object(let o): return o.contains { isUnreadable($0.value) }
+        default: return false
+        }
+    }
+
     /// `{% request … %}` reads the request's own headers (and its folders' names): a group that uses it keeps its headers.
     private static func usesRequestTag(_ r: Request) -> Bool {
         guard let data = try? JSONEncoder().encode(r), let text = String(data: data, encoding: .utf8) else { return true }
@@ -260,8 +275,12 @@ enum Modules {
 
     /// Authentication and headers that every operation of `m` carries identically move up into `m` (the operations
     /// then inherit them), only where that cannot change what any of them sends:
-    /// - authentication: when `m` has none of its own (nothing, or `{}`: a disabled one is kept) and no folder between `m` and an operation has one; the
-    ///   operations' (equal, valid) auth becomes `m`'s and theirs "inherit". Nearest valid auth is then `m`'s: the same.
+    /// - authentication: when no folder between `m` and an operation has one and every operation has its own, all
+    ///   equal — to each other, and to `m`'s when `m` has one (nothing, or `{}`, is none; a disabled one is kept and
+    ///   nothing moves). It becomes `m`'s and theirs "inherit": the nearest valid auth is then `m`'s, the same.
+    ///   An operation's auth that is unreadable (`isUnreadable`: imported still encrypted by another app, each
+    ///   request with its own ciphertext) counts as equal to any other of the same type: it could never be sent, so
+    ///   the person types the credential once, on the module, instead of once per operation. The readable one wins.
     /// - a header: enabled, with a name written once (any case) in every operation's list and in no folder between, nor
     ///   in `m` itself, and equal in all of them. It is appended to `m`'s headers and taken out of the operations: the
     ///   merged headers (collection → folders → `m` → request) are the same list.
@@ -273,11 +292,19 @@ enum Modules {
 
         // Authentication
         let noAuth = m.authentication == nil || m.authentication?.isEmptyObject == true
-        if noAuth, let first = validAuth(ops[0].request.authentication),
-           ops.allSatisfy({ validAuth($0.request.authentication) == first }),
+        let own = ops.compactMap { validAuth($0.request.authentication) }
+        let mine = validAuth(m.authentication)
+        if noAuth || mine != nil, own.count == ops.count,
            ops.allSatisfy({ $0.between.allSatisfy { validAuth($0.authentication) == nil } }) {
-            m.authentication = first
-            for op in ops { changes[op.request.id]?.authentication = .object([]) }
+            let readable = own.filter { !isUnreadable($0) }
+            let chosen = mine.flatMap { isUnreadable($0) ? nil : $0 } ?? readable.first ?? mine ?? own[0]
+            let type = chosen["type"]
+            let fits = own.allSatisfy { a in isUnreadable(a) ? a["type"] == type : a == chosen }
+            let moduleFits = mine.map { isUnreadable($0) ? $0["type"] == type : $0 == chosen } ?? true
+            if fits && moduleFits {
+                m.authentication = chosen
+                for op in ops { changes[op.request.id]?.authentication = .object([]) }
+            }
         }
 
         // Headers
