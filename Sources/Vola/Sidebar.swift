@@ -141,10 +141,31 @@ struct SidebarList: View {
             .sidebarDensityRow()
     }
 
+    /// At the end of the "Requests" header, when the collection has folders: opens every folder, or closes them all
+    /// when all are open (`AppModel.setAllFoldersExpanded`).
+    @ViewBuilder
+    private func foldAllButton(_ d: CollectionDoc) -> some View {
+        if !(d.file.collection ?? []).folderIDs.isEmpty {
+            let open = model.allFoldersExpanded
+            let title = open ? L("Plegar todas las carpetas") : L("Desplegar todas las carpetas")
+            Button { model.setAllFoldersExpanded(!open) } label: {
+                Image(systemName: open ? "arrow.down.and.line.horizontal.and.arrow.up" : "arrow.up.and.line.horizontal.and.arrow.down")
+                    .font(.system(size: 11, weight: .medium))
+                    .frame(width: 20, height: 18)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
+            .help(title)
+            .accessibilityLabel(title)
+        }
+    }
+
     @ViewBuilder
     private var tree: some View {
         if let d = model.currentDoc {
             headerRow(Text("Peticiones"))
+                .overlay(alignment: .trailing) { foldAllButton(d) }
             Group {
                 Label { Text(d.file.displayName) } icon: { SidebarSymbolIcon(.collection).sidebarRowIcon() }
                     .sidebarIndent(level: 1)

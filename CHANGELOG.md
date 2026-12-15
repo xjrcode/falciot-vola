@@ -4,6 +4,7 @@ What changed in each version of Vola. The section of the version being built is 
 
 ## 1.3.2
 
+- **Expand or collapse all folders.** A button at the end of the sidebar's "Requests" header opens every folder of the collection, or closes them all.
 - **Collections by last use.** The menu beside the collection search can list the collections you opened most recently first, instead of by group and name.
 - **Import from a URL.** An OpenAPI or Swagger document can be imported from its address, and the collection can be given a name there (otherwise it takes the document's title). The imported collection opens at once.
 - **Collections that stay up to date.** A collection imported from a URL remembers it. Each time it is opened, the document is downloaded again in the background and new endpoints are added to it; your own changes are never touched. Endpoints that were removed are listed, and you choose whether to delete their requests. The address, "Update from URL" and "Stop Following URL" are in the collection's page and its menu.

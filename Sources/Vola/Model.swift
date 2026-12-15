@@ -684,6 +684,15 @@ extension Array where Element == Item {
         return nil
     }
 
+    /// The ids of every folder, at any depth.
+    var folderIDs: [String] {
+        var ids: [String] = []
+        for it in self {
+            if case .folder(let f) = it { ids.append(f.id); ids.append(contentsOf: (f.children ?? []).folderIDs) }
+        }
+        return ids
+    }
+
     /// Folders from the root down to the parent of `id`.
     func ancestors(of id: String) -> [Folder]? {
         for it in self {

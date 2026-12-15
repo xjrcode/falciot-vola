@@ -299,6 +299,24 @@ final class AppModel: ResponseProvider {
         saveSettings()
     }
 
+    /// Every folder of the current collection is open (false when it has none).
+    var allFoldersExpanded: Bool {
+        let ids = (currentDoc?.file.collection ?? []).folderIDs
+        return !ids.isEmpty && Set(ids).isSubset(of: Set(settings.expandedFolders))
+    }
+
+    /// Opens or closes every folder of the current collection, at any depth; the other collections' folders stay.
+    func setAllFoldersExpanded(_ on: Bool) {
+        let ids = (currentDoc?.file.collection ?? []).folderIDs
+        guard !ids.isEmpty else { return }
+        let all = Set(ids)
+        var open = settings.expandedFolders.filter { !all.contains($0) }
+        if on { open.append(contentsOf: ids) }
+        guard open != settings.expandedFolders else { return }
+        settings.expandedFolders = open
+        saveSettings()
+    }
+
     /// Opens the folders above an item, so a restored or searched selection is visible in the tree.
     func reveal(_ itemID: String) {
         guard let d = doc(containing: itemID), let anc = (d.file.collection ?? []).ancestors(of: itemID) else { return }

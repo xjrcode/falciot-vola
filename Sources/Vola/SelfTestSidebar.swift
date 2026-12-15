@@ -220,6 +220,25 @@ enum SelfTestSidebar {
             check(r.ok, r.what)
             info.append(r.info)
         }
+        // Opening and closing every folder of the current collection, nested ones too; another collection's stay.
+        let fold: (Bool, Bool, Bool, Bool) = await MainActor.run {
+            let m = AppModel(readOnly: true)
+            var inner = Folder(); inner.name = "Refunds"
+            var outer = Folder(); outer.name = "Orders"; outer.children = [.folder(inner)]
+            var other = Folder(); other.name = "Items"
+            var file = CollectionFile(); file.collection = [.folder(outer), .folder(other)]
+            let doc = CollectionDoc(file: file, url: URL(fileURLWithPath: "/dev/null"))
+            m.docs = [doc]; m.selectedCollectionID = doc.id
+            m.settings.expandedFolders = ["fld_elsewhere", other.id]
+            let before = !m.allFoldersExpanded
+            m.setAllFoldersExpanded(true)
+            let opened = m.allFoldersExpanded && Set(m.settings.expandedFolders) == ["fld_elsewhere", outer.id, inner.id, other.id]
+            m.setAllFoldersExpanded(false)
+            let closed = m.settings.expandedFolders == ["fld_elsewhere"] && !m.allFoldersExpanded
+            return (before, opened, closed, file.collection?.folderIDs == [outer.id, inner.id, other.id])
+        }
+        check(fold.0 && fold.1 && fold.2 && fold.3,
+              "barra lateral: desplegar y plegar todas las carpetas de la colección, también las anidadas; las de otras colecciones no cambian (\(fold))")
         return (results, info)
     }
 
