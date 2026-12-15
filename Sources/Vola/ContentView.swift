@@ -252,6 +252,9 @@ struct ContentView: View {
             if let c = model.selectedCollectionID { model.addFolder(in: c, parent: model.currentFolderTarget()) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .volaNewCollection)) { _ in sheet = .newCollection }
+        .onReceive(NotificationCenter.default.publisher(for: .volaNewGraphQLModule)) { _ in
+            if let c = model.selectedCollectionID { model.addGraphQLModule(in: c, parent: model.currentFolderTarget()) }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .volaNewBusinessCentral)) { _ in
             if let c = model.selectedCollectionID { model.addBusinessCentralModule(in: c, parent: model.currentFolderTarget()) }
         }
@@ -696,6 +699,7 @@ extension Notification.Name {
     static let volaNewRequest = Notification.Name("vola.newRequest")
     static let volaNewFolder = Notification.Name("vola.newFolder")
     static let volaNewBusinessCentral = Notification.Name("vola.newBusinessCentral")
+    static let volaNewGraphQLModule = Notification.Name("vola.newGraphQLModule")
     static let volaNewCollection = Notification.Name("vola.newCollection")
     static let volaSendRequest = Notification.Name("vola.sendRequest")
     static let volaImportFile = Notification.Name("vola.importFile")

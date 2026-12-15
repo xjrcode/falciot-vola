@@ -884,3 +884,5 @@
 "bc_root: todas las peticiones del módulo empiezan por esta raíz" = "bc_root: totes les peticions del mòdul comencen per aquesta arrel";
 "p. ej. displayName eq 'Bookshop'" = "p. ex. displayName eq 'Bookshop'";
 "p. ej. number desc" = "p. ex. number desc";
+"Nuevo módulo GraphQL" = "Nou mòdul GraphQL";
+"Nuevo módulo GraphQL aquí" = "Nou mòdul GraphQL aquí";

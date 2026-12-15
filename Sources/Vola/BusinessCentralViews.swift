@@ -13,6 +13,8 @@ struct BCModuleHeader: View {
     @State private var advanced = false
     @State private var manualCompany = false
     @State private var assistant = false
+    /// The root with its variables resolved (a tenant written as `{{ _.name }}`), for showing; nil until worked out.
+    @State private var resolvedRoot: String?
 
     private func setting(_ path: WritableKeyPath<FolderModule, String?>) -> Binding<String> {
         Binding(get: { folder.module?[keyPath: path] ?? "" }, set: { (v: String) in folder.module?[keyPath: path] = v })
@@ -51,10 +53,15 @@ struct BCModuleHeader: View {
             }
             HStack(spacing: 4) {
                 Text("Raíz:").font(.caption).foregroundStyle(.secondary)
-                Text(verbatim: BusinessCentral.root(m)).font(.caption.monospaced()).foregroundStyle(.secondary)
+                Text(verbatim: resolvedRoot ?? BusinessCentral.root(m)).font(.caption.monospaced()).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
             }
             .help("bc_root: todas las peticiones del módulo empiezan por esta raíz")
+            // Shown as it is sent: variables in the settings resolved with the active environment (nothing is sent).
+            .task(id: BusinessCentral.root(m) + "|" + key) {
+                guard BusinessCentral.root(m).contains("{{") else { resolvedRoot = nil; return }
+                resolvedRoot = await model.bcResolvedRoot(folderID)
+            }
             HStack(spacing: 8) {
                 BCStatus(store: model.bcStore, stateKey: key, companyID: m.companyId ?? "")
                 Spacer()
@@ -249,10 +256,14 @@ struct BCAssistant: View {
                 }
                 .labelsHidden().frame(maxWidth: 320)
             }
-            HSplitView {
-                leftColumn(key).frame(minWidth: 300)
-                rightColumn.frame(minWidth: 420).padding(.leading, 8)
+            // Two plain columns with sizes of their own: a split view laid the list out with no height once the
+            // $metadata arrived after the sheet was shown.
+            HStack(alignment: .top, spacing: 12) {
+                leftColumn(key).frame(width: 320).frame(maxHeight: .infinity, alignment: .top)
+                Divider()
+                rightColumn.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             HStack {
                 Text("Crea una petición en la carpeta desde la que se abrió, con las variables del módulo.").font(.caption).foregroundStyle(.secondary)
                 Spacer()
@@ -261,7 +272,7 @@ struct BCAssistant: View {
             }
         }
         .padding(18)
-        .frame(minWidth: 860, idealWidth: 960, minHeight: 560, idealHeight: 640)
+        .frame(width: 960, height: 640)
         .task(id: family) { await loadMetadata(again: false) }
     }
 
@@ -296,6 +307,7 @@ struct BCAssistant: View {
                 }
             }
             .listStyle(.bordered)
+            .frame(minHeight: 240, maxHeight: .infinity)
         }
     }
 

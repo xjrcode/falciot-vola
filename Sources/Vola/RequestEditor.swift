@@ -541,6 +541,10 @@ struct FolderEditor: View {
         @Bindable var view = tabState ?? .detached
         let isModule = f.wrappedValue.isGraphQLModule
         let isBC = f.wrappedValue.isBusinessCentralModule
+        // The page scrolls when what it holds is taller than the window (a module's settings above a long
+        // authentication form): left to itself it pushed the whole window's content up under the title bar.
+        GeometryReader { geo in
+        ScrollView(.vertical) {
         VStack(alignment: .leading, spacing: 10) {
             NameField(placeholder: L("Nombre"), text: f.name)
             // A GraphQL module: its URL and schema first, then the connection it gives its operations (GraphQLModules.swift).
@@ -574,6 +578,7 @@ struct FolderEditor: View {
                         f.wrappedValue.environment = v.isEmptyObject ? nil : v
                     } catch { envError = error.localizedDescription }
                 }), highlightTemplates: true, json: true)
+                .frame(minHeight: 160)
                 SecretKeysBar(keys: (f.wrappedValue.environment ?? .object([])).topLevelKeys, marked: f.confidentialKeys)
                 if let e = envError { Text(e).font(.caption).foregroundStyle(.red) }
             case 1:
@@ -582,9 +587,13 @@ struct FolderEditor: View {
                 AuthEditor(auth: f.authentication, allowInherit: true)
             default:
                 CodeTextView(text: Binding(get: { f.wrappedValue.meta.description ?? "" }, set: { f.wrappedValue.meta.description = $0.isEmpty ? nil : $0 }))
+                    .frame(minHeight: 160)
             }
         }
         .padding(16)
+        .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .topLeading)
+        }
+        }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .environment(\.templateCompletionVariables, completionVariables(model, doc: model.doc(containing: folderID), folderID: folderID))
         .onAppear { envText = (model.folder(folderID)?.environment ?? .object([])).prettyJSON() }

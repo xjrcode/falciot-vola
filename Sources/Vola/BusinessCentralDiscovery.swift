@@ -222,6 +222,39 @@ extension AppModel {
         return f.id
     }
 
+    /// A module's root as it is sent: the variables in its settings resolved with the active environment. Nothing is
+    /// sent. nil when it cannot be resolved (an unknown variable): the caller shows it as written.
+    func bcResolvedRoot(_ moduleID: String) async -> String? {
+        guard let b = bcBuilder(moduleID, path: "", accept: "application/json"), let u = try? await b.resolvedURL() else { return nil }
+        var s = u.absoluteString
+        while s.hasSuffix("/") { s.removeLast() }
+        return s.contains("{{") ? nil : s
+    }
+
+    /// A new, empty GraphQL module (its URL is typed on its page), shown first where it was asked for; asked for
+    /// inside a module, it goes beside the outermost one (no module holds another).
+    @discardableResult
+    func addGraphQLModule(in collectionID: String, parent: String?) -> String? {
+        guard let d = docs.first(where: { $0.id == collectionID }) else { return nil }
+        var items = d.file.collection ?? []
+        var target = parent
+        if let p = parent {
+            let chain = (items.ancestors(of: p) ?? []) + [folder(p)].compactMap { $0 }
+            if let outer = chain.firstIndex(where: { $0.module != nil }) { target = outer == 0 ? nil : chain[outer - 1].id }
+        }
+        var f = Folder()
+        f.name = L("Módulo GraphQL")
+        f.module = FolderModule(kind: FolderModule.graphQL, url: "")
+        let siblings = target.flatMap { t -> [Item]? in if case .folder(let x)? = items.find(t) { return x.children ?? [] }; return nil } ?? items
+        f.meta.sortKey = Num(((siblings.map { $0.sortKey }.min() ?? 0) - 100).rounded())
+        items.insert(.folder(f), into: target)
+        d.file.collection = items
+        changed(d)
+        selectedCollectionID = collectionID
+        selection = .item(f.id)
+        return f.id
+    }
+
     /// A request the assistant made, into the folder it was opened from (inside the module), shown first there and opened.
     func insertBusinessCentralRequest(_ request: Request, parent: String) {
         guard let d = doc(containing: parent) else { return }

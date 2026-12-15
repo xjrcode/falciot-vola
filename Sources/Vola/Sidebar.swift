@@ -320,9 +320,10 @@ struct SidebarList: View {
                 if UIDemoOpen.wants("import-url") { sheet = .importURL }
                 // `open:bc-module | open:bc-assistant`: the current collection's first Business Central module, open on
                 // its page (BusinessCentralViews.swift seeds invented findings and opens the assistant).
-                if UIDemoOpen.target?.hasPrefix("bc-") == true, let d = model.currentDoc,
-                   let m = BusinessCentral.all(d.file.collection ?? []).first {
-                    model.selection = .item(m.id)
+                if UIDemoOpen.target?.hasPrefix("bc-") == true, let d = model.currentDoc {
+                    // None in the collection shown: an empty one, in memory (a demo run saves nothing).
+                    if let m = BusinessCentral.all(d.file.collection ?? []).first { model.selection = .item(m.id) }
+                    else { model.addBusinessCentralModule(in: d.id, parent: nil) }
                 }
                 // `open:bulk-edit[-full]`: the first folder and the first two requests at the root, selected, and the sheet.
                 if UIDemoOpen.target?.hasPrefix("bulk-edit") == true, let d = model.currentDoc {
@@ -355,6 +356,7 @@ struct SidebarList: View {
             Menu {
                 Button("Nueva petición") { if let c = model.selectedCollectionID { model.addRequest(in: c, parent: model.currentFolderTarget()) } }
                 Button("Nueva carpeta") { if let c = model.selectedCollectionID { model.addFolder(in: c, parent: model.currentFolderTarget()) } }
+                Button("Nuevo módulo GraphQL") { if let c = model.selectedCollectionID { model.addGraphQLModule(in: c, parent: model.currentFolderTarget()) } }
                 Button("Nuevo módulo Business Central") { if let c = model.selectedCollectionID { model.addBusinessCentralModule(in: c, parent: model.currentFolderTarget()) } }
                 Button("Petición rápida") { model.newQuick() }
                 Button("Nueva colección…") { sheet = .newCollection }
@@ -399,6 +401,7 @@ struct SidebarList: View {
     private func rootMenu(_ d: CollectionDoc) -> some View {
         Button("Nueva petición") { model.addRequest(in: d.id, parent: nil) }
         Button("Nueva carpeta") { model.addFolder(in: d.id, parent: nil) }
+        Button("Nuevo módulo GraphQL") { model.addGraphQLModule(in: d.id, parent: nil) }
         Button("Nuevo módulo Business Central") { model.addBusinessCentralModule(in: d.id, parent: nil) }
         Divider()
         Button("Entornos…") { sheet = .environments(d.id) }
@@ -432,6 +435,7 @@ struct SidebarList: View {
             }
             Button("Nueva carpeta aquí") { model.addFolder(in: d.id, parent: node.id) }
             if BusinessCentral.anyModule(node.id, in: items) == nil {
+                Button("Nuevo módulo GraphQL aquí") { model.addGraphQLModule(in: d.id, parent: node.id) }
                 Button("Nuevo módulo Business Central aquí") { model.addBusinessCentralModule(in: d.id, parent: node.id) }
             }
             if node.kind == .module {

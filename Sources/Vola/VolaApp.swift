@@ -426,6 +426,7 @@ struct VolaCommands: Commands {
             Button("Nueva petición") { post(.volaNewRequest) }.keyboardShortcut("n")
             Button("Petición rápida") { model.newQuick() }.keyboardShortcut("t")
             Button("Nueva carpeta") { post(.volaNewFolder) }.keyboardShortcut("n", modifiers: [.command, .shift])
+            Button("Nuevo módulo GraphQL") { post(.volaNewGraphQLModule) }
             Button("Nuevo módulo Business Central") { post(.volaNewBusinessCentral) }
             Button("Nueva colección…") { post(.volaNewCollection) }
         }
