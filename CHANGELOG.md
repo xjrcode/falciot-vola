@@ -9,6 +9,10 @@ What changed in each version of Vola. The section of the version being built is 
 - **An assistant for Business Central requests.** It reads the `$metadata` of the standard API, an extension's API or the OData V4 web services, and writes the request you pick: list, get one, create, update, delete or call an action, with `$select`, `$filter`, `$top`, `$orderby` and `$expand`, a JSON body with the entity's fields, and `If-Match: *` where it is needed.
 - Collections with a Business Central module still open in Vola 1.4.1, as a plain folder that sends the same requests.
 
+## 1.4.2
+
+- Settings › MCP: Claude Code no longer stays on "needs update" after updating it. Recent versions of Claude Code hide the token they hold, so Vola could never see that it was the current one.
+
 ## 1.4.1
 
 - **Hoppscotch workspaces in one go.** File › Import now takes the .zip that Hoppscotch writes when you export your workspaces: every collection comes in with its folders, requests, credentials and headers, and the workspace's environments are added to each collection.
