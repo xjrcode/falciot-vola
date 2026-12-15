@@ -91,6 +91,8 @@ enum Modules {
     static func convert(_ file: inout CollectionFile, foldersBecomeModules: Bool = true) -> Int {
         var items = file.collection ?? []
         var count = 0
+        // On load and import: variables an app wrote as text become the object they are.
+        if foldersBecomeModules { objectVariables(&items) }
         convertLevel(&items, foldersBecomeModules: foldersBecomeModules, count: &count)
         _ = syncURLs(&items)
         if items != (file.collection ?? []) { file.collection = items }
@@ -102,6 +104,20 @@ enum Modules {
         var f = file
         convert(&f, foldersBecomeModules: foldersBecomeModules)
         return f
+    }
+
+    private static func objectVariables(_ items: inout [Item]) {
+        for i in items.indices {
+            switch items[i] {
+            case .request(var r):
+                if GraphQL.isGraphQL(r), let fixed = GraphQL.withObjectVariables(r.body?.text) { r.body?.text = fixed; items[i] = .request(r) }
+            case .folder(var f):
+                var kids = f.children ?? []
+                objectVariables(&kids)
+                if kids != (f.children ?? []) { f.children = kids; items[i] = .folder(f) }
+            case .other: break
+            }
+        }
     }
 
     private static func convertLevel(_ items: inout [Item], foldersBecomeModules: Bool, count: inout Int) {
@@ -422,6 +438,24 @@ enum Modules {
 // MARK: - The operation a document runs
 
 extension GraphQL {
+    /// Variables kept as text, as some apps write them (`"variables": "{\"first\": 10}"`): the object that text
+    /// is. Nil when they are not text, or the text is not a JSON object (a template where a value goes: left alone).
+    static func objectVariables(_ v: JSONValue?) -> JSONValue? {
+        guard case .string(let s)? = v else { return nil }
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty { return .object([]) }
+        guard let p = try? OrderedJSON.parse(t), case .object = p else { return nil }
+        return p
+    }
+
+    /// A GraphQL body whose variables are text, with them as the object (what a server expects and what the app
+    /// that wrote them sent); nil when there is nothing to change.
+    static func withObjectVariables(_ body: String?) -> String? {
+        guard let body, var v = try? OrderedJSON.parse(body), let vars = objectVariables(v["variables"]) else { return nil }
+        v["variables"] = vars
+        return Renderer.compactJSON(v)
+    }
+
     /// The query text and `operationName` of a GraphQL body (`{"query", "variables", "operationName"}`). A body that is
     /// not JSON (a template where a value goes) is read for its `"query"` and `"operationName"` strings alone.
     static func queryAndName(_ body: String?) -> (query: String, name: String?) {

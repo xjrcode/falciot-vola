@@ -148,6 +148,22 @@ enum SelfTestModules {
             check(m5?.authentication?["type"]?.string == "apikey" && inherits(m5) && typed == had,
                   "modules: a module that already exists gets its operations' shared credential when the collection is loaded, not while it is edited")
         }
+        // Variables another app wrote as text.
+        do {
+            var asText = gql("req_vartext01", "Books", url: shop, query: "query Books($first: Int!) { books(first: $first) { id } }", sort: 1)
+            asText.body?.text = #"{"query":"query Books($first: Int!) { books(first: $first) { id } }","variables":"{\n\t\"first\": 10,\n\t\"q\": \"status:OPEN\"\n}"}"#
+            var templ = gql("req_vartext02", "Tagged", url: shop, query: "query T { books { id } }", sort: 2)
+            let tagged = #"{"query":"query T { books { id } }","variables":"{ \"first\": {{ _.n }} }"}"#
+            templ.body?.text = tagged
+            var f = CollectionFile(); f.collection = [.request(asText), .request(templ)]
+            let c = Modules.converted(f)
+            func body(_ id: String) -> JSONValue? { (c.collection ?? []).find(id).flatMap { if case .request(let r) = $0 { return try? OrderedJSON.parse(r.body?.text ?? "") }; return nil } }
+            let vars = body("req_vartext01")?["variables"]
+            let kept: Bool = { if case .request(let r)? = (c.collection ?? []).find("req_vartext02") { return r.body?.text == tagged }; return false }()
+            check(vars?["first"] == .int(10) && vars?["q"]?.string == "status:OPEN" && kept && Modules.converted(c) == c
+                  && GraphQL.objectVariables(.string("")) == .object([]) && GraphQL.objectVariables(.object([])) == nil,
+                  "modules: variables written as text become the object they are on load and import; text that is not JSON (a template) is left alone")
+        }
         return (results, info)
     }
 

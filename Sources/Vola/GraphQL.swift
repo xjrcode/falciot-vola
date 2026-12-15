@@ -641,7 +641,7 @@ struct GraphQLEditor: View {
                     .frame(minHeight: 120)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Variables (JSON)").font(.caption).foregroundStyle(.secondary).padding(.leading, 12)
-                        CodeTextView(text: Binding(get: { p["variables"].map { $0.prettyJSON() } ?? "{}" }, set: { vtext in
+                        CodeTextView(text: Binding(get: { (GraphQL.objectVariables(p["variables"]) ?? p["variables"]).map { $0.prettyJSON() } ?? "{}" }, set: { vtext in
                             guard let vars = try? OrderedJSON.parse(vtext.isEmpty ? "{}" : vtext) else { return }
                             set("variables", vars)
                         }), highlightTemplates: true, scrollSlot: "graphql.variables")
