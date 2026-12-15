@@ -298,11 +298,11 @@ struct BCAssistant: View {
             TextField(L("Filtrar"), text: $search).textFieldStyle(.roundedBorder)
             List(selection: Binding(get: { targetID }, set: { (id: String?) in select(id) })) {
                 let q = search.trimmingCharacters(in: .whitespaces).lowercased()
-                let shown = targets.filter { q.isEmpty || $0.name.lowercased().contains(q) }
+                let shown = targets.filter { q.isEmpty || $0.name.lowercased().contains(q) }.sorted { BCSort.before($0.name, $1.name) }
                 ForEach(shown, id: \.name) { t in
                     Label(t.name, systemImage: "tablecells").tag("set:" + t.name)
                 }
-                let acts = imports.filter { q.isEmpty || $0.name.lowercased().contains(q) }
+                let acts = imports.filter { q.isEmpty || $0.name.lowercased().contains(q) }.sorted { BCSort.before($0.name, $1.name) }
                 ForEach(acts, id: \.name) { a in
                     Label(a.name, systemImage: "bolt").tag("import:" + a.name)
                 }
@@ -469,14 +469,31 @@ struct BCSection<Content: View>: View {
     }
 }
 
-/// Names to tick, in columns.
+/// The box that narrows a long list of names to tick (shown from `BCNameFilter.from` names on).
+struct BCNameFilter: View {
+    static let from = 9
+    @Binding var text: String
+
+    var body: some View {
+        TextField(L("Filtrar"), text: $text).textFieldStyle(.roundedBorder).controlSize(.small).frame(maxWidth: 260)
+    }
+
+    static func matches(_ name: String, _ query: String) -> Bool {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        return q.isEmpty || name.localizedCaseInsensitiveContains(q)
+    }
+}
+
+/// Names to tick, in columns, under a filter when there are many.
 struct BCCheckGrid: View {
     let items: [(String, String)]
     @Binding var set: Set<String>
+    @State private var query = ""
 
     var body: some View {
+        if items.count >= BCNameFilter.from { BCNameFilter(text: $query) }
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), alignment: .leading)], alignment: .leading, spacing: 2) {
-            ForEach(items, id: \.0) { it in
+            ForEach(items.filter { BCNameFilter.matches($0.0, query) }, id: \.0) { it in
                 Toggle(isOn: Binding(get: { set.contains(it.0) }, set: { (on: Bool) in
                     if on { set.insert(it.0) } else { set.remove(it.0) }
                 })) {
@@ -532,6 +549,7 @@ struct BCExpandPicker: View {
     let path: String
     let depth: Int
     @Binding var options: [String: BCExpandOptions]
+    @State private var query = ""
 
     private func key(_ name: String) -> String { path.isEmpty ? name : path + "/" + name }
 
@@ -544,8 +562,9 @@ struct BCExpandPicker: View {
     var body: some View {
         let navs = type.navigation.sorted { BCSort.before($0.name, $1.name) }
         VStack(alignment: .leading, spacing: 6) {
+            if navs.count >= BCNameFilter.from { BCNameFilter(text: $query) }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), alignment: .leading)], alignment: .leading, spacing: 2) {
-                ForEach(navs, id: \.name) { n in
+                ForEach(navs.filter { BCNameFilter.matches($0.name, query) }, id: \.name) { n in
                     let p = key(n.name)
                     Toggle(isOn: Binding(get: { options[p] != nil }, set: { (on: Bool) in toggle(p, on) })) {
                         Text(n.name).font(MonoFont.ui(-1)).lineLimit(1)

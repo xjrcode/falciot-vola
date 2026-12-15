@@ -7,6 +7,10 @@ What changed in each version of Vola. The section of the version being built is 
 - **Business Central modules.** File › New Business Central Module (also in the sidebar's + menu) makes a folder that holds the connection to one Business Central environment: the tenant, the environment, the company and the credentials (OAuth 2.0 client credentials with Microsoft Entra, already set up: only the client id and secret are left to fill in). The requests inside are ordinary requests that use the module's variables, so changing the environment or the company on the module's page changes all of them. Sub-folders can go inside it, and requests can move in and out.
 - **Companies and routes found by themselves.** When the module or one of its requests is opened, its companies are listed in the background, to pick one, and the API routes published in the environment are found once a company is chosen.
 - **An assistant for Business Central requests.** It reads the `$metadata` of the standard API, an extension's API or the OData V4 web services, and writes the request you pick: list, get one, create, update, delete or call an action, with `$select`, `$filter`, `$top`, `$orderby` and `$expand`, a JSON body with the entity's fields, and `If-Match: *` where it is needed.
+- In the assistant, every expanded relation has options of its own: its fields, a filter and the relations expanded inside it, up to three levels. Names are in alphabetical order, and long lists of fields have a filter.
+- File › New GraphQL Module makes an empty GraphQL module (choosing GraphQL as a request's type still works).
+- In a window too narrow for the request and the response side by side, the response goes below the request instead of squeezing it to a strip.
+- A module's page scrolls when it is taller than the window.
 - Collections with a Business Central module still open in Vola 1.4.1, as a plain folder that sends the same requests.
 
 ## 1.4.2

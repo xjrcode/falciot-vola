@@ -1105,6 +1105,8 @@ extension JSONValue {
 
 
 /// Request on the left, response on the right, with a divider that can be dragged (double-click: half and half).
+/// In a pane too narrow for both at their minimum widths (a wide sidebar and tab column in a small window) the
+/// response goes below the request, half the height each: side by side, the request was squeezed to a strip.
 /// Drawn here rather than with HSplitView: NSSplitView paints its divider over the whole height of the window,
 /// through the toolbar band, and a SwiftUI stack stays inside the safe area.
 struct RequestSplit<Left: View, Right: View>: View {
@@ -1126,6 +1128,13 @@ struct RequestSplit<Left: View, Right: View>: View {
         GeometryReader { g in
             let total = g.size.width
             let width = clamp(total * fraction, total: total)
+            if total < Self.minLeft + Self.minRight {
+                VStack(spacing: 0) {
+                    left.frame(maxWidth: .infinity).frame(height: max(0, (g.size.height - 1) / 2), alignment: .top).clipped()
+                    Rectangle().fill(Color(nsColor: .separatorColor)).frame(height: 1)
+                    right.frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            } else {
             HStack(spacing: 0) {
                 // In a pane narrower than the editor's own minimum, cut it at the divider rather than letting
                 // it spill to both sides (the left half went under the sidebar).
@@ -1154,6 +1163,7 @@ struct RequestSplit<Left: View, Right: View>: View {
                     }
                     .zIndex(1)
                 right.frame(maxWidth: .infinity)
+            }
             }
         }
         .onDisappear { if hovering { NSCursor.pop(); hovering = false } }
