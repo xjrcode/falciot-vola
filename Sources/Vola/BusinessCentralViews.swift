@@ -262,7 +262,7 @@ struct BCAssistant: View {
             HStack(alignment: .top, spacing: 12) {
                 leftColumn(key).frame(width: 320).frame(maxHeight: .infinity, alignment: .top)
                 Divider()
-                rightColumn.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                rightColumn.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).glassPanel(padding: 10)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             HStack {
@@ -274,6 +274,7 @@ struct BCAssistant: View {
         }
         .padding(18)
         .frame(width: 980, height: 740)
+        .glassSheet()
         .task(id: family) { await loadMetadata(again: false) }
     }
 
@@ -308,6 +309,7 @@ struct BCAssistant: View {
                 }
             }
             .listStyle(.bordered)
+            .glassPanel()
             .frame(minHeight: 240, maxHeight: .infinity)
         }
     }

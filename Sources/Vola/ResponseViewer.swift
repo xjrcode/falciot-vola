@@ -426,6 +426,7 @@ struct ResizableSheet<SheetContent: View>: NSViewRepresentable {
 
 struct EnvironmentEditor: View {
     @Environment(AppModel.self) var model
+    @Environment(\.liquidGlass) private var liquidGlass
     let collectionID: String
     let onClose: () -> Void
     @State private var selected: Int = -1      // -1 = base
@@ -460,6 +461,7 @@ struct EnvironmentEditor: View {
                     .buttonStyle(.borderless).padding(8)
                 }
                 .frame(width: 220)
+                .glassPanel(padding: 0).padding(liquidGlass ? 8 : 0)
                 Divider()
                 VStack(alignment: .leading, spacing: 8) {
                     if selected >= 0, selected < subs.count {
@@ -494,6 +496,7 @@ struct EnvironmentEditor: View {
             .padding(10)
         }
         .frame(minWidth: 620, maxWidth: .infinity, minHeight: 380, maxHeight: .infinity)
+        .glassSheet()
         .onAppear { select(-1) }
     }
 

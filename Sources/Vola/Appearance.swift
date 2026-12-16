@@ -296,7 +296,34 @@ private struct ChromeSurfaceModifier: ViewModifier {
     }
 }
 
+/// `glassSheet()`: with Liquid Glass on, the push buttons of a sheet are glass ones.
+private struct GlassSheetModifier: ViewModifier {
+    @Environment(\.liquidGlass) private var glass
+    func body(content: Content) -> some View {
+        if glass { content.buttonStyle(.glass) } else { content }
+    }
+}
+
+/// `glassPanel()`: with Liquid Glass on, a list or a column of a sheet is a glass panel (its own background hidden).
+private struct GlassPanelModifier: ViewModifier {
+    let padding: CGFloat
+    @Environment(\.liquidGlass) private var glass
+    func body(content: Content) -> some View {
+        if glass {
+            content.scrollContentBackground(.hidden).padding(padding)
+                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 12))
+        } else {
+            content
+        }
+    }
+}
+
 extension View {
+    /// With Liquid Glass on, glass push buttons in a sheet; nothing otherwise.
+    func glassSheet() -> some View { modifier(GlassSheetModifier()) }
+    /// With Liquid Glass on, the view as a glass panel; nothing otherwise.
+    func glassPanel(padding: CGFloat = 4) -> some View { modifier(GlassPanelModifier(padding: padding)) }
+
     /// The chrome surface behind the view, full width, and its push buttons drawn as keys (a button that asks for
     /// another style, such as Send's or a borderless glyph, keeps it). The hairline where it meets the content is the
     /// `Divider` each band has. The colour stays within the view: a background reaches into the safe areas by default.
@@ -314,9 +341,12 @@ extension View {
 private struct SurfaceMenuModifier: ViewModifier {
     let indicator: SurfaceKeyButtonStyle.Indicator
     @Environment(\.onChromeSurface) private var onSurface
+    @Environment(\.liquidGlass) private var glass
     func body(content: Content) -> some View {
         if onSurface {
             content.menuStyle(.button).menuIndicator(.hidden).buttonStyle(SurfaceKeyButtonStyle(indicator: indicator))
+        } else if glass {
+            content.menuStyle(.button).buttonStyle(.glass)
         } else {
             content
         }
@@ -381,6 +411,7 @@ struct SurfacePicker<Value: Hashable, Options: View, KeyLabel: View>: View {
     @ViewBuilder var options: () -> Options
     @ViewBuilder var label: () -> KeyLabel
     @Environment(\.onChromeSurface) private var onSurface
+    @Environment(\.liquidGlass) private var glass
 
     var body: some View {
         if onSurface {
@@ -392,6 +423,15 @@ struct SurfacePicker<Value: Hashable, Options: View, KeyLabel: View>: View {
             }
             .menuStyle(.button).menuIndicator(.hidden)
             .buttonStyle(SurfaceKeyButtonStyle(indicator: .popUp))
+        } else if glass {
+            // A glass key as wide as its current value (the system's pop-up is as wide as its widest choice).
+            Menu {
+                Picker("", selection: $selection) { options() }
+                    .pickerStyle(.inline).labelsHidden()
+            } label: {
+                label()
+            }
+            .menuStyle(.button).buttonStyle(.glass).fixedSize()
         } else {
             Picker("", selection: $selection) { options() }
                 .labelsHidden()

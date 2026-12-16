@@ -803,6 +803,7 @@ struct GQLAssistant: View {
         }
         .padding(18)
         .frame(minWidth: 820, idealWidth: 920, minHeight: 520, idealHeight: 600)
+        .glassSheet()
         .onChange(of: separate) { _, v in UserDefaults.standard.set(v, forKey: "graphqlSeparateVariables") }
     }
 }

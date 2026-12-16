@@ -229,7 +229,7 @@ struct ContentView: View {
         // Environments open in a sheet resizable by its edges (`ResizableSheet`); the rest are plain SwiftUI sheets.
         .sheet(item: plainSheet) { s in sheetView(s) }
         .background(ResizableSheet(isPresented: sheet?.isEnvironments == true, sizeKey: "envSheetSize") {
-            if case .environments(let id)? = sheet { EnvironmentEditor(collectionID: id) { sheet = nil }.environment(model) }
+            if case .environments(let id)? = sheet { EnvironmentEditor(collectionID: id) { sheet = nil }.environment(model).environment(\.liquidGlass, model.settings.liquidGlass) }
         })
         .sheet(item: secretImport) { p in
             SecretImportPrompt(pending: p).environment(model)
