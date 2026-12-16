@@ -174,10 +174,12 @@
   .tile .art.pad { padding-bottom: 26px; align-items: stretch; }
   .tile .art.pad > * { flex: 1; min-width: 0; }
   /* Two cuts of one picture, one right under the other, framed as one. */
-  .tile figure.joined { width: 100%; margin: 0; background: #fff; border: 1px solid var(--line); border-bottom: 0; border-radius: 12px 12px 0 0; overflow: hidden; box-shadow: 0 -10px 40px -18px rgba(20, 20, 60, .45); }
+  .tile figure.joined { width: 100%; margin: 0; display: flex; flex-direction: column; background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; box-shadow: 0 14px 40px -22px rgba(20, 20, 60, .45); }
   .tile figure.joined .cut { background: url(img/environment-variables.png) no-repeat; background-size: 100% auto; }
-  .tile figure.joined .cut.top { aspect-ratio: 1078 / 300; background-position: 0 0; }
-  .tile figure.joined .cut.bottom { aspect-ratio: 1078 / 132; background-position: 0 100%; }
+  /* The upper cut takes whatever height the tile has left: the picture is white under the JSON, so it only grows. */
+  .tile figure.joined .cut.top { flex: 1 1 auto; background-position: 0 0; }
+  .tile figure.joined .cut.top::before { content: ""; display: block; padding-top: 27.83%; }
+  .tile figure.joined .cut.bottom { flex: none; aspect-ratio: 1078 / 132; background-position: 0 100%; }
   /* A close-up: the picture fills what is left of the tile, cut on the sides instead of shrunk to a stamp. */
   .tile .art.crop { position: relative; align-items: stretch; min-height: 250px; }
   .tile .art.crop img.shot { position: absolute; left: 26px; top: 0; width: calc(100% - 52px); height: 100%; object-fit: cover; object-position: var(--at, 32% 0); }
@@ -379,7 +381,7 @@
         <span class="tag">Environments</span>
         <h3>Variables you can see, secrets you cannot</h3>
         <p>Shared values in the base environment, overrides per environment. Variables such as <span class="pill">_.base_url</span> show as pills, the resolved URL is visible before you send, an undefined one turns orange. Mark any variable as secret with its padlock and it is kept encrypted, out of the collection file. Chain requests by using one response as a value in another.</p>
-        <div class="art"><figure class="joined" role="img" aria-label="The variables of a Vola environment written as JSON (base_url, api_key, units, timezone, forecast_days) and, under them, a row of padlocks with api_key marked as secret"><div class="cut top"></div><div class="cut bottom"></div></figure></div>
+        <div class="art pad"><figure class="joined" role="img" aria-label="The variables of a Vola environment written as JSON (base_url, api_key, units, timezone, forecast_days) and, under them, a row of padlocks with api_key marked as secret"><div class="cut top"></div><div class="cut bottom"></div></figure></div>
       </article>
 
       <article class="tile reveal" id="import">
