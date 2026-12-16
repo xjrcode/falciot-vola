@@ -70,26 +70,19 @@ struct RequestEditor: View {
                     // "GraphQL" is a meta-type: a POST with a GraphQL body (see GraphQL.swift). Chosen for a request of a
                     // collection, the request becomes an operation of a GraphQL module (`makeGraphQLOperation`).
                     let shownMethod = GraphQL.isGraphQL(req.wrappedValue) ? GraphQL.label : req.wrappedValue.method
-                    SurfacePicker(selection: Binding(get: { shownMethod },
-                                                     set: { m in
-                                                         // "Business Central" is an action, not a method: the assistant
-                                                         // of the request's module, or a new module around the request.
-                                                         if m == BusinessCentral.label {
-                                                             bcAssistantModule = model.makeBusinessCentralRequest(requestID)
-                                                             return
-                                                         }
-                                                         GraphQL.setMethod(m, on: &req.wrappedValue)
-                                                         if m == GraphQL.label { view.requestTab = .body }
-                                                         if GraphQL.isGraphQL(req.wrappedValue), !isQuick { model.makeGraphQLOperation(requestID) }
-                                                     })) {
-                        ForEach(httpMethods + (httpMethods.contains(req.wrappedValue.method.uppercased()) ? [] : [req.wrappedValue.method]), id: \.self) { m in
-                            MethodMenuItem(title: m, colorKey: m).tag(m)
+                    let known = httpMethods.contains(req.wrappedValue.method.uppercased())
+                    MethodChooser(shown: shownMethod,
+                                  methods: httpMethods + (known ? [] : [req.wrappedValue.method]),
+                                  extras: [GraphQL.label] + (isQuick ? [] : [BusinessCentral.label])) { m in
+                        // "Business Central" is an action, not a method: the assistant of the request's module, or a
+                        // new module around the request.
+                        if m == BusinessCentral.label {
+                            bcAssistantModule = model.makeBusinessCentralRequest(requestID)
+                            return
                         }
-                        Divider()
-                        MethodMenuItem(title: GraphQL.label, colorKey: "GQL").tag(GraphQL.label)
-                        if !isQuick { MethodMenuItem(title: BusinessCentral.label, colorKey: "BC").tag(BusinessCentral.label) }
-                    } label: {
-                        Text(shownMethod).foregroundStyle(methodColor(shownMethod == GraphQL.label ? "GQL" : shownMethod))
+                        GraphQL.setMethod(m, on: &req.wrappedValue)
+                        if m == GraphQL.label { view.requestTab = .body }
+                        if GraphQL.isGraphQL(req.wrappedValue), !isQuick { model.makeGraphQLOperation(requestID) }
                     }
                     .frame(width: 100)
                     .sheet(isPresented: Binding(get: { bcAssistantModule != nil }, set: { if !$0 { bcAssistantModule = nil } })) {

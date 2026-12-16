@@ -12,25 +12,61 @@ let patchColor = NSColor(name: nil) { appearance in
         ? .systemYellow : NSColor(srgbRed: 0x94 / 255.0, green: 0x6C / 255.0, blue: 0, alpha: 1)
 }
 
-/// A choice of the method menu: the name in the menu's own text colour, which the system turns white on the
-/// highlighted row (coloured text is unreadable there), with the method's colour as a dot before it.
-struct MethodMenuItem: View {
-    let title: String
-    let colorKey: String
+/// The method of a request: a key that opens the choices in a pop-over of the app's own, as the environment and
+/// collection choosers (the system's menu keeps coloured text as it is on its highlighted row, where it cannot be
+/// read). `extras` come after a divider: request kinds that are not methods (GraphQL, Business Central).
+struct MethodChooser: View {
+    let shown: String
+    let methods: [String]
+    let extras: [String]
+    let pick: (String) -> Void
+    @State private var open = false
+    @State private var hovered: String?
+    @Environment(\.liquidGlass) private var glass
 
-    var body: some View {
-        Label { Text(verbatim: title) } icon: { Image(nsImage: Self.dot(NSColor(methodColor(colorKey)))) }
+    static func colorKey(_ name: String) -> String {
+        if name == GraphQL.label { return "GQL" }
+        if name == BusinessCentral.label { return "BC" }
+        return name
     }
 
-    /// A filled dot that keeps its colour in a menu (not a template image).
-    static func dot(_ color: NSColor) -> NSImage {
-        let image = NSImage(size: NSSize(width: 10, height: 10), flipped: false) { rect in
-            color.setFill()
-            NSBezierPath(ovalIn: rect.insetBy(dx: 1, dy: 1)).fill()
-            return true
+    var body: some View {
+        key.popover(isPresented: $open, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(methods, id: \.self) { row($0) }
+                Divider().padding(.vertical, 3)
+                ForEach(extras, id: \.self) { row($0) }
+            }
+            .padding(8)
+            .frame(width: 190)
         }
-        image.isTemplate = false
-        return image
+    }
+
+    @ViewBuilder
+    private var key: some View {
+        let label = Text(verbatim: shown).foregroundStyle(methodColor(Self.colorKey(shown)))
+        if glass {
+            Button { open = true } label: { label.frame(maxWidth: .infinity) }.buttonStyle(.glass)
+        } else {
+            Button { open = true } label: { label }.buttonStyle(SurfaceKeyButtonStyle(indicator: .popUp))
+        }
+    }
+
+    private func row(_ name: String) -> some View {
+        let selected = name == shown
+        return Button { open = false; pick(name) } label: {
+            HStack(spacing: 8) {
+                Text(verbatim: name).fontWeight(.medium).foregroundStyle(methodColor(Self.colorKey(name))).lineLimit(1)
+                Spacer()
+                if selected { Image(systemName: "checkmark").foregroundStyle(Color.brandText) }
+            }
+            .padding(.horizontal, 8).padding(.vertical, 5)
+            .contentShape(Rectangle())
+            .background(selected ? Color.brand.opacity(0.12) : (hovered == name ? Color.primary.opacity(0.07) : .clear),
+                        in: RoundedRectangle(cornerRadius: 6))
+        }
+        .buttonStyle(.plain)
+        .onHover { inside in hovered = inside ? name : (hovered == name ? nil : hovered) }
     }
 }
 
