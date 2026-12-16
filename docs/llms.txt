@@ -1,0 +1,29 @@
+# Vola
+
+> Vola (Visual Operations Lab for APIs, project name Falciot Vola) is a free, open source, native macOS API client for REST, GraphQL and Microsoft Dynamics 365 Business Central (OData) APIs. Collections are plain YAML files in a folder the user chooses. No account, no cloud, no telemetry.
+
+- Platform: macOS 26 or later, Apple silicon. Signed with a Developer ID and notarised by Apple. Updates itself.
+- Price and licence: free, Apache License 2.0.
+- Languages: English, Spanish, Catalan.
+- Current version: 1.6.0.
+
+## Features
+
+- Collections: one YAML file per collection, folders with inherited headers and authentication, groups, search.
+- Environments: a base environment and overrides, variables shown as pills, the resolved URL visible before sending, encrypted secrets, values chained from other requests' responses (jq, JSONPath).
+- Quick requests: try an endpoint without a collection.
+- GraphQL: modules holding endpoint, credentials and schema; schema-aware completion and validation; an assistant that builds queries.
+- Business Central: modules holding tenant, environment, company and OAuth 2.0 client credentials; companies and API routes discovered; an assistant that reads $metadata and writes requests with $select, $filter and nested $expand.
+- Responses: formatted JSON, XML, HTML and YAML, filters (jq, JSONPath, XPath), history per request, headers, cookies, timeline, HAR export.
+- Authentication: Basic, Bearer, API key, OAuth 2.0, Digest, NTLM.
+- Import: Insomnia, Postman, Hoppscotch, RapidAPI, OpenAPI, Swagger, cURL, HAR, WSDL. OpenAPI documents imported from a URL stay up to date. Export: Vola, Insomnia v5, Postman v2.1.
+- AI assistants: a local Model Context Protocol (MCP) server, off by default, loopback only, token required, no delete tools, secrets hidden.
+- Appearance: light, dark, optional Liquid Glass panels, tabs on top or on the side.
+
+## Links
+
+- [Website](https://xjrcode.github.io/falciot-vola/)
+- [Download (latest release)](https://github.com/xjrcode/falciot-vola/releases/latest)
+- [Source code](https://github.com/xjrcode/falciot-vola)
+- [Changelog](https://github.com/xjrcode/falciot-vola/blob/main/CHANGELOG.md)
+- [How each part behaves (MECHANICS.md)](https://github.com/xjrcode/falciot-vola/blob/main/MECHANICS.md)
