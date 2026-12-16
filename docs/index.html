@@ -294,7 +294,7 @@
     <h2>It keeps itself up to date</h2>
     <p class="sub">An API changes; your client should notice. Vola reads the source again instead of trusting a copy made months ago.</p>
     <div class="sync">
-      <div class="card reveal"><span class="ring" aria-hidden="true"></span><h3>OpenAPI and Swagger</h3><p>Import a specification from its URL and the collection remembers where it came from. Every time you open it, Vola downloads the document again, by itself: new operations appear, changed ones are updated, and what you added yourself stays.</p></div>
+      <div class="card reveal"><span class="ring" aria-hidden="true"></span><h3>OpenAPI and Swagger</h3><p>Import a specification from its URL and the collection remembers where it came from. Every time you open it, Vola downloads the document again in the background, by itself: new endpoints are added, your own changes are never touched, and endpoints that were removed are listed so you decide what to do with them.</p></div>
       <div class="card reveal"><span class="ring" aria-hidden="true"></span><h3>GraphQL schemas</h3><p>A module fetches its schema in the background the first time you open it, so completion and the assistant match the server. One button reloads it.</p></div>
       <div class="card reveal"><span class="ring" aria-hidden="true"></span><h3>Business Central</h3><p>Companies, API routes and <code>$metadata</code> are read from your own environment, not from a built‑in list. Publish a new extension API and it is there.</p></div>
       <div class="card reveal"><span class="ring" aria-hidden="true"></span><h3>The app itself</h3><p>Vola updates itself, signed and notarised, and the update window tells you what changed since your version.</p></div>
