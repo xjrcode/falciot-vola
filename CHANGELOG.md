@@ -2,6 +2,10 @@
 
 What changed in each version of Vola. The section of the version being built is published as the notes of its release.
 
+## 1.6.1
+
+- The Settings window keeps one height, that of its General page, on every tab; Appearance, which has grown, scrolls inside it.
+
 ## 1.6.0
 
 - **Liquid Glass, as an option.** Settings › Appearance › Glass panels draws the request and response bands and the tab column as floating glass panels, with glass lists in the Business Central assistant and the environments sheet. Off by default.

@@ -647,6 +647,14 @@ struct SettingsView: View {
     /// Tab shown when the window opens (`--ui-demo settings <tab>` sets it for a picture).
     @MainActor static var initialTab = "general"
     @State private var tab = SettingsView.initialTab
+    @State private var generalHeight: CGFloat?
+
+    /// General's own height as drawn now: its rows laid out off screen at the window's width.
+    private func measureGeneral() -> CGFloat? {
+        let probe = NSHostingView(rootView: GeneralSettings(bare: true).environment(model).frame(width: 680))
+        let h = probe.fittingSize.height
+        return h > 0 ? h.rounded(.up) : nil
+    }
 
     var body: some View {
         TabView(selection: $tab) {
@@ -656,6 +664,9 @@ struct SettingsView: View {
             Tab("MCP", systemImage: "sparkles", value: "mcp") { MCPSettings(mcp: model.mcp) }
         }
         .frame(width: 680)
+        // The window keeps General's height on every tab: a longer page (Appearance) scrolls inside it.
+        .environment(\.settingsPageCap, generalHeight)
+        .onAppear { generalHeight = measureGeneral() }
         // Test aid (`--ui-demo settings-scroll:…`): switch tabs from outside.
         .onReceive(NotificationCenter.default.publisher(for: SettingsDemo.showTab)) { n in
             if let t = n.object as? String { tab = t }
@@ -958,6 +969,11 @@ struct ThemePicker: View {
     }
 }
 
+extension EnvironmentValues {
+    /// The tallest a Settings page asks its window to be: General's own height (nil until measured).
+    @Entry var settingsPageCap: CGFloat? = nil
+}
+
 /// One Settings tab. Every page is inside a vertical scroll view, so all of it can be reached however short the
 /// window is (a small screen, or the window made shorter by hand). With room, the window takes the height of the
 /// page and nothing scrolls (`SettingsWindowFit`); it never gets taller than the page, nor taller than the screen,
@@ -968,6 +984,14 @@ private struct SettingsPage<Content: View>: View {
     @ViewBuilder var content: () -> Content
     @State private var contentHeight: CGFloat = 0
     @State private var position = ScrollPosition(edge: .top)
+    @Environment(\.settingsPageCap) private var cap
+    /// The height the page asks its window for: General's (`settingsPageCap`) on every tab, so the window does not
+    /// change size between them: a longer page scrolls, a shorter one leaves room under it. A page within a few
+    /// points of it (General itself, measured apart) takes its own height, so it never scrolls by a hair.
+    private var wanted: CGFloat {
+        guard let cap, cap > Self.minHeight else { return contentHeight }
+        return abs(contentHeight - cap) <= 6 ? contentHeight : cap
+    }
 
     var body: some View {
         ScrollView(.vertical) {
@@ -980,10 +1004,10 @@ private struct SettingsPage<Content: View>: View {
         .scrollPosition($position)
         // Until the content has been measured the scroll view keeps its own sizing.
         .frame(minHeight: contentHeight > 0 ? min(contentHeight, Self.minHeight) : nil,
-               idealHeight: contentHeight > 0 ? contentHeight : nil,
-               maxHeight: contentHeight > 0 ? contentHeight : nil)
+               idealHeight: contentHeight > 0 ? wanted : nil,
+               maxHeight: contentHeight > 0 ? wanted : nil)
         .background(Color(nsColor: .textBackgroundColor))
-        .background(SettingsWindowFit(pageHeight: contentHeight, minHeight: Self.minHeight))
+        .background(SettingsWindowFit(pageHeight: contentHeight > 0 ? wanted : 0, minHeight: Self.minHeight))
         .onScrollGeometryChange(for: [CGFloat].self) { g in
             [g.contentSize.height, g.containerSize.height, g.contentOffset.y + g.contentInsets.top]
         } action: { _, v in
@@ -1012,8 +1036,19 @@ struct GeneralSettings: View {
         DispatchQueue.main.async { NotificationCenter.default.post(name: name, object: nil) }
     }
 
+    /// Without the page's scroll view: laid out off screen to measure General's own height (`SettingsView`).
+    var bare = false
+
     var body: some View {
-        SettingsPage {
+        if bare {
+            VStack(alignment: .leading, spacing: 18) { rows }.padding(20).frame(maxWidth: .infinity, alignment: .topLeading)
+        } else {
+            SettingsPage { rows }
+        }
+    }
+
+    @ViewBuilder
+    private var rows: some View {
             SettingCard(title: L("Colecciones")) {
                 SettingRow(title: L("Importar y exportar"),
                            detail: L("Trae colecciones de Vola, Insomnia, Postman, Hoppscotch o RapidAPI, especificaciones OpenAPI y Swagger, comandos cURL, archivos HAR y servicios WSDL; exporta a Vola, Insomnia o Postman. También en el menú Archivo.")) {
@@ -1045,7 +1080,6 @@ struct GeneralSettings: View {
             UpdateSettingsCard()
             Text("Sin telemetría, sin cuentas y sin servicios en la nube: la app se conecta a las URL de tus peticiones y, si lo permites, a GitHub para buscar una versión nueva. El historial de respuestas se guarda aparte, fuera de la carpeta de datos.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
-        }
     }
 }
 
