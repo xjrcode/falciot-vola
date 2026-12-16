@@ -285,7 +285,7 @@ private struct ChromeSurfaceModifier: ViewModifier {
     @Environment(\.liquidGlass) private var glass
     func body(content: Content) -> some View {
         if glass {
-            content.buttonStyle(.glass)
+            content.buttonStyle(SurfaceKeyButtonStyle(glass: true))
                 .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14))
                 .padding(.horizontal, 8).padding(.vertical, 6)
         } else {
@@ -300,7 +300,7 @@ private struct ChromeSurfaceModifier: ViewModifier {
 private struct GlassSheetModifier: ViewModifier {
     @Environment(\.liquidGlass) private var glass
     func body(content: Content) -> some View {
-        if glass { content.buttonStyle(.glass) } else { content }
+        if glass { content.buttonStyle(SurfaceKeyButtonStyle(glass: true)) } else { content }
     }
 }
 
@@ -346,7 +346,7 @@ private struct SurfaceMenuModifier: ViewModifier {
         if onSurface {
             content.menuStyle(.button).menuIndicator(.hidden).buttonStyle(SurfaceKeyButtonStyle(indicator: indicator))
         } else if glass {
-            content.menuStyle(.button).buttonStyle(.glass)
+            content.menuStyle(.button).menuIndicator(.hidden).buttonStyle(SurfaceKeyButtonStyle(indicator: indicator, glass: true))
         } else {
             content
         }
@@ -360,21 +360,29 @@ struct SurfaceKeyButtonStyle: ButtonStyle {
     /// The arrows of a pop-up (a value to pick) or the chevron of a pull-down menu, after the label.
     enum Indicator { case none, popUp, pullDown }
     var indicator: Indicator = .none
+    /// On a glass panel (Liquid Glass on): a quiet translucent key with the text's own colour. The system's glass
+    /// button takes the accent colour there, as text or as fill, and reads badly on the dark glass.
+    var glass = false
 
-    func makeBody(configuration: Configuration) -> some View { SurfaceKeyBody(configuration: configuration, indicator: indicator) }
+    func makeBody(configuration: Configuration) -> some View { SurfaceKeyBody(configuration: configuration, indicator: indicator, glass: glass) }
 }
 
 private struct SurfaceKeyBody: View {
     let configuration: ButtonStyleConfiguration
     let indicator: SurfaceKeyButtonStyle.Indicator
+    var glass = false
     @Environment(\.isEnabled) private var enabled
     @Environment(\.controlSize) private var controlSize
 
     var body: some View {
         let small = controlSize == .small || controlSize == .mini
         let pressed = enabled && configuration.isPressed
-        let fill = ChromeSurface.keyFill(enabled: enabled, pressed: pressed, hovering: false)
-        let text = ChromeSurface.keyTextColor(enabled: enabled, destructive: configuration.role == .destructive)
+        let destructive = configuration.role == .destructive
+        let fill: Color = glass ? Color.primary.opacity(!enabled ? 0.04 : (pressed ? 0.18 : 0.10))
+                                : Color(nsColor: ChromeSurface.keyFill(enabled: enabled, pressed: pressed, hovering: false))
+        let text: Color = glass ? (destructive ? Color.red : Color.primary).opacity(enabled ? 1 : 0.4)
+                                : Color(nsColor: ChromeSurface.keyTextColor(enabled: enabled, destructive: destructive))
+        let edge: Color = glass ? Color.primary.opacity(0.10) : Color(nsColor: ChromeSurface.keyEdge)
         let shape = RoundedRectangle(cornerRadius: small ? 6 : 7, style: .continuous)
         return HStack(spacing: 4) {
             // Never narrower than its label, as the system's push button: in a pane too narrow for the bar the
@@ -386,18 +394,18 @@ private struct SurfaceKeyBody: View {
                 Spacer(minLength: 2)
                 Image(systemName: indicator == .popUp ? "chevron.up.chevron.down" : "chevron.down")
                     .font(.system(size: small ? 8 : 9, weight: .semibold))
-                    .foregroundStyle(Color(nsColor: text))
+                    .foregroundStyle(text)
             }
         }
         .font(.system(size: small ? 11 : 13))
         // The label's own colour where it sets one (the method's colour in its pop-up); the key's text otherwise.
-        .foregroundStyle(Color(nsColor: text))
+        .foregroundStyle(text)
         .padding(.horizontal, small ? 8 : 10)
         .frame(minHeight: small ? 20 : 24)
         .background {
-            shape.fill(Color(nsColor: fill))
-                .overlay(shape.strokeBorder(Color(nsColor: ChromeSurface.keyEdge), lineWidth: 0.5))
-                .shadow(color: .black.opacity(enabled && !pressed ? 0.08 : 0), radius: 0.5, y: 0.5)
+            shape.fill(fill)
+                .overlay(shape.strokeBorder(edge, lineWidth: 0.5))
+                .shadow(color: .black.opacity(enabled && !pressed && !glass ? 0.08 : 0), radius: 0.5, y: 0.5)
         }
         .contentShape(shape)
     }
@@ -431,7 +439,8 @@ struct SurfacePicker<Value: Hashable, Options: View, KeyLabel: View>: View {
             } label: {
                 label()
             }
-            .menuStyle(.button).buttonStyle(.glass).fixedSize()
+            .menuStyle(.button).menuIndicator(.hidden)
+            .buttonStyle(SurfaceKeyButtonStyle(indicator: .popUp, glass: true))
         } else {
             Picker("", selection: $selection) { options() }
                 .labelsHidden()

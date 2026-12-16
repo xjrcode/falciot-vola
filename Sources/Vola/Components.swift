@@ -44,25 +44,8 @@ struct MethodChooser: View {
 
     @ViewBuilder
     private var key: some View {
-        let label = Text(verbatim: shown).foregroundStyle(methodColor(Self.colorKey(shown)))
-        if glass {
-            // On the glass panel a quiet key of its own: the system's glass button takes the accent colour here,
-            // and the method's colour cannot be read on it.
-            Button { open = true } label: {
-                HStack(spacing: 4) {
-                    label.fontWeight(.medium).lineLimit(1)
-                    Spacer(minLength: 2)
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 10)
-                .frame(minHeight: 26)
-                .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            }
-            .buttonStyle(.plain)
-        } else {
-            Button { open = true } label: { label }.buttonStyle(SurfaceKeyButtonStyle(indicator: .popUp))
-        }
+        let label = Text(verbatim: shown).fontWeight(.medium).foregroundStyle(methodColor(Self.colorKey(shown)))
+        Button { open = true } label: { label }.buttonStyle(SurfaceKeyButtonStyle(indicator: .popUp, glass: glass))
     }
 
     private func row(_ name: String) -> some View {
