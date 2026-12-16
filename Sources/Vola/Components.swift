@@ -12,8 +12,31 @@ let patchColor = NSColor(name: nil) { appearance in
         ? .systemYellow : NSColor(srgbRed: 0x94 / 255.0, green: 0x6C / 255.0, blue: 0, alpha: 1)
 }
 
+/// A choice of the method menu: the name in the menu's own text colour, which the system turns white on the
+/// highlighted row (coloured text is unreadable there), with the method's colour as a dot before it.
+struct MethodMenuItem: View {
+    let title: String
+    let colorKey: String
+
+    var body: some View {
+        Label { Text(verbatim: title) } icon: { Image(nsImage: Self.dot(NSColor(methodColor(colorKey)))) }
+    }
+
+    /// A filled dot that keeps its colour in a menu (not a template image).
+    static func dot(_ color: NSColor) -> NSImage {
+        let image = NSImage(size: NSSize(width: 10, height: 10), flipped: false) { rect in
+            color.setFill()
+            NSBezierPath(ovalIn: rect.insetBy(dx: 1, dy: 1)).fill()
+            return true
+        }
+        image.isTemplate = false
+        return image
+    }
+}
+
 func methodColor(_ m: String) -> Color {
     switch m.uppercased() {
+    case "BC": return .cyan
     case "GET": return .purple
     case "QUERY": return .indigo
     case "GQL", "GQLQ": return .pink

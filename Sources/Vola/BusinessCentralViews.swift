@@ -169,6 +169,8 @@ struct BCStatus: View {
 struct BCAssistant: View {
     @Environment(AppModel.self) var model
     let folderID: String
+    /// A request to fill in with what is built, instead of adding a new one ("Business Central" in its method menu).
+    var replacing: String? = nil
     let done: () -> Void
 
     @State private var family: BusinessCentral.Family = .standard("v2.0")
@@ -269,7 +271,7 @@ struct BCAssistant: View {
                 Text("Crea una petición en la carpeta desde la que se abrió, con las variables del módulo.").font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("Cancelar") { done() }.keyboardShortcut(.cancelAction)
-                Button("Crear petición") { create() }.keyboardShortcut(.defaultAction).disabled(target == nil && importName == nil)
+                Button(replacing == nil ? L("Crear petición") : L("Aplicar a la petición")) { create() }.keyboardShortcut(.defaultAction).disabled(target == nil && importName == nil)
             }
         }
         .padding(18)
@@ -441,7 +443,7 @@ struct BCAssistant: View {
 
     private func create() {
         let r = BusinessCentral.request(spec, metadata: metadata)
-        model.insertBusinessCentralRequest(r, parent: folderID)
+        if let replacing { model.applyBusinessCentral(r, to: replacing) } else { model.insertBusinessCentralRequest(r, parent: folderID) }
         done()
     }
 }

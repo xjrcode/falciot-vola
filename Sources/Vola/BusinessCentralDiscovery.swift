@@ -267,4 +267,32 @@ extension AppModel {
         changed(d)
         selection = .item(r.id)
     }
+
+    /// "Business Central" chosen in a request's method menu. Inside a Business Central module: its id, for the
+    /// assistant to fill the request in. Elsewhere a new module takes the request in and is shown for its settings
+    /// (tenant, environment, company), and nil is returned: there is nothing to build from yet.
+    func makeBusinessCentralRequest(_ requestID: String) -> String? {
+        guard !Self.isQuick(requestID), let d = doc(containing: requestID) else { return nil }
+        let items = d.file.collection ?? []
+        if let m = BusinessCentral.module(holding: requestID, in: items) { return m.id }
+        let parent = items.ancestors(of: requestID)?.last?.id
+        guard let module = addBusinessCentralModule(in: d.id, parent: parent) else { return nil }
+        move(requestID, toFolder: module)
+        selection = .item(module)
+        return nil
+    }
+
+    /// What the assistant built goes into an existing request: method, URL, query, headers and body. Its name stays,
+    /// unless it is still the one a new request gets.
+    func applyBusinessCentral(_ built: Request, to requestID: String) {
+        let fresh = L("Nueva petición")
+        updateRequest(requestID) { r in
+            r.method = built.method
+            r.url = built.url
+            r.parameters = built.parameters
+            r.headers = built.headers
+            r.body = built.body
+            if r.name == fresh { r.name = built.name }
+        }
+    }
 }

@@ -30,6 +30,8 @@ struct RequestEditor: View {
     /// The tab's view state: which section is shown is kept per open tab (see `TabViewState`).
     @Environment(\.tabViewState) private var tabState
     @State private var preview = URLPreview()
+    /// The Business Central module whose assistant is open to build this request ("Business Central" in the method menu).
+    @State private var bcAssistantModule: String?
 
     private var view: TabViewState { tabState ?? .detached }
 
@@ -70,19 +72,31 @@ struct RequestEditor: View {
                     let shownMethod = GraphQL.isGraphQL(req.wrappedValue) ? GraphQL.label : req.wrappedValue.method
                     SurfacePicker(selection: Binding(get: { shownMethod },
                                                      set: { m in
+                                                         // "Business Central" is an action, not a method: the assistant
+                                                         // of the request's module, or a new module around the request.
+                                                         if m == BusinessCentral.label {
+                                                             bcAssistantModule = model.makeBusinessCentralRequest(requestID)
+                                                             return
+                                                         }
                                                          GraphQL.setMethod(m, on: &req.wrappedValue)
                                                          if m == GraphQL.label { view.requestTab = .body }
                                                          if GraphQL.isGraphQL(req.wrappedValue), !isQuick { model.makeGraphQLOperation(requestID) }
                                                      })) {
                         ForEach(httpMethods + (httpMethods.contains(req.wrappedValue.method.uppercased()) ? [] : [req.wrappedValue.method]), id: \.self) { m in
-                            Text(m).foregroundStyle(methodColor(m)).tag(m)
+                            MethodMenuItem(title: m, colorKey: m).tag(m)
                         }
                         Divider()
-                        Text(GraphQL.label).foregroundStyle(methodColor("GQL")).tag(GraphQL.label)
+                        MethodMenuItem(title: GraphQL.label, colorKey: "GQL").tag(GraphQL.label)
+                        if !isQuick { MethodMenuItem(title: BusinessCentral.label, colorKey: "BC").tag(BusinessCentral.label) }
                     } label: {
                         Text(shownMethod).foregroundStyle(methodColor(shownMethod == GraphQL.label ? "GQL" : shownMethod))
                     }
                     .frame(width: 100)
+                    .sheet(isPresented: Binding(get: { bcAssistantModule != nil }, set: { if !$0 { bcAssistantModule = nil } })) {
+                        if let m = bcAssistantModule {
+                            BCAssistant(folderID: m, replacing: requestID) { bcAssistantModule = nil }.environment(model)
+                        }
+                    }
                     TemplateField(L("https://api.ejemplo.com/recurso  ·  usa {{ _.variable }}"), text: req.url,
                                   onSubmit: { model.send(requestID) }, multiline: true, newlines: false)
                         .overlay(alignment: .leading) {
