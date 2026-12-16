@@ -128,28 +128,73 @@
   dialog.zoom .zoom-close { position: fixed; top: 14px; right: 16px; width: 38px; height: 38px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .16); color: #fff; font-size: 22px; line-height: 1; cursor: pointer; }
   dialog.zoom .zoom-close:hover { background: rgba(255, 255, 255, .3); }
 
-  /* Feature explorer: one section, a tab per feature. Without JavaScript every panel is shown, one after another. */
-  .explorer { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 36px; align-items: start; }
-  .tabs { display: flex; flex-direction: column; gap: 4px; position: sticky; top: 16px; }
-  .tabs a { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-radius: 10px; color: var(--muted); font-weight: 600; font-size: 15.5px; border: 1px solid transparent; }
-  .tabs a:hover { text-decoration: none; color: var(--text); background: var(--card); }
-  .tabs a[aria-selected="true"] { color: var(--text); background: var(--card); border-color: var(--line); box-shadow: 0 6px 20px -12px rgba(20, 20, 60, .4); }
-  .tabs a .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
-  .tabs a[aria-selected="true"] .dot { background: var(--accent); }
-  .panel { padding-bottom: 56px; }
-  .js .panel { padding-bottom: 0; }
-  .js .panel[hidden] { display: none; }
-  .panel h3 { font-size: clamp(22px, 2.6vw, 28px); letter-spacing: -0.01em; line-height: 1.2; margin: 0 0 10px; }
-  .panel .sub { margin-bottom: 0; max-width: 760px; }
-  .panel ul { padding-left: 20px; margin: 14px 0 0; color: var(--muted); max-width: 760px; }
-  .panel li { margin: 6px 0; }
-  .panel li strong { color: var(--text); font-weight: 600; }
-  .panel figure { margin-top: 28px; }
-  .panel figure.narrow { max-width: 520px; }
-  .pager { display: none; gap: 10px; margin-top: 26px; align-items: center; font-size: 14px; color: var(--muted); }
-  .js .pager { display: flex; }
-  .pager button { font: inherit; font-size: 14px; font-weight: 600; padding: 7px 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
-  .pager .count { margin-left: auto; }
+  /* Hero: a soft glow behind the title, and a stage that walks through the app by itself. */
+  .hero { position: relative; }
+  .glow { position: absolute; inset: -120px -24px auto; height: 620px; z-index: -1; pointer-events: none;
+    background: radial-gradient(520px 300px at 22% 30%, rgba(91, 91, 214, .28), transparent 70%),
+                radial-gradient(480px 300px at 78% 20%, rgba(214, 91, 190, .20), transparent 70%),
+                radial-gradient(600px 320px at 50% 70%, rgba(64, 170, 255, .16), transparent 70%); filter: blur(10px); }
+  .hero h1 .grad { background: linear-gradient(100deg, #5b5bd6, #b05bd6 55%, #3aa0ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .stage { margin: 44px auto 0; max-width: 1060px; }
+  .stage .frame { position: relative; aspect-ratio: 2200 / 1286; border-radius: 14px; box-shadow: var(--shadow), 0 0 0 1px var(--line); overflow: hidden; background: var(--card); }
+  .stage .slide { position: absolute; inset: 0; margin: 0; opacity: 0; transition: opacity .6s ease; display: flex; align-items: center; justify-content: center; background: var(--bg-alt); }
+  .stage .slide.on { opacity: 1; z-index: 1; }
+  .stage .slide img { width: 100%; height: 100%; object-fit: contain; border-radius: 0; box-shadow: none; }
+  .stage .slide figcaption { position: absolute; left: 16px; bottom: 14px; margin: 0; padding: 8px 14px; border-radius: 999px; font-size: 14.5px; font-weight: 600; color: #fff; background: rgba(20, 20, 30, .78); backdrop-filter: blur(8px); text-align: left; }
+  .steps { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 18px; }
+  .steps button { position: relative; overflow: hidden; font: inherit; font-size: 14px; font-weight: 600; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--muted); cursor: pointer; }
+  .steps button.on { color: var(--text); border-color: var(--accent); }
+  .steps button i { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: var(--accent); }
+  .steps button.on.run i { width: 100%; transition: width 4.2s linear; }
+  /* Without JavaScript the stage shows its slides one under another. */
+  html:not(.js) .stage .frame { aspect-ratio: auto; }
+  html:not(.js) .stage .slide { position: static; opacity: 1; margin-bottom: 18px; }
+  html:not(.js) .steps { display: none; }
+
+  /* Features at a glance: every one on screen at once, no clicks needed. */
+  .bento { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 18px; }
+  .tile { position: relative; grid-column: span 3; background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 26px 26px 0; overflow: hidden; display: flex; flex-direction: column;
+    transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease; }
+  .tile::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .25s ease;
+    background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 0%), rgba(91, 91, 214, .16), transparent 65%); }
+  .tile:hover { transform: translateY(-3px); box-shadow: 0 24px 60px -30px rgba(20, 20, 60, .5); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+  .tile:hover::before { opacity: 1; }
+  .tile.w6 { grid-column: span 6; } .tile.w4 { grid-column: span 4; } .tile.w2 { grid-column: span 2; }
+  .tile .tag { align-self: flex-start; font-size: 12.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--accent); margin-bottom: 8px; }
+  .tile h3 { font-size: clamp(21px, 2.3vw, 26px); letter-spacing: -0.01em; line-height: 1.2; margin: 0 0 8px; }
+  .tile p { margin: 0; color: var(--muted); font-size: 16px; }
+  .tile ul { padding-left: 18px; margin: 12px 0 0; color: var(--muted); font-size: 15.5px; }
+  .tile li { margin: 4px 0; }
+  .tile li strong { color: var(--text); font-weight: 600; }
+  .tile figure { min-width: 0; }
+  .tile .art { margin: 22px -26px 0; padding: 0 26px; flex: 1; display: flex; align-items: flex-end; }
+  .tile .art img.shot { border-radius: 12px 12px 0 0; box-shadow: 0 -10px 40px -18px rgba(20, 20, 60, .45); border: 1px solid var(--line); border-bottom: 0; }
+  .tile .art.two { gap: 16px; align-items: flex-end; }
+  .tile .art.two > * { flex: 1; min-width: 0; }
+  .tile .art.pad { padding-bottom: 26px; align-items: stretch; }
+  .tile .art.pad > * { flex: 1; min-width: 0; }
+  .tile.split { flex-direction: row; gap: 30px; padding-bottom: 0; }
+  .tile.split > .text { flex: 5; padding-bottom: 26px; min-width: 0; }
+  .tile.split > .art { flex: 7; margin: 0; padding: 0; min-width: 0; }
+  .yaml { background: #16161c; color: #e8e8ee; border-radius: 12px; padding: 16px 18px; font: 13px/1.55 ui-monospace, "SF Mono", Menlo, monospace; overflow: hidden; }
+  .yaml pre { margin: 0; white-space: pre; font: inherit; }
+  .yaml .k { color: #9d9bf5; } .yaml .v { color: #a5e0b4; } .yaml .t { color: #f0b37e; } .yaml .c { color: #8b8b98; }
+  .tile .term { box-shadow: none; font-size: 13px; }
+  .tile .flow { margin-top: 0; grid-template-columns: 1fr; gap: 10px; }
+  .tile .flow .arrow { transform: rotate(90deg); justify-self: center; line-height: 1; }
+
+  /* "Keeps itself up to date": the band the page turns around. */
+  .sync { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+  .sync .card { position: relative; padding-top: 58px; }
+  .sync .ring { position: absolute; top: 20px; left: 22px; width: 26px; height: 26px; border-radius: 50%; border: 3px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent); animation: spin 2.4s linear infinite; }
+  .sync .card:nth-child(2) .ring { animation-delay: -.6s; } .sync .card:nth-child(3) .ring { animation-delay: -1.2s; } .sync .card:nth-child(4) .ring { animation-delay: -1.8s; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .reveal { opacity: 0; transform: translateY(18px); transition: opacity .6s ease, transform .6s ease; }
+  .reveal.in, html:not(.js) .reveal { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .reveal { opacity: 1; transform: none; transition: none; }
+    .sync .ring { animation: none; } .tile, .stage .slide { transition: none; }
+  }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
   .chip { font-size: 14px; font-weight: 600; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
   .chip.out { border-style: dashed; }
@@ -168,9 +213,14 @@
   .faq summary { font-size: 17.5px; }
   .faq p { color: var(--muted); margin: 10px 0 2px; }
   @media (max-width: 860px) {
-    .explorer { grid-template-columns: 1fr; gap: 20px; }
-    .tabs { flex-direction: row; overflow-x: auto; position: static; padding-bottom: 6px; }
-    .tabs a { white-space: nowrap; }
+    .bento { grid-template-columns: 1fr; }
+    .tile, .tile.w6, .tile.w4, .tile.w2 { grid-column: auto; }
+    .tile.split { flex-direction: column; gap: 0; }
+    .tile.split > .text { padding-bottom: 0; }
+    .tile.split > .art { margin: 22px -26px 0; padding: 0 26px; }
+    .tile .art.two { flex-direction: column; align-items: stretch; }
+    .sync { grid-template-columns: 1fr 1fr; }
+    .stage .slide figcaption { font-size: 12px; left: 8px; bottom: 8px; padding: 5px 10px; }
     .flow { grid-template-columns: 1fr; }
     .flow .arrow { transform: rotate(90deg); justify-self: center; }
   }
@@ -183,6 +233,7 @@
     <img src="img/icon.png" alt="" width="36" height="36">
     <strong>Vola</strong>
     <nav aria-label="Sections">
+      <a href="#sync">Up to date</a>
       <a href="#features">Features</a>
       <a href="#privacy">Privacy</a>
       <a href="#more">More</a>
@@ -195,8 +246,9 @@
 
   <main>
   <div class="hero">
-    <h1>Vola<br>The native API client for macOS</h1>
-    <p class="lead">Send REST, GraphQL and Business Central requests from a real Mac app. Your collections are plain files in a folder you choose: no account, no cloud, no telemetry.</p>
+    <div class="glow" aria-hidden="true"></div>
+    <h1>Vola<br><span class="grad">The native API client for macOS</span></h1>
+    <p class="lead">Send REST, GraphQL and Business Central requests from a real Mac app. Your collections are plain files in a folder you choose, and they keep themselves up to date. No account, no cloud, no telemetry.</p>
     <div class="buttons">
       <a class="btn primary" href="https://github.com/xjrcode/falciot-vola/releases/latest">Download for Mac</a>
       <a class="btn" href="https://github.com/xjrcode/falciot-vola">View the source</a>
@@ -204,16 +256,32 @@
     </div>
     <p class="meta">Free and open source (Apache 2.0) · macOS 26 or later, Apple silicon · English, Spanish and Catalan</p>
 
-    <div class="hero-shot">
-      <img class="shot" data-shot="light" src="img/hero-light.png" width="2200" height="1286"
-           alt="Vola, a macOS API client, in light mode: a request to a public API with the JSON response next to it">
-      <img class="shot" data-shot="dark" src="img/hero-dark.png" width="2200" height="1286"
-           alt="Vola, a macOS API client, in dark mode: a request to a public API with the JSON response next to it">
+    <div class="stage" id="stage" aria-label="A walk through Vola">
+      <div class="frame">
+        <figure class="slide on"><img data-shot="light" src="img/hero-light.png" alt="Vola: A request and its JSON response, side by side"><img data-shot="dark" src="img/hero-dark.png" alt="Vola: A request and its JSON response, side by side"><figcaption>A request and its JSON response, side by side</figcaption></figure>
+        <figure class="slide"><img src="img/collections-light.png" alt="Vola: Collections are files: pick one, search, group" loading="lazy"><figcaption>Collections are files: pick one, search, group</figcaption></figure>
+        <figure class="slide"><img src="img/environments-light.png" alt="Vola: Environments with variables you can see" loading="lazy"><figcaption>Environments with variables you can see</figcaption></figure>
+        <figure class="slide"><img data-shot="light" src="img/graphql-light.png" alt="Vola: GraphQL with completion from your schema" loading="lazy"><img data-shot="dark" src="img/graphql-dark.png" alt="Vola: GraphQL with completion from your schema" loading="lazy"><figcaption>GraphQL with completion from your schema</figcaption></figure>
+        <figure class="slide"><img src="img/graphql-assistant-light.png" alt="Vola: Tick fields, get the query" loading="lazy"><figcaption>Tick fields, get the query</figcaption></figure>
+        <figure class="slide"><img src="img/business-central-assistant.png" alt="Vola: Business Central: $select, $filter and nested $expand from $metadata" loading="lazy"><figcaption>Business Central: $select, $filter and nested $expand from $metadata</figcaption></figure>
+        <figure class="slide"><img data-shot="light" src="img/tabs-light.png" alt="Vola: Readable responses, history and tabs on the side" loading="lazy"><img data-shot="dark" src="img/tabs-dark.png" alt="Vola: Readable responses, history and tabs on the side" loading="lazy"><figcaption>Readable responses, history and tabs on the side</figcaption></figure>
+        <figure class="slide"><img src="img/quick-light.png" alt="Vola: ⌘T: try an endpoint without saving anything" loading="lazy"><figcaption>⌘T: try an endpoint without saving anything</figcaption></figure>
+      </div>
+      <div class="steps" role="group" aria-label="Show a part of the app">
+      <button type="button" class="on">Requests<i></i></button>
+      <button type="button">Collections<i></i></button>
+      <button type="button">Environments<i></i></button>
+      <button type="button">GraphQL<i></i></button>
+      <button type="button">GraphQL assistant<i></i></button>
+      <button type="button">Business Central<i></i></button>
+      <button type="button">Responses<i></i></button>
+      <button type="button">Quick Request<i></i></button>
+      </div>
     </div>
 
     <div class="facts">
       <div class="fact"><strong>REST · GraphQL · OData</strong>one app for all three</div>
-      <div class="fact"><strong>9 import formats</strong>Postman, Insomnia, OpenAPI…</div>
+      <div class="fact"><strong>Always current</strong>specs and schemas re-read</div>
       <div class="fact"><strong>0 accounts</strong>nothing to sign up for</div>
       <div class="fact"><strong>MCP server</strong>for your AI assistant</div>
     </div>
@@ -221,136 +289,132 @@
   </main>
 </div>
 
-<section class="alt" id="features">
+<section class="alt" id="sync">
   <div class="wrap">
-    <h2>Everything Vola does</h2>
-    <p class="sub">Pick a topic. Each one fits on a screen.</p>
-    <div class="explorer">
-      <nav class="tabs" role="tablist" aria-label="Features">
-        <a role="tab" id="tab-collections" href="#collections" aria-controls="collections" aria-selected="true"><span class="dot"></span>Collections</a>
-        <a role="tab" id="tab-environments" href="#environments" aria-controls="environments" aria-selected="false"><span class="dot"></span>Environments</a>
-        <a role="tab" id="tab-quick" href="#quick" aria-controls="quick" aria-selected="false"><span class="dot"></span>Quick Request</a>
-        <a role="tab" id="tab-graphql" href="#graphql" aria-controls="graphql" aria-selected="false"><span class="dot"></span>GraphQL</a>
-        <a role="tab" id="tab-business-central" href="#business-central" aria-controls="business-central" aria-selected="false"><span class="dot"></span>Business Central</a>
-        <a role="tab" id="tab-responses" href="#responses" aria-controls="responses" aria-selected="false"><span class="dot"></span>Responses</a>
-        <a role="tab" id="tab-import" href="#import" aria-controls="import" aria-selected="false"><span class="dot"></span>Import</a>
-        <a role="tab" id="tab-mcp" href="#mcp" aria-controls="mcp" aria-selected="false"><span class="dot"></span>AI assistants</a>
-        <a role="tab" id="tab-appearance" href="#appearance" aria-controls="appearance" aria-selected="false"><span class="dot"></span>Look and feel</a>
-      </nav>
-      <div>
-        <article class="panel" id="collections" role="tabpanel" aria-labelledby="tab-collections">
-          <h3>Collections are plain YAML files, not a database</h3>
-          <p class="sub">Each collection is one YAML file in a folder you pick. Keep it in a git repository or a synced folder and share it like any other file.</p>
-          <ul>
-            <li><strong>Folders and inheritance.</strong> Headers and authentication flow from the collection to folders to requests.</li>
-            <li><strong>Groups.</strong> Put collections into groups; the picker orders, searches and filters by them, or lists the ones you used last first.</li>
-            <li><strong>Find things quickly.</strong> Search requests in the sidebar and collections in the picker; open or close every folder with one button.</li>
-          </ul>
-          <figure><img class="shot" src="img/collections-light.png" width="2200" height="1286" alt="The Vola collection picker with its search field over a list of collections" loading="lazy"></figure>
-        </article>
-        <article class="panel" id="environments" role="tabpanel" aria-labelledby="tab-environments">
-          <h3>Environments and variables you can see</h3>
-          <p class="sub">Keep shared values in the base environment and override them per environment. Variables such as <span class="pill">_.base_url</span> appear as pills in the URL, headers, body and authentication.</p>
-          <ul>
-            <li><strong>The real URL, always visible.</strong> The resolved address is shown under the URL field before you send.</li>
-            <li><strong>Mistakes are flagged.</strong> An undefined variable turns orange, and the resolved URL says which one is missing.</li>
-            <li><strong>Chain requests.</strong> Use the response of one request as a value in another, picked from a list or with your own jq or JSONPath filter.</li>
-            <li><strong>Secrets stay encrypted.</strong> Passwords and tokens are never written in the clear in your collection files.</li>
-          </ul>
-          <figure><img class="shot" src="img/environments-light.png" width="2200" height="1286" alt="The Vola environment editor with a base environment and three environments" loading="lazy"></figure>
-        </article>
-        <article class="panel" id="quick" role="tabpanel" aria-labelledby="tab-quick">
-          <h3>Try an endpoint without saving anything</h3>
-          <p class="sub">Press ⌘T, paste a URL and send. A Quick Request needs no collection, no folder and no name: it opens in its own tab with the full editor.</p>
-          <ul>
-            <li><strong>As many as you like.</strong> Every ⌘T opens a new blank one next to your other tabs.</li>
-            <li><strong>Nothing to tidy up.</strong> Close the tab and the draft is gone.</li>
-            <li><strong>Nothing is lost either.</strong> What you send is kept under “Quick Requests”, ready to find again later.</li>
-          </ul>
-          <figure><img class="shot" src="img/quick-light.png" width="2200" height="1286" alt="A Quick Request tab in Vola with a URL and its JSON response" loading="lazy"></figure>
-        </article>
-        <article class="panel" id="graphql" role="tabpanel" aria-labelledby="tab-graphql">
-          <h3>A GraphQL client that knows your schema</h3>
-          <p class="sub">A GraphQL module holds the endpoint, its credentials and its schema in one place. The schema loads by itself, and the editor colours your query, underlines names that do not exist and suggests fields, arguments and enum values.</p>
-          <ul>
-            <li><strong>Modules.</strong> One folder per endpoint: change the URL or the token once, for every operation in it.</li>
-            <li><strong>An assistant that builds queries.</strong> Tick fields, fill arguments, get the query. It opens with what your request already contains.</li>
-            <li><strong>Queries, mutations and subscriptions.</strong> Each operation shows its kind in the sidebar.</li>
-          </ul>
-          <figure><img class="shot" data-shot="light" src="img/graphql-light.png" width="2200" height="1286" alt="The Vola GraphQL editor with a coloured query, its variables and the response" loading="lazy"><img class="shot" data-shot="dark" src="img/graphql-dark.png" width="2200" height="1286" alt="The Vola GraphQL editor with a coloured query, its variables and the response" loading="lazy"></figure>
-        </article>
-        <article class="panel" id="business-central" role="tabpanel" aria-labelledby="tab-business-central">
-          <h3>A Business Central API client with an OData assistant</h3>
-          <p class="sub">A Business Central module keeps the tenant, the environment, the company and the OAuth 2.0 credentials together. Vola finds the companies and the published API routes by itself, so a request is a few clicks away.</p>
-          <ul>
-            <li><strong>Reads the <code>$metadata</code>.</strong> Standard API v2.0, the APIs of your extensions and OData V4 web services.</li>
-            <li><strong>Writes the request for you.</strong> List, get one, create, update, delete or call a bound action on any entity set.</li>
-            <li><strong><code>$select</code>, <code>$filter</code> and nested <code>$expand</code>.</strong> Pick fields from a list; every expanded relation has its own fields, filter and inner expands.</li>
-            <li><strong>Plain requests in the end.</strong> What the assistant writes is a normal HTTP request you can read, edit and share.</li>
-          </ul>
-          <figure><img class="shot" src="img/business-central-assistant.png" width="1960" height="1480" alt="The Vola Business Central assistant: a list of entity sets, the fields to select and the relations to expand" loading="lazy"></figure>
-        </article>
-        <article class="panel" id="responses" role="tabpanel" aria-labelledby="tab-responses">
-          <h3>Responses you can actually read</h3>
-          <p class="sub">Formatted and coloured JSON, XML, HTML and YAML with line numbers and folding, plus previews for HTML, images and PDF.</p>
-          <ul>
-            <li><strong>Filter in place.</strong> jq or JSONPath for JSON, XPath for XML and HTML.</li>
-            <li><strong>History per request.</strong> Go back to earlier responses and see which environment produced them.</li>
-            <li><strong>Headers, cookies and timeline.</strong> Export the body, an HTTP debug log or a HAR file.</li>
-          </ul>
-          <figure><img class="shot" data-shot="light" src="img/tabs-light.png" width="2200" height="1286" alt="A request in Vola with its JSON response and the open tabs listed on the side" loading="lazy"><img class="shot" data-shot="dark" src="img/tabs-dark.png" width="2200" height="1286" alt="A request in Vola with its JSON response and the open tabs listed on the side" loading="lazy"></figure>
-        </article>
-        <article class="panel" id="import" role="tabpanel" aria-labelledby="tab-import">
-          <h3>Bring your collections from Postman, Insomnia, Hoppscotch or an OpenAPI document</h3>
-          <p class="sub">File › Import reads what you already have, so moving to Vola takes a minute. Nothing is uploaded anywhere: files are read on your Mac.</p>
-          <ul>
-            <li><strong>OpenAPI and Swagger that stay up to date.</strong> Import a specification from its URL and the collection remembers it: each time it is opened the document is read again and new operations appear.</li>
-            <li><strong>Whole workspaces.</strong> The .zip that Hoppscotch exports becomes all its collections and environments in one go.</li>
-            <li><strong>A way out, too.</strong> Export to Vola’s own format, to Insomnia v5 or to Postman v2.1.</li>
-          </ul>
-          <div class="flow" role="group" aria-label="What Vola imports and exports">
-          <div class="box"><h4>Import from</h4><div class="chips"><span class="chip">Insomnia</span><span class="chip">Postman</span><span class="chip">Hoppscotch</span><span class="chip">RapidAPI</span><span class="chip">OpenAPI</span><span class="chip">Swagger</span><span class="chip">cURL</span><span class="chip">HAR</span><span class="chip">WSDL</span></div></div>
-          <div class="arrow" aria-hidden="true">→</div>
-          <div class="box"><h4>Export to</h4><div class="chips"><span class="chip out">Vola</span><span class="chip out">Insomnia v5</span><span class="chip out">Postman v2.1</span></div></div>
-        </div>
-        </article>
-        <article class="panel" id="mcp" role="tabpanel" aria-labelledby="tab-mcp">
-          <h3>An MCP server so your AI assistant can use your API collections</h3>
-          <p class="sub">Vola includes a local <a href="https://modelcontextprotocol.io/">Model Context Protocol</a> server. Switch it on and an assistant running on your Mac can work with the same collections you do; everything it sends shows up in the app.</p>
-          <ul>
-            <li><strong>What it can do.</strong> Find and read requests, switch environments, send requests and read the responses, create and update requests.</li>
-            <li><strong>What it cannot do.</strong> There are no tools to delete or move anything.</li>
-            <li><strong>Secrets stay hidden.</strong> Confidential variables, authorization headers and password-like fields reach the assistant as <code>(hidden)</code>.</li>
-            <li><strong>Local and off by default.</strong> It listens on the loopback address only and every call needs a token that Vola generates.</li>
-            <li><strong>One click to connect.</strong> Settings › MCP adds Vola to Claude Code or Codex on your Mac and removes it again.</li>
-          </ul>
-          <figure><div class="term"><pre><span class="c"># Settings › MCP has a button that copies this line with your token</span>
-<span class="p">$</span> claude mcp add --transport http vola \
-    http://127.0.0.1:7397/mcp \
-    --header "Authorization: Bearer &lt;token&gt;"
-
-<span class="c"># then just ask</span>
-<span class="p">&gt;</span> Send “7-day forecast” with the Tokyo
-  environment and tell me the warmest day.</pre></div><figcaption>Shown with Claude Code; any MCP client that speaks Streamable HTTP can connect.</figcaption></figure>
-        </article>
-        <article class="panel" id="appearance" role="tabpanel" aria-labelledby="tab-appearance">
-          <h3>A real Mac app: light, dark and Liquid Glass</h3>
-          <p class="sub">Vola is built with SwiftUI and AppKit, so it looks and behaves like the rest of your Mac. Follow the system appearance or force one, and put the tabs on top or on the side.</p>
-          <ul>
-            <li><strong>Liquid Glass, if you like it.</strong> An option draws the request and response bands as floating glass panels. Off by default.</li>
-            <li><strong>Your code font.</strong> Any installed monospaced family, in the style and size you like.</li>
-            <li><strong>Three languages.</strong> English, Spanish and Catalan, switchable in Settings.</li>
-            <li><strong>Updates itself.</strong> Signed and notarised; the update window tells you what changed.</li>
-          </ul>
-          <figure class="narrow"><img class="shot" src="img/settings-light.png" width="1360" height="2292" alt="Vola appearance settings: language, theme, tab layout, sidebar density and the code font" loading="lazy"></figure>
-        </article>
-        <div class="pager"><button type="button" id="prev">← Previous</button><button type="button" id="next">Next →</button><span class="count" id="count"></span></div>
-      </div>
+    <h2>It keeps itself up to date</h2>
+    <p class="sub">An API changes; your client should notice. Vola reads the source again instead of trusting a copy made months ago.</p>
+    <div class="sync">
+      <div class="card reveal"><span class="ring" aria-hidden="true"></span><h3>OpenAPI and Swagger</h3><p>Import a specification from its URL and the collection remembers where it came from. Every time you open it, Vola downloads the document again, by itself: new operations appear, changed ones are updated, and what you added yourself stays.</p></div>
+      <div class="card reveal"><span class="ring" aria-hidden="true"></span><h3>GraphQL schemas</h3><p>A module fetches its schema in the background the first time you open it, so completion and the assistant match the server. One button reloads it.</p></div>
+      <div class="card reveal"><span class="ring" aria-hidden="true"></span><h3>Business Central</h3><p>Companies, API routes and <code>$metadata</code> are read from your own environment, not from a built‑in list. Publish a new extension API and it is there.</p></div>
+      <div class="card reveal"><span class="ring" aria-hidden="true"></span><h3>The app itself</h3><p>Vola updates itself, signed and notarised, and the update window tells you what changed since your version.</p></div>
     </div>
   </div>
 </section>
 
-<section id="privacy">
+<section id="features">
+  <div class="wrap">
+    <h2>Everything Vola does, at a glance</h2>
+    <p class="sub">One app for REST, GraphQL and OData. Click any picture to see it large.</p>
+    <div class="bento">
+
+      <article class="tile w6 reveal" id="graphql">
+        <span class="tag">GraphQL</span>
+        <h3>A GraphQL client that knows your schema</h3>
+        <p>A module holds the endpoint, its credentials and its schema in one place, and loads the schema by itself. The editor colours your query, underlines names that do not exist and suggests fields, arguments and enum values. The assistant builds the query for you: tick fields, fill arguments, done.</p>
+        <div class="art two">
+          <figure><img class="shot" data-shot="light" src="img/graphql-light.png" width="2200" height="1286" alt="The Vola GraphQL editor with a coloured query, its variables and the response" loading="lazy"><img class="shot" data-shot="dark" src="img/graphql-dark.png" width="2200" height="1286" alt="The Vola GraphQL editor with a coloured query, its variables and the response" loading="lazy"></figure>
+          <figure><img class="shot" src="img/graphql-assistant-light.png" alt="The Vola GraphQL assistant: a tree of fields to tick and the generated query" loading="lazy"></figure>
+        </div>
+      </article>
+
+      <article class="tile w6 split reveal" id="business-central">
+        <div class="text">
+          <span class="tag">Business Central</span>
+          <h3>A Business Central API client with an OData assistant</h3>
+          <p>A module keeps the tenant, the environment, the company and the OAuth 2.0 credentials together. Vola finds the companies and the published API routes by itself, every time, so it is never out of date.</p>
+          <ul>
+            <li><strong>Reads the <code>$metadata</code></strong> of the standard API v2.0, of your extensions and of OData V4 web services, straight from your environment.</li>
+            <li><strong>Writes the request:</strong> list, get one, create, update, delete or call a bound action.</li>
+            <li><strong><code>$select</code>, <code>$filter</code> and nested <code>$expand</code>:</strong> every expanded relation has its own fields, filter and inner expands.</li>
+          </ul>
+        </div>
+        <div class="art"><img class="shot" src="img/business-central-assistant.png" width="1960" height="1480" alt="The Vola Business Central assistant: entity sets, the fields to select, an expanded relation with its own filter, and the request it writes" loading="lazy"></div>
+      </article>
+
+      <article class="tile w2 reveal" id="collections">
+        <span class="tag">Collections</span>
+        <h3>Plain YAML files, not a database</h3>
+        <p>One file per collection, in a folder you pick. Put it in git and review changes like code. Folders pass headers and authentication down; groups keep many collections tidy.</p>
+        <div class="art pad"><div class="yaml"><pre><span class="k">type</span>: <span class="v">collection.vola</span>
+<span class="k">name</span>: <span class="v">Open-Meteo</span>
+<span class="k">collection</span>:
+- <span class="k">name</span>: <span class="v">Current weather</span>
+  <span class="k">method</span>: <span class="t">GET</span>
+  <span class="k">url</span>: <span class="v">'{{ _.base_url }}/v1/forecast'</span>
+  <span class="k">parameters</span>:
+  - <span class="k">name</span>: <span class="v">latitude</span>
+    <span class="k">value</span>: <span class="v">'{{ _.lat }}'</span></pre></div></div>
+      </article>
+
+      <article class="tile w4 reveal" id="environments">
+        <span class="tag">Environments</span>
+        <h3>Variables you can see, secrets you cannot</h3>
+        <p>Shared values in the base environment, overrides per environment. Variables such as <span class="pill">_.base_url</span> show as pills, the resolved URL is visible before you send, an undefined one turns orange, and passwords and tokens are kept encrypted. Chain requests by using one response as a value in another.</p>
+        <div class="art"><img class="shot" src="img/environments-light.png" width="2200" height="1286" alt="The Vola environment editor with a base environment and three environments" loading="lazy"></div>
+      </article>
+
+      <article class="tile reveal" id="import">
+        <span class="tag">Import and export</span>
+        <h3>Bring your collections from Postman, Insomnia or Hoppscotch</h3>
+        <p>File › Import reads what you already have, on your Mac, without uploading anything. A whole Hoppscotch workspace comes in from its .zip in one go, an OpenAPI or Swagger document can come from its URL and then stays in sync, and there is a way out too.</p>
+        <div class="art pad"><div class="flow" role="group" aria-label="What Vola imports and exports">
+          <div class="box"><h4>Import from</h4><div class="chips"><span class="chip">Insomnia</span><span class="chip">Postman</span><span class="chip">Hoppscotch</span><span class="chip">RapidAPI</span><span class="chip">OpenAPI</span><span class="chip">Swagger</span><span class="chip">cURL</span><span class="chip">HAR</span><span class="chip">WSDL</span></div></div>
+          <div class="arrow" aria-hidden="true">→</div>
+          <div class="box"><h4>Export to</h4><div class="chips"><span class="chip out">Vola</span><span class="chip out">Insomnia v5</span><span class="chip out">Postman v2.1</span></div></div>
+        </div></div>
+      </article>
+
+      <article class="tile reveal" id="mcp">
+        <span class="tag">AI assistants</span>
+        <h3>An MCP server so your AI assistant can use your collections</h3>
+        <p>A local <a href="https://modelcontextprotocol.io/">Model Context Protocol</a> server, off until you switch it on. An assistant on your Mac can find, send, create and update requests. It cannot delete anything, secrets reach it as <code>(hidden)</code>, and one click connects Claude Code or Codex.</p>
+        <div class="art pad"><div class="term"><pre><span class="c"># Settings › MCP copies this line with your token</span>
+<span class="p">$</span> claude mcp add --transport http vola \
+    http://127.0.0.1:7397/mcp \
+    --header "Authorization: Bearer &lt;token&gt;"
+
+<span class="p">&gt;</span> Send “7-day forecast” with the Tokyo
+  environment and tell me the warmest day.</pre></div></div>
+      </article>
+
+      <article class="tile w4 reveal" id="responses">
+        <span class="tag">Responses</span>
+        <h3>Responses you can actually read</h3>
+        <p>Formatted and coloured JSON, XML, HTML and YAML with folding; previews for HTML, images and PDF. Filter in place with jq, JSONPath or XPath, go back through the history of each request, and export the body, an HTTP debug log or a HAR file.</p>
+        <div class="art"><figure><img class="shot" data-shot="light" src="img/tabs-light.png" width="2200" height="1286" alt="A request in Vola with its JSON response and the open tabs listed on the side" loading="lazy"><img class="shot" data-shot="dark" src="img/tabs-dark.png" width="2200" height="1286" alt="A request in Vola with its JSON response and the open tabs listed on the side" loading="lazy"></figure></div>
+      </article>
+
+      <article class="tile w2 reveal" id="quick">
+        <span class="tag">Quick Request</span>
+        <h3>Try an endpoint without saving anything</h3>
+        <p>Press ⌘T, paste a URL and send. No collection, no folder, no name: the full editor in its own tab. Close it and the draft is gone; what you sent stays under “Quick Requests”.</p>
+        <div class="art"><img class="shot" src="img/quick-light.png" width="2200" height="1286" alt="A Quick Request tab in Vola with a URL and its JSON response" loading="lazy"></div>
+      </article>
+
+      <article class="tile w6 split reveal" id="appearance">
+        <div class="text">
+          <span class="tag">Look and feel</span>
+          <h3>A real Mac app: light, dark and Liquid Glass</h3>
+          <p>Built with SwiftUI and AppKit, so it looks and behaves like the rest of your Mac.</p>
+          <ul>
+            <li><strong>Liquid Glass, if you like it:</strong> the request and response bands as floating glass panels. Off by default.</li>
+            <li><strong>Tabs on top or on the side,</strong> and the response under the request when the window is narrow.</li>
+            <li><strong>Your code font,</strong> in the style and size you like.</li>
+            <li><strong>English, Spanish and Catalan.</strong></li>
+          </ul>
+        </div>
+        <div class="art two">
+          <figure><img class="shot" src="img/tabs-light.png" width="2200" height="1286" alt="Vola in light mode" loading="lazy"></figure>
+          <figure><img class="shot" src="img/graphql-dark.png" width="2200" height="1286" alt="Vola in dark mode" loading="lazy"></figure>
+        </div>
+      </article>
+
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="privacy">
   <div class="wrap">
     <h2>Private by design, open by default</h2>
     <p class="big">There is no Vola server. The app does not know who you are, does not report what you do and has nothing to sync to. It connects to the addresses in your own requests and, only if you allow it, to GitHub once a day to look for a new version.</p>
@@ -373,7 +437,7 @@
   </div>
 </section>
 
-<section class="alt" id="more">
+<section id="more">
   <div class="wrap">
     <h2>And the rest</h2>
     <p class="sub">What an API client is expected to do, without the parts you did not ask for.</p>
@@ -388,7 +452,7 @@
   </div>
 </section>
 
-<section id="faq">
+<section class="alt" id="faq">
   <div class="wrap">
     <h2>Questions and answers</h2>
     <div class="faq">
@@ -405,7 +469,7 @@
   </div>
 </section>
 
-<section class="alt" id="name">
+<section id="name">
   <div class="wrap">
     <h2>Why “Vola”?</h2>
     <p class="sub">Vola belongs to the Falciot family. A <em>falciot</em> is a swift, the bird that lives on the wing and hardly ever lands. Vola means “it flies” in Catalan: it works up near the clouds, where APIs live. Its sibling, <a href="https://github.com/xjrcode/falciot-niu">Niu</a> (“nest”), is the database client, where the data rests.</p>
@@ -425,44 +489,37 @@
 
 
 <script>
-  // Feature explorer: the list of features becomes tabs. Each panel has its own address (#graphql), so it can be linked.
+  // The stage walks through the app by itself; a click on a step shows it and stops the walk. Tiles light up under
+  // the pointer and sections fade in as they are reached.
   (function () {
-    var tabs = [].slice.call(document.querySelectorAll('.tabs a'));
-    var panels = tabs.map(function (t) { return document.getElementById(t.getAttribute('aria-controls')); });
-    var count = document.getElementById('count'), current = 0;
-    function show(i, focus) {
-      current = (i + tabs.length) % tabs.length;
-      tabs.forEach(function (t, n) {
-        t.setAttribute('aria-selected', n === current ? 'true' : 'false');
-        t.tabIndex = n === current ? 0 : -1;
-        panels[n].hidden = n !== current;
-      });
-      count.textContent = (current + 1) + ' / ' + tabs.length;
-      if (focus) tabs[current].focus();
-      if (tabs[current].scrollIntoView && window.matchMedia('(max-width: 860px)').matches) tabs[current].scrollIntoView({ block: 'nearest', inline: 'center' });
+    var stage = document.getElementById('stage');
+    var slides = [].slice.call(stage.querySelectorAll('.slide')), steps = [].slice.call(stage.querySelectorAll('.steps button'));
+    var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var current = 0, timer = null, auto = !still;
+    function show(n) {
+      current = (n + slides.length) % slides.length;
+      slides.forEach(function (s, k) { s.classList.toggle('on', k === current); });
+      steps.forEach(function (b, k) { b.classList.remove('run'); b.classList.toggle('on', k === current); });
+      if (auto) { void steps[current].offsetWidth; steps[current].classList.add('run'); }
     }
-    function fromHash() {
-      var id = location.hash.slice(1), n = tabs.findIndex(function (t) { return t.getAttribute('aria-controls') === id; });
-      if (n < 0) return false;
-      show(n);
-      document.getElementById('features').scrollIntoView();
-      return true;
-    }
-    tabs.forEach(function (t, n) {
-      t.addEventListener('click', function (e) {
-        e.preventDefault(); show(n);
-        try { history.replaceState(null, '', '#' + t.getAttribute('aria-controls')); } catch (x) {}
-      });
-      t.addEventListener('keydown', function (e) {
-        if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); show(current + 1, true); }
-        if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); show(current - 1, true); }
+    function play() { clearInterval(timer); if (auto) timer = setInterval(function () { show(current + 1); }, 4200); }
+    steps.forEach(function (b, n) { b.addEventListener('click', function () { auto = false; clearInterval(timer); show(n); }); });
+    stage.addEventListener('mouseenter', function () { clearInterval(timer); });
+    stage.addEventListener('mouseleave', play);
+    show(0); play();
+
+    document.querySelectorAll('.tile').forEach(function (t) {
+      t.addEventListener('pointermove', function (e) {
+        var r = t.getBoundingClientRect();
+        t.style.setProperty('--mx', (e.clientX - r.left) + 'px'); t.style.setProperty('--my', (e.clientY - r.top) + 'px');
       });
     });
-    document.getElementById('prev').addEventListener('click', function () { show(current - 1); });
-    document.getElementById('next').addEventListener('click', function () { show(current + 1); });
-    window.addEventListener('hashchange', fromHash);
-    show(0);
-    fromHash();
+    var items = document.querySelectorAll('.reveal');
+    if (!('IntersectionObserver' in window) || still) { items.forEach(function (x) { x.classList.add('in'); }); return; }
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
+    }, { rootMargin: '0px 0px -8% 0px' });
+    items.forEach(function (x) { io.observe(x); });
   })();
 </script>
 <script>
