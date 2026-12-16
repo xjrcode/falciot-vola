@@ -173,10 +173,24 @@
   .tile .art.two > * { flex: 1; min-width: 0; }
   .tile .art.pad { padding-bottom: 26px; align-items: stretch; }
   .tile .art.pad > * { flex: 1; min-width: 0; }
+  /* Two cuts of one picture, one right under the other, framed as one. */
+  .tile figure.joined { width: 100%; margin: 0; background: #fff; border: 1px solid var(--line); border-bottom: 0; border-radius: 12px 12px 0 0; overflow: hidden; box-shadow: 0 -10px 40px -18px rgba(20, 20, 60, .45); }
+  .tile figure.joined .cut { background: url(img/environment-variables.png) no-repeat; background-size: 100% auto; }
+  .tile figure.joined .cut.top { aspect-ratio: 1078 / 300; background-position: 0 0; }
+  .tile figure.joined .cut.bottom { aspect-ratio: 1078 / 132; background-position: 0 100%; }
+  /* A close-up: the picture fills what is left of the tile, cut on the sides instead of shrunk to a stamp. */
+  .tile .art.crop { position: relative; align-items: stretch; min-height: 250px; }
+  .tile .art.crop img.shot { position: absolute; left: 26px; top: 0; width: calc(100% - 52px); height: 100%; object-fit: cover; object-position: var(--at, 32% 0); }
+  /* Two pictures, one over the corner of the other. */
+  .tile .art.pair { position: relative; align-self: stretch; align-items: stretch; min-height: 370px; }
+  .tile .art.pair figure { position: absolute; width: 74%; margin: 0; }
+  .tile .art.pair figure:first-child { left: 0; top: 30px; }
+  .tile .art.pair figure:last-child { right: 26px; bottom: 26px; }
+  .tile .art.pair img.shot { border-radius: 12px; border: 1px solid var(--line); box-shadow: 0 18px 50px -20px rgba(20, 20, 60, .55); }
   .tile.split { flex-direction: row; gap: 30px; padding-bottom: 0; }
   .tile.split > .text { flex: 5; padding-bottom: 26px; min-width: 0; }
   .tile.split > .art { flex: 7; margin: 0; padding: 0; min-width: 0; }
-  .yaml { background: #16161c; color: #e8e8ee; border-radius: 12px; padding: 16px 18px; font: 13px/1.55 ui-monospace, "SF Mono", Menlo, monospace; overflow: hidden; }
+  .yaml { background: #16161c; color: #e8e8ee; border-radius: 12px; padding: 16px 16px; font: 11.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; overflow: hidden; }
   .yaml pre { margin: 0; white-space: pre; font: inherit; }
   .yaml .k { color: #9d9bf5; } .yaml .v { color: #a5e0b4; } .yaml .t { color: #f0b37e; } .yaml .c { color: #8b8b98; }
   .tile .term { box-shadow: none; font-size: 13px; }
@@ -228,6 +242,8 @@
     .tile.split > .text { padding-bottom: 0; }
     .tile.split > .art { margin: 22px -26px 0; padding: 0 26px; }
     .tile .art.two { flex-direction: column; align-items: stretch; }
+    .tile .art.pair { min-height: 0; aspect-ratio: 5 / 4; margin-bottom: 0; }
+    .tile .art.pair figure:last-child { right: 26px; } .tile .art.pair figure:first-child { left: 26px; }
     .sync { grid-template-columns: 1fr; }
     .stage .slide figcaption { font-size: 12px; left: 8px; bottom: 8px; padding: 5px 10px; }
     .flow { grid-template-columns: 1fr; }
@@ -352,14 +368,18 @@
   <span class="k">url</span>: <span class="v">'{{ _.base_url }}/v1/forecast'</span>
   <span class="k">parameters</span>:
   - <span class="k">name</span>: <span class="v">latitude</span>
-    <span class="k">value</span>: <span class="v">'{{ _.lat }}'</span></pre></div></div>
+    <span class="k">value</span>: <span class="v">'{{ _.lat }}'</span>
+  - <span class="k">name</span>: <span class="v">longitude</span>
+    <span class="k">value</span>: <span class="v">'{{ _.lon }}'</span>
+  - <span class="k">name</span>: <span class="v">current</span>
+    <span class="k">value</span>: <span class="v">temperature_2m</span></pre></div></div>
       </article>
 
       <article class="tile w4 reveal" id="environments">
         <span class="tag">Environments</span>
         <h3>Variables you can see, secrets you cannot</h3>
-        <p>Shared values in the base environment, overrides per environment. Variables such as <span class="pill">_.base_url</span> show as pills, the resolved URL is visible before you send, an undefined one turns orange, and passwords and tokens are kept encrypted. Chain requests by using one response as a value in another.</p>
-        <div class="art"><img class="shot" src="img/environments-light.png" width="2200" height="1286" alt="The Vola environment editor with a base environment and three environments" loading="lazy"></div>
+        <p>Shared values in the base environment, overrides per environment. Variables such as <span class="pill">_.base_url</span> show as pills, the resolved URL is visible before you send, an undefined one turns orange. Mark any variable as secret with its padlock and it is kept encrypted, out of the collection file. Chain requests by using one response as a value in another.</p>
+        <div class="art"><figure class="joined" role="img" aria-label="The variables of a Vola environment written as JSON (base_url, api_key, units, timezone, forecast_days) and, under them, a row of padlocks with api_key marked as secret"><div class="cut top"></div><div class="cut bottom"></div></figure></div>
       </article>
 
       <article class="tile reveal" id="import">
@@ -397,7 +417,7 @@
         <span class="tag">Quick Request</span>
         <h3>Try an endpoint without saving anything</h3>
         <p>Press ⌘T, paste a URL and send. No collection, no folder, no name: the full editor in its own tab. Close it and the draft is gone; what you sent stays under “Quick Requests”.</p>
-        <div class="art"><img class="shot" src="img/quick-light.png" width="2200" height="1286" alt="A Quick Request tab in Vola with a URL and its JSON response" loading="lazy"></div>
+        <div class="art crop" style="--at: 34% 0"><img class="shot" src="img/quick-light.png" width="2200" height="1286" alt="A Quick Request tab in Vola with a URL and its JSON response" loading="lazy"></div>
       </article>
 
       <article class="tile w6 split reveal" id="appearance">
@@ -412,7 +432,7 @@
             <li><strong>English, Spanish and Catalan.</strong></li>
           </ul>
         </div>
-        <div class="art two">
+        <div class="art pair">
           <figure><img class="shot" src="img/tabs-light.png" width="2200" height="1286" alt="Vola in light mode" loading="lazy"></figure>
           <figure><img class="shot" src="img/graphql-dark.png" width="2200" height="1286" alt="Vola in dark mode" loading="lazy"></figure>
         </div>
