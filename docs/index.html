@@ -184,16 +184,25 @@
   .tile .flow .arrow { transform: rotate(90deg); justify-self: center; line-height: 1; }
 
   /* "Keeps itself up to date": the band the page turns around. */
-  .sync { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
-  .sync .card { position: relative; padding-top: 58px; }
-  .sync .ring { position: absolute; top: 20px; left: 22px; width: 26px; height: 26px; border-radius: 50%; border: 3px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent); animation: spin 2.4s linear infinite; }
-  .sync .card:nth-child(2) .ring { animation-delay: -.6s; } .sync .card:nth-child(3) .ring { animation-delay: -1.2s; } .sync .card:nth-child(4) .ring { animation-delay: -1.8s; }
+  .sync { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+  .sync .card { position: relative; padding-top: 62px; }
+  /* Each card checks its source over and over: a spinner, then a tick with "Updated" that fades away, then a
+     rest. The script gives every card its own random timing, so they never move together. */
+  .sync .state { position: absolute; top: 20px; left: 22px; display: flex; align-items: center; gap: 9px; height: 26px; }
+  .sync .ring { position: relative; width: 26px; height: 26px; flex: none; border-radius: 50%; border: 3px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent); animation: spin 1s linear infinite;
+    transition: border-color .35s ease, background-color .35s ease; }
+  .sync .ring::after { content: ""; position: absolute; left: 6.5px; top: 2.5px; width: 5px; height: 10px; border: solid #fff; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg) scale(0); transition: transform .3s cubic-bezier(.3, 1.6, .5, 1); }
+  .sync .word { font-size: 13.5px; font-weight: 700; color: #1f9d55; opacity: 0; transform: translateX(-4px); transition: opacity .45s ease, transform .45s ease; }
+  .sync .done .ring, .sync .rest .ring { animation: none; border-color: #1f9d55; background: #1f9d55; }
+  .sync .done .ring::after, .sync .rest .ring::after { transform: rotate(45deg) scale(1); }
+  .sync .done .word { opacity: 1; transform: none; }
+  .sync .rest .ring { border-color: color-mix(in srgb, #1f9d55 45%, transparent); background: color-mix(in srgb, #1f9d55 45%, transparent); }
   @keyframes spin { to { transform: rotate(360deg); } }
   .reveal { opacity: 0; transform: translateY(18px); transition: opacity .6s ease, transform .6s ease; }
   .reveal.in, html:not(.js) .reveal { opacity: 1; transform: none; }
   @media (prefers-reduced-motion: reduce) {
     .reveal { opacity: 1; transform: none; transition: none; }
-    .sync .ring { animation: none; } .tile, .stage .slide { transition: none; }
+    .sync .ring { animation: none; } .tile, .stage .slide, .sync .word, .sync .ring, .sync .ring::after { transition: none; }
   }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
   .chip { font-size: 14px; font-weight: 600; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
@@ -219,7 +228,7 @@
     .tile.split > .text { padding-bottom: 0; }
     .tile.split > .art { margin: 22px -26px 0; padding: 0 26px; }
     .tile .art.two { flex-direction: column; align-items: stretch; }
-    .sync { grid-template-columns: 1fr 1fr; }
+    .sync { grid-template-columns: 1fr; }
     .stage .slide figcaption { font-size: 12px; left: 8px; bottom: 8px; padding: 5px 10px; }
     .flow { grid-template-columns: 1fr; }
     .flow .arrow { transform: rotate(90deg); justify-self: center; }
@@ -292,12 +301,11 @@
 <section class="alt" id="sync">
   <div class="wrap">
     <h2>It keeps itself up to date</h2>
-    <p class="sub">An API changes; your client should notice. Vola reads the source again instead of trusting a copy made months ago.</p>
+    <p class="sub">An API changes; your client should notice. Vola reads the source again instead of trusting a copy made months ago. The app does the same for itself: it updates on its own, signed and notarised, and the update window tells you what changed since your version.</p>
     <div class="sync">
-      <div class="card reveal"><span class="ring" aria-hidden="true"></span><h3>OpenAPI and Swagger</h3><p>Import a specification from its URL and the collection remembers where it came from. Every time you open it, Vola downloads the document again in the background, by itself: new endpoints are added, your own changes are never touched, and endpoints that were removed are listed so you decide what to do with them.</p></div>
-      <div class="card reveal"><span class="ring" aria-hidden="true"></span><h3>GraphQL schemas</h3><p>A module fetches its schema in the background the first time you open it, so completion and the assistant match the server. One button reloads it.</p></div>
-      <div class="card reveal"><span class="ring" aria-hidden="true"></span><h3>Business Central</h3><p>Companies, API routes and <code>$metadata</code> are read from your own environment, not from a built‑in list. Publish a new extension API and it is there.</p></div>
-      <div class="card reveal"><span class="ring" aria-hidden="true"></span><h3>The app itself</h3><p>Vola updates itself, signed and notarised, and the update window tells you what changed since your version.</p></div>
+      <div class="card reveal"><span class="state" aria-hidden="true"><span class="ring"></span><span class="word">Updated</span></span><h3>OpenAPI and Swagger</h3><p>Import a specification from its URL and the collection remembers where it came from. Every time you open it, Vola downloads the document again in the background, by itself: new endpoints are added, your own changes are never touched, and endpoints that were removed are listed so you decide what to do with them.</p></div>
+      <div class="card reveal"><span class="state" aria-hidden="true"><span class="ring"></span><span class="word">Updated</span></span><h3>GraphQL schemas</h3><p>A module fetches its schema in the background the first time you open it, so completion and the assistant match the server. One button reloads it.</p></div>
+      <div class="card reveal"><span class="state" aria-hidden="true"><span class="ring"></span><span class="word">Updated</span></span><h3>Business Central</h3><p>Companies, API routes and <code>$metadata</code> are read from your own environment, not from a built‑in list. Publish a new extension API and it is there.</p></div>
     </div>
   </div>
 </section>
@@ -514,6 +522,16 @@
         t.style.setProperty('--mx', (e.clientX - r.left) + 'px'); t.style.setProperty('--my', (e.clientY - r.top) + 'px');
       });
     });
+    // "Up to date" cards: spinner for a random while, tick and "Updated", the word fades, a rest, and again.
+    function rnd(a, b) { return a + Math.random() * (b - a); }
+    document.querySelectorAll('.sync .state').forEach(function (st) {
+      if (still) { st.className = 'state rest'; return; }
+      function load() { st.className = 'state'; setTimeout(done, rnd(1200, 5200)); }
+      function done() { st.className = 'state done'; setTimeout(rest, rnd(1500, 2400)); }
+      function rest() { st.className = 'state rest'; setTimeout(load, rnd(2000, 5000)); }
+      setTimeout(done, rnd(500, 5000));
+    });
+
     var items = document.querySelectorAll('.reveal');
     if (!('IntersectionObserver' in window) || still) { items.forEach(function (x) { x.classList.add('in'); }); return; }
     var io = new IntersectionObserver(function (es) {
@@ -523,13 +541,20 @@
   })();
 </script>
 <script>
-  // Manual light / dark switch; the choice is remembered on this device.
+  // Light or dark follows the system; the button overrides it and that choice is remembered on this device.
   (function () {
     var root = document.documentElement, btn = document.getElementById('theme-btn');
+    var system = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
     function label() { btn.textContent = root.dataset.theme === 'dark' ? 'Light' : 'Dark'; }
+    function saved() { try { return localStorage.getItem('vola-theme'); } catch (e) { return null; } }
+    // The system's appearance decides, and a change of it is followed at once, unless a choice was made by hand.
+    function follow() { if (!saved() && system) { root.dataset.theme = system.matches ? 'dark' : 'light'; label(); } }
+    if (system) { system.addEventListener ? system.addEventListener('change', follow) : system.addListener(follow); }
     btn.addEventListener('click', function () {
       root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
-      try { localStorage.setItem('vola-theme', root.dataset.theme); } catch (e) {}
+      // Choosing what the system already shows goes back to following it.
+      var same = system && (root.dataset.theme === 'dark') === system.matches;
+      try { same ? localStorage.removeItem('vola-theme') : localStorage.setItem('vola-theme', root.dataset.theme); } catch (e) {}
       label();
     });
     label();
