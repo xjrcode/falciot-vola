@@ -23,6 +23,7 @@ struct MethodChooser: View {
     @State private var open = false
     @State private var hovered: String?
     @Environment(\.liquidGlass) private var glass
+    @Environment(\.colorScheme) private var scheme
 
     static func colorKey(_ name: String) -> String {
         if name == GraphQL.label { return "GQL" }
@@ -44,7 +45,9 @@ struct MethodChooser: View {
 
     @ViewBuilder
     private var key: some View {
+        // On the dark key the method's colour is lifted: the glass panel brightens what is on it, the flat key does not.
         let label = Text(verbatim: shown).fontWeight(.medium).foregroundStyle(methodColor(Self.colorKey(shown)))
+            .brightness(scheme == .dark && !glass ? 0.2 : 0)
         Button { open = true } label: { label }.buttonStyle(SurfaceKeyButtonStyle(indicator: .popUp, glass: glass))
     }
 
