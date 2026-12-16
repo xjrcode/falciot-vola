@@ -616,8 +616,14 @@ struct EnvironmentPicker: View {
             }
             .frame(maxHeight: 320)
             Divider()
-            Button { manage() } label: { Label("Gestionar entornos…", systemImage: "slider.horizontal.3") }
-                .buttonStyle(.borderless)
+            // A row as wide as the pop-over, as the environments above it: the whole width takes the click.
+            Button { manage() } label: {
+                Label("Gestionar entornos…", systemImage: "slider.horizontal.3")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 6).padding(.vertical, 5)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
         .padding(12)
         .frame(width: 300)
