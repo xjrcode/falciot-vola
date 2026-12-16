@@ -384,6 +384,17 @@ enum SelfTest {
             var sslSettings = RequestSettings(); sslSettings.validateSSL = "off"; sslReq.settings = sslSettings
             let sslBuilder = RequestBuilder(file: CollectionFile(), request: sslReq, ancestors: [], subEnvironment: nil, settings: AppSettings(), provider: nil)
             check((try? await sslBuilder.build(oauth: OAuth2Client()))?.validateSSL == false, "validación SSL desactivada en la petición")
+            let oa = { (id: String, secret: String, url: String) -> String in
+                let json = "{\"grantType\":\"client_credentials\",\"accessTokenUrl\":\"\(url)\",\"clientId\":\"\(id)\",\"clientSecret\":\"\(secret)\"}"
+                return (try? OrderedJSON.parse(json)).map { OAuth2Client.cacheKey("req_1", $0) } ?? ""
+            }
+            let t1 = "https://login.example.test/t1/token"
+            let k0 = oa("app", "s3cret-demo", t1)
+            let oaSame = k0 == oa("app", "s3cret-demo", t1) && k0.hasPrefix("req_1") && !k0.contains("s3cret-demo")
+            let oaOthers = k0 != oa("app", "other-demo", t1) && k0 != oa("app2", "s3cret-demo", t1)
+            let oaMoved = k0 != oa("app", "s3cret-demo", "https://login.example.test/t2/token")
+            check(oaSame && oaOthers && oaMoved,
+                  "OAuth 2.0: el token guardado es de la petición y de sus credenciales, sin el secreto en la clave")
             let enc = String(decoding: (try? JSONEncoder().encode(RequestSettings())) ?? Data(), as: UTF8.self)
             let encOff = String(decoding: (try? JSONEncoder().encode(sslSettings)) ?? Data(), as: UTF8.self)
             check(!enc.contains("validateSSL") && encOff.contains("validateSSL"), "validateSSL solo se guarda si cambia el ajuste general")

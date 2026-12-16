@@ -2,6 +2,14 @@
 
 What changed in each version of Vola. The section of the version being built is published as the notes of its release.
 
+## 1.6.2
+
+- OAuth 2.0: after changing the client, the secret, the scope or the token's URL, the next request asks for a new token instead of sending the one it had until it expired. This also holds for the discovery of a Business Central module and the schema of a GraphQL module.
+- Business Central: with a variable in the tenant, the environment or the company, each environment keeps its own companies and routes; switching environment no longer offers the companies of the previous one.
+- Business Central assistant: choosing another API while one is still loading no longer shows the first one's entities, nor leaves the list empty.
+- GraphQL modules: changing the URL while the schema is loading loads the schema of the new URL. Load Schema is off while a load runs.
+- Large GraphQL schemas are saved without holding the window.
+
 ## 1.6.1
 
 - The Settings window keeps one height, that of its General page, on every tab; Appearance, which has grown, scrolls inside it.

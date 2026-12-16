@@ -411,6 +411,8 @@ final class GQLSchemaStore {
     var errors: [String: String] = [:]
     @ObservationIgnored private var missing: Set<String> = []
     @ObservationIgnored private var reading: Set<String> = []
+    /// When each schema was saved, read from its file once (the views ask at every pass).
+    @ObservationIgnored private var dates: [String: Date] = [:]
 
     static var folder: URL {
         let u = Paths.support.appendingPathComponent("graphql-schemas", isDirectory: true)
@@ -424,7 +426,10 @@ final class GQLSchemaStore {
     }
 
     func date(_ key: String) -> Date? {
-        (try? FileManager.default.attributesOfItem(atPath: Self.file(key).path))?[.modificationDate] as? Date
+        if let d = dates[key] { return d }
+        let d = (try? FileManager.default.attributesOfItem(atPath: Self.file(key).path))?[.modificationDate] as? Date
+        if let d { dates[key] = d }
+        return d
     }
 
     /// The schema held for `key`; reads the saved copy the first time, off the main thread.
@@ -451,7 +456,10 @@ final class GQLSchemaStore {
         schemas[key] = schema
         missing.remove(key)
         errors[key] = nil
-        try? response.write(to: Self.file(key), options: .atomic)
+        dates[key] = Date()
+        // Several megabytes at times: written off the main actor.
+        let file = Self.file(key)
+        Task.detached(priority: .utility) { try? response.write(to: file, options: .atomic) }
     }
 
     /// A schema kept under an earlier key (before modules: the collection and the request's URL) is copied to `key`
@@ -515,10 +523,19 @@ extension AppModel {
     /// "Load Schema" on a module's page: the module's own connection (`moduleBuilder`).
     func loadModuleSchema(_ moduleID: String, quiet: Bool = false) async {
         guard let d = doc(containing: moduleID), let m = folder(moduleID), let b = moduleBuilder(moduleID) else { return }
-        await loadSchema(key: moduleSchemaKey(d, m), builder: b, sendID: moduleID, quiet: quiet)
+        // The schema is the module's whatever its URL: an answer from the URL it had when the load began is not
+        // kept once the URL is another, and the schema is asked for again at the new one.
+        let url = m.module?.url
+        let key = moduleSchemaKey(d, m)
+        guard !gqlSchemas.loading.contains(key) else { return }
+        await loadSchema(key: key, builder: b, sendID: moduleID, quiet: quiet) { [weak self] in self?.folder(moduleID)?.module?.url == url }
+        if let now = folder(moduleID)?.module?.url, now != url, !now.trimmingCharacters(in: .whitespaces).isEmpty {
+            await loadModuleSchema(moduleID, quiet: quiet)
+        }
     }
 
-    private func loadSchema(key: String, builder b: RequestBuilder, sendID requestID: String, quiet: Bool) async {
+    private func loadSchema(key: String, builder b: RequestBuilder, sendID requestID: String, quiet: Bool,
+                            still: @MainActor () -> Bool = { true }) async {
         guard !gqlSchemas.loading.contains(key) else { return }
         gqlSchemas.loading.insert(key)
         defer { gqlSchemas.loading.remove(key) }
@@ -531,6 +548,7 @@ extension AppModel {
         do {
             let p = try await probe.build(oauth: oauth)
             let (res, _) = await HTTPClient.send(p, requestID: requestID + "#schema") { _ in }
+            guard still() else { return }
             if let e = res.error { gqlSchemas.errors[key] = e; return }
             let body = res.body
             let parsed = await Task.detached { () -> (GQLSchema?, String?) in

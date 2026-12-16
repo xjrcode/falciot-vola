@@ -95,7 +95,8 @@ struct ModuleHeader: View {
                 }
                 Spacer()
                 Button("Cargar esquema") { Task { await model.loadModuleSchema(folderID) } }
-                    .disabled(url.wrappedValue.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(url.wrappedValue.trimmingCharacters(in: .whitespaces).isEmpty
+                              || (model.doc(containing: folderID).map { model.gqlSchemas.loading.contains(model.moduleSchemaKey($0, folder)) } ?? false))
                     .help("Pide el esquema al servidor con la URL, la autenticación y las cabeceras del módulo")
             }
         }

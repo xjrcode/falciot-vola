@@ -60,7 +60,11 @@ extension AppModel {
     /// root starts afresh).
     func bcStateKey(_ moduleID: String) -> String? {
         guard let d = doc(containing: moduleID), let m = folder(moduleID)?.module else { return nil }
-        return d.id + "|bc|" + moduleID + "|" + BusinessCentral.root(m)
+        // With a variable in the settings the root as written is the same in every environment: the active one is
+        // part of the key, so one environment's companies are never offered in another.
+        let vars = BusinessCentral.variables(m).map(\.value).joined(separator: "|")
+        let env = vars.contains("{{") || vars.contains("{%") ? "|" + (activeSubEnvironment(for: d)?.meta?.id ?? activeSubEnvironment(for: d)?.name ?? "") : ""
+        return d.id + "|bc|" + moduleID + "|" + BusinessCentral.root(m) + env
     }
 
     /// A request of the module's own connection to `path` (after the root): the module's variables, and the
@@ -171,6 +175,8 @@ extension AppModel {
         bcStore.loading.insert(key)
         defer { bcStore.loading.remove(key) }
         let f = await bcFetch(moduleID, path: family.path + "/$metadata", accept: "application/xml")
+        // Given up (another family was chosen, the window closed): not an error of this family's.
+        if Task.isCancelled { return nil }
         if let problem = Self.bcProblem(f) { bcStore.metadataErrors[key] = problem; return nil }
         let body = f.body
         let parsed = await Task.detached { CSDL.parse(body) }.value

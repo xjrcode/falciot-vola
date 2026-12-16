@@ -60,7 +60,8 @@ struct BCModuleHeader: View {
             // Shown as it is sent: variables in the settings resolved with the active environment (nothing is sent).
             .task(id: BusinessCentral.root(m) + "|" + key) {
                 guard BusinessCentral.root(m).contains("{{") else { resolvedRoot = nil; return }
-                resolvedRoot = await model.bcResolvedRoot(folderID)
+                let root = await model.bcResolvedRoot(folderID)
+                if !Task.isCancelled { resolvedRoot = root }
             }
             HStack(spacing: 8) {
                 BCStatus(store: model.bcStore, stateKey: key, companyID: m.companyId ?? "")
@@ -421,13 +422,19 @@ struct BCAssistant: View {
 
     private func loadMetadata(again: Bool) async {
         guard let id = moduleID else { return }
+        // The family this load is for: an answer that comes after another family was chosen is not that one's.
+        let asked = family
         if !again { select(nil) }
         metadata = nil
-        metaKey = await model.bcMetadataKey(id, family)
-        if let key = metaKey, !again, let c = model.bcStore.metadata[key] { metadata = c; preselect(); return }
+        let key = await model.bcMetadataKey(id, asked)
+        guard family == asked, !Task.isCancelled else { return }
+        metaKey = key
+        if let key, !again, let c = model.bcStore.metadata[key] { metadata = c; preselect(); return }
         // A read-only run (pictures) never sends: what is in memory is all there is.
         guard !model.readOnly else { return }
-        metadata = await model.loadBusinessCentralMetadata(id, family, again: again)
+        let loaded = await model.loadBusinessCentralMetadata(id, asked, again: again)
+        guard family == asked, !Task.isCancelled else { return }
+        metadata = loaded
         preselect()
     }
 

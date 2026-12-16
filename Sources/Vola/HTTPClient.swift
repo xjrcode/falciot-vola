@@ -1,5 +1,6 @@
 import Foundation
 import UniformTypeIdentifiers
+import CryptoKit
 
 struct HeaderPair: Codable, Equatable, Hashable {
     var name: String
@@ -728,7 +729,21 @@ final class OAuth2Client: @unchecked Sendable {
     private var cache: [String: (token: String, refresh: String?, expires: Date?)] = [:]
     private let lock = NSLock()
 
-    func clear(_ requestID: String) { lock.lock(); cache[requestID] = nil; lock.unlock() }
+    func clear(_ requestID: String) {
+        lock.lock(); defer { lock.unlock() }
+        for k in cache.keys where k == requestID || k.hasPrefix(requestID + "\u{1}") { cache[k] = nil }
+    }
+
+    /// The key a token is kept under: the request, and what the token was asked with (a digest, in memory only).
+    /// Other credentials, another tenant in the token's URL or another scope is another token: the one kept for
+    /// the request's earlier settings is never sent with the new ones, nor to another server.
+    static func cacheKey(_ requestID: String, _ auth: JSONValue) -> String {
+        let fields = ["grantType", "accessTokenUrl", "clientId", "clientSecret", "scope", "audience", "resource", "username", "password",
+                      "refreshToken", "credentialsInBody"]
+        let text = fields.map { k in auth[k]?.string ?? auth[k]?.bool.map(String.init) ?? "" }.joined(separator: "\u{0}")
+        let digest = SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+        return requestID + "\u{1}" + digest
+    }
 
     // Synchronous helpers: NSLock must not be locked directly from an async function.
     private func cached(_ requestID: String) -> (token: String, refresh: String?, expires: Date?)? {
@@ -742,6 +757,7 @@ final class OAuth2Client: @unchecked Sendable {
 
     func token(for auth: JSONValue, requestID: String, validateSSL: Bool) async throws -> (String?, [String]) {
         var notes: [String] = []
+        let requestID = Self.cacheKey(requestID, auth)
         let cached = cached(requestID)
         if let c = cached, c.expires.map({ $0 > Date() }) ?? true {
             return (c.token, [L("* OAuth 2.0: token en memoria reutilizado")])
