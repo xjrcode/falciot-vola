@@ -2,6 +2,14 @@
 
 What changed in each version of Vola. The section of the version being built is published as the notes of its release.
 
+## 1.6.0
+
+- **Liquid Glass, as an option.** Settings › Appearance › Glass panels draws the request and response bands and the tab column as floating glass panels, with glass lists in the Business Central assistant and the environments sheet. Off by default.
+- **Business Central in the method menu.** Chosen on a request inside a Business Central module, it opens the assistant and fills that request in; elsewhere it makes a module around the request, ready for its tenant, environment and company.
+- The method opens in a panel of the app's own, like the collection and environment choosers: every name keeps its colour and can be read on the highlighted row.
+- The method's name is easier to read in dark mode.
+- In the environment chooser, Manage Environments… takes the whole width of the row.
+
 ## 1.5.0
 
 - **Business Central modules.** File › New Business Central Module (also in the sidebar's + menu) makes a folder that holds the connection to one Business Central environment: the tenant, the environment, the company and the credentials (OAuth 2.0 client credentials with Microsoft Entra, already set up: only the client id and secret are left to fill in). The requests inside are ordinary requests that use the module's variables, so changing the environment or the company on the module's page changes all of them. Sub-folders can go inside it, and requests can move in and out.

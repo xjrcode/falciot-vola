@@ -7,7 +7,7 @@ cd "$(dirname "$0")"
 swift build -c release --disable-keychain --disable-netrc
 # The version: shown in About, and the one updates compare (MECHANICS.md, "Updates"): change it to publish an update.
 # BUILD, the build number (the release workflow's run number), is shown in About and is never offered as an update.
-VERSION="${VERSION:-1.5.0}"
+VERSION="${VERSION:-1.6.0}"
 BUILD="${BUILD:-3}"
 # APP=build/dev/Vola.app ./build-app.sh builds a second copy, leaving a running build/Vola.app alone.
 APP="${APP:-build/Vola.app}"
