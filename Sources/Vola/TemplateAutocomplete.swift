@@ -371,6 +371,57 @@ enum TemplateCompletionCatalog {
         return fields + paths + functions
     }
 
+    /// Every path of a JSON body as a JSONPath filter over all the elements of its arrays (`$.data[*].id`). Arrays are
+    /// described by their first element; values that look like credentials are never shown.
+    static func jsonPathItems(_ root: JSONValue) -> [TemplateCompletionItem] {
+        var out: [TemplateCompletionItem] = []
+        func add(_ path: String, _ v: JSONValue, secret: Bool, depth: Int) {
+            guard out.count < 600 else { return }
+            let shown: String
+            switch v {
+            case .object(let o): shown = "{ \(o.count) }"
+            case .array(let a): shown = "[ \(a.count) ]"
+            case .string(let s): shown = secret ? "••••••" : preview(s)
+            case .null: shown = "null"
+            default: shown = secret ? "••••••" : (v.string ?? "")
+            }
+            if path != "$" { out.append(TemplateCompletionItem(kind: .link, label: path, detail: shown, body: path)) }
+            guard depth < 6 else { return }
+            switch v {
+            case .object(let o):
+                for kv in o where !kv.key.contains("'") {
+                    let plain = kv.key.unicodeScalars.allSatisfy { $0.isASCII && ($0.properties.isAlphabetic || ("0"..."9").contains($0) || $0 == "_") }
+                        && kv.key.unicodeScalars.first.map { !("0"..."9").contains($0) } == true
+                    add(path + (plain ? "." + kv.key : "['" + kv.key + "']"), kv.value, secret: secret || looksSecret(kv.key), depth: depth + 1)
+                }
+            case .array(let a):
+                if let first = a.first { add(path + "[*]", first, secret: secret, depth: depth + 1) }
+            default: break
+            }
+        }
+        add("$", root, secret: false, depth: 0)
+        return out
+    }
+
+    /// The items with their array steps written the way the token already writes them: the paths are made for every
+    /// element (`marker`: `[*]` or `[]`), and whoever typed `[0]` or `[3]` is offered the same fields under it.
+    static func following(_ items: [TemplateCompletionItem], token: String, marker: String) -> [TemplateCompletionItem] {
+        guard let re = try? NSRegularExpression(pattern: #"\[(\d+|\*|)\]"#) else { return items }
+        let ns = token as NSString
+        let typed = re.matches(in: token, range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range) }
+        guard typed.contains(where: { $0 != marker }) else { return items }
+        return items.map { item in
+            let parts = item.label.components(separatedBy: marker)
+            guard parts.count > 1 else { return item }
+            var label = parts[0]
+            for (k, part) in parts.dropFirst().enumerated() { label += (k < typed.count ? typed[k] : marker) + part }
+            var copy = item
+            copy.label = label
+            copy.body = label
+            return copy
+        }
+    }
+
     /// What the response filter can take at the caret: with a JSONPath (the text starts with `$`) its paths, replacing
     /// the whole text; else the jq names for the token before the caret. nil inside a jq string.
     static func filterSuggestions(text: String, caret: Int, jq: [TemplateCompletionItem], jsonPath: [TemplateCompletionItem])
@@ -382,7 +433,8 @@ enum TemplateCompletionCatalog {
             var first = 0
             while first < ns.length, ns.character(at: first) == 0x20 { first += 1 }
             guard caret >= first else { return nil }
-            return (NSRange(location: first, length: caret - first), jsonPath)
+            let range = NSRange(location: first, length: caret - first)
+            return (range, following(jsonPath, token: ns.substring(with: range), marker: "[*]"))
         }
         var quotes = 0
         for i in 0..<caret where ns.character(at: i) == 0x22 { quotes += 1 }
@@ -394,7 +446,8 @@ enum TemplateCompletionCatalog {
             guard word || c == 0x2E || c == 0x5B || c == 0x5D else { break }
             start -= 1
         }
-        return (NSRange(location: start, length: caret - start), jq)
+        let range = NSRange(location: start, length: caret - start)
+        return (range, following(jq, token: ns.substring(with: range), marker: "[]"))
     }
 }
 
@@ -413,7 +466,7 @@ final class ResponseFilterWords {
                     self.id = response.id
                     let json = try? OrderedJSON.parse(response.bodyText)
                     self.jq = json.map { TemplateCompletionCatalog.jqItems($0) } ?? []
-                    self.jsonPath = json.map { TemplateCompletionCatalog.pathItems($0, jq: false) } ?? []
+                    self.jsonPath = json.map { TemplateCompletionCatalog.jsonPathItems($0) } ?? []
                 }
                 return TemplateCompletionCatalog.filterSuggestions(text: text, caret: caret, jq: self.jq, jsonPath: self.jsonPath)
             }

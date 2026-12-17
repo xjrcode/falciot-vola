@@ -674,7 +674,7 @@ enum SelfTestBusinessCentral {
     static func filterChecks(_ check: (Bool, String) -> Void) {
         let body = #"{"count": 2, "value": [{"id": 1, "name": "Ada", "api_token": "s3cret", "address": {"city": "Vic"}}, {"id": 2}], "odd key": true}"#
         guard let json = try? OrderedJSON.parse(body) else { check(false, "filter completion: the body"); return }
-        let jq = TemplateCompletionCatalog.jqItems(json) { $0 }, path = TemplateCompletionCatalog.pathItems(json, jq: false)
+        let jq = TemplateCompletionCatalog.jqItems(json) { $0 }, path = TemplateCompletionCatalog.jsonPathItems(json)
         let labels = jq.map(\.label)
         check(labels.prefix(7) == [".count", ".value", ".id", ".name", ".api_token", ".address", ".city"] && labels.contains(".[\"odd key\"]")
               && labels.contains(".value[]") && labels.contains(".value[].address.city") && labels.contains("select")
@@ -686,6 +686,12 @@ enum SelfTestBusinessCentral {
                 .map { ($0.range, TemplateCompletionCatalog.filter($0.items, query: (text as NSString).substring(with: $0.range)).first?.label) }
         }
         let step = at(".value[] | .na"), whole = at(".value[].add"), jsonPath = at("$.value[0].na"), call = at(".value[] | sel")
+        let every = TemplateCompletionCatalog.filterSuggestions(text: "$.value[*].", caret: 11, jq: jq, jsonPath: path)
+            .map { TemplateCompletionCatalog.filter($0.items, query: "$.value[*].").map(\.label) } ?? []
+        check(path.map(\.label).prefix(3) == ["$.count", "$.value", "$.value[*]"] && every.prefix(2) == ["$.value[*].id", "$.value[*].name"]
+              && every.contains("$.value[*].address.city") && at("$.value[1].addr")?.first == "$.value[1].address" && at(".value[0].na")?.first == ".value[0].name"
+              && path.first { $0.label == "$.value[*].api_token" }?.detail == "••••••" && path.contains { $0.label == "$['odd key']" },
+              "filter completion: the paths cover every element of an array, and an index already typed keeps being offered its fields (\(every.prefix(3)))")
         check(step?.range == NSRange(location: 11, length: 3) && step?.first == ".name" && whole?.range == NSRange(location: 0, length: 12)
               && whole?.first == ".value[].address" && jsonPath?.range == NSRange(location: 0, length: 13) && jsonPath?.first == "$.value[0].name"
               && call?.first == "select" && at(".value[] | select(.name == \"Ad") == nil,
