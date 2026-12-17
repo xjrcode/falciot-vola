@@ -4,7 +4,7 @@ What changed in each version of Vola. The section of the version being built is 
 
 ## 1.6.5
 
-- **A new look, shared with Falciot Niu.** Vola no longer has an accent colour: icons, selected rows, tabs and controls are grey, and colour is kept for what means something (methods, status, warnings) and for each window's main button. Buttons, links and section selectors are the same in both apps, and read the same in a background window and whatever the accent colour of your Mac.
+- **A new look, shared with Falciot Niu.** Vola no longer has an accent colour: icons, selected rows, tabs and controls are grey, and colour is kept for what means something (methods, status, warnings, JSON and filters) and for each window's main button. Buttons, links and section selectors are the same in both apps, and read the same in a background window and whatever the accent colour of your Mac.
 - Business Central: the values of `$filter`, `$orderby`, `$select` and `$expand` now suggest the fields of the entity the request addresses, taken from its `$metadata`. The list opens while you type and on Control+Space, follows relations (`paymentTerm/…`), and in `$filter` also offers the operators and functions.
 - The assistant's `$filter` and `$orderby` fields (and the `$filter` of an expanded relation) suggest the same fields.
 - Return now sends the request from any of its fields, also from a parameter or header value. A line break in those values is Option+Return (or Shift+Return, Control+Return).

@@ -6,7 +6,7 @@ import AppKit
 /// Vola's chrome is neutral grey, the same as Falciot Niu's (the two apps share one design), and every colour that
 /// matters is drawn by the app itself, so it does not depend on the accent chosen in System Settings nor on how a system control would draw it. Colour is kept for what
 /// carries meaning: the HTTP methods, the status code, the environments, groups, variables and tags in a template,
-/// warnings, errors and destructive actions, and typed values (`ValueColors`, through `CodeTheme`).
+/// warnings, errors and destructive actions, and the texts of JSON, code and filters (`CodeTheme`).
 ///
 /// Buttons: the area's default action is the one coloured button (`Palette.action`, a fixed blue, not the system accent,
 /// so it is the same in a background window and readable with any accent); every other push button a soft grey fill
@@ -54,19 +54,10 @@ enum Palette {
     }
 }
 
-/// The colours of values, the same as in Falciot Niu. Strings are the primary text colour (red reads as an error); the
-/// other types get calm, distinct colours, each at least 4.5:1 on the content and on the selection band, light and dark
-/// (checked by the self-test).
+/// The colour of a variable in a template, and what the suggestions and the pop-ups say about one. The colours of JSON,
+/// code and filters are `CodeTheme`'s.
 enum ValueColors {
-    static let string = NSColor.labelColor
-    static let number = Palette.dynamic(0x1A55B0, 0x86B8F4)
-    static let bool = Palette.dynamic(0x6B3FA0, 0xC9B3FF)
-    static let null = Palette.dynamic(0x5B5B60, 0xB4B4BA)
-    static let objectId = Palette.dynamic(0x0B6B66, 0x66CCC3)
-    static let date = Palette.dynamic(0x8A5300, 0xE6B868)
-    static let key = Palette.dynamic(0x45576A, 0xAEBCCB)
-    /// A variable in a template, and what the suggestions and the pop-ups say about one.
-    static let variable = number
+    static let variable = Palette.dynamic(0x1A55B0, 0x86B8F4)
 }
 
 extension EnvironmentValues {
