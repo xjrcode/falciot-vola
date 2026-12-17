@@ -26,22 +26,26 @@ struct SidebarSurface: ViewModifier {
             .scrollContentBackground(floating || translucent ? .hidden : .automatic)
             .padding([.horizontal, .bottom], floating ? Self.inset : 0)
             .background {
-                if floating {
-                    ZStack {
-                        Self.gap
-                        Group {
-                            if translucent {
-                                BehindWindowMaterial(radius: Self.radius)
-                            } else {
-                                Color.clear.glassEffect(.regular, in: RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
+                // No clicks: it lies in front of the title bar's marker (`TitleBarArea`) and would take its double-click.
+                Group {
+                    if floating {
+                        ZStack {
+                            Self.gap
+                            Group {
+                                if translucent {
+                                    BehindWindowMaterial(radius: Self.radius)
+                                } else {
+                                    Color.clear.glassEffect(.regular, in: RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
+                                }
                             }
+                            .padding(Self.inset)
                         }
-                        .padding(Self.inset)
+                        .ignoresSafeArea()
+                    } else if translucent {
+                        BehindWindowMaterial(radius: 0).ignoresSafeArea()
                     }
-                    .ignoresSafeArea()
-                } else if translucent {
-                    BehindWindowMaterial(radius: 0).ignoresSafeArea()
                 }
+                .allowsHitTesting(false)
             }
             .overlay {
                 if floating {
