@@ -447,6 +447,9 @@ struct Folder: Codable, Equatable, Sendable {
     var scripts: Scripts?
     var authentication: JSONValue?
     var headers: [KV]?
+    /// Query parameters every request inside the folder sends (`RequestBuilder.inheritedParameters`). Written only
+    /// when set, right after `headers`, so a folder without them is written exactly as before.
+    var parameters: [KV]?
     var environment: JSONValue?
     var confidentialKeys: [String]?
 
@@ -456,7 +459,7 @@ struct Folder: Codable, Equatable, Sendable {
     /// A Business Central module (BusinessCentral.swift): its requests are plain HTTP requests that use its variables.
     var isBusinessCentralModule: Bool { module?.kind == FolderModule.businessCentral }
 
-    enum CodingKeys: String, CodingKey { case name, meta, module, children, scripts, authentication, headers, environment, confidentialKeys }
+    enum CodingKeys: String, CodingKey { case name, meta, module, children, scripts, authentication, headers, parameters, environment, confidentialKeys }
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -469,6 +472,7 @@ struct Folder: Codable, Equatable, Sendable {
         scripts = try c.decodeIfPresent(Scripts.self, forKey: .scripts)
         authentication = try c.decodeIfPresent(JSONValue.self, forKey: .authentication)
         headers = try c.decodeIfPresent([KV].self, forKey: .headers)
+        parameters = (try? c.decodeIfPresent([KV].self, forKey: .parameters)) ?? nil
         environment = try c.decodeIfPresent(JSONValue.self, forKey: .environment)
         confidentialKeys = try c.decodeIfPresent([String].self, forKey: .confidentialKeys)
     }

@@ -131,6 +131,37 @@ struct RequestBuilder: Sendable {
         return valid(workspace)
     }
 
+    /// A query parameter a folder above the request gives it, and whether the request sends it.
+    struct InheritedParameter: Equatable, Sendable {
+        var parameter: KV
+        /// The folder it comes from.
+        var folder: String
+        /// The request names a parameter of its own with the same name (ticked or not): that one counts, not this.
+        var replaced: Bool
+    }
+
+    /// The parameters the folders above give the request, outermost folder first. One name is given once: a folder
+    /// further in replaces what a folder further out says. A parameter of the request's own with the same name
+    /// replaces the inherited one, also when it is unticked (which is how one request leaves it out).
+    static func inheritedParameters(request: Request, ancestors: [Folder]) -> [InheritedParameter] {
+        func key(_ k: KV) -> String { k.name.trimmingCharacters(in: .whitespaces) }
+        let own = Set((request.parameters ?? []).map(key))
+        var out: [InheritedParameter] = []
+        for f in ancestors {
+            for p in f.parameters ?? [] where p.enabled && !key(p).isEmpty {
+                out.removeAll { key($0.parameter) == key(p) }
+                out.append(InheritedParameter(parameter: p, folder: f.name, replaced: own.contains(key(p))))
+            }
+        }
+        return out
+    }
+
+    /// The parameters sent, in order: the inherited ones the request does not replace, then its own ticked ones.
+    func sentParameters() -> [KV] {
+        Self.inheritedParameters(request: request, ancestors: ancestors).filter { !$0.replaced }.map(\.parameter)
+            + (request.parameters ?? []).filter { $0.enabled }
+    }
+
     func mergedHeaders() -> [HeaderPair] {
         var values: [String: String] = [:]
         var original: [String: String] = [:]
@@ -155,7 +186,7 @@ struct RequestBuilder: Sendable {
         r.request = RequestTagContext(
             name: request.name,
             parents: ancestors.reversed().map { $0.name } + [file.displayName],
-            parameters: (request.parameters ?? []).filter { $0.enabled },
+            parameters: sentParameters(),
             headers: (request.headers ?? []).filter { $0.enabled },
             cookies: file.cookieJar?.cookies ?? [],
             url: { renderer in
@@ -179,7 +210,7 @@ struct RequestBuilder: Sendable {
         if !url.contains("://") { url = "http://" + url }
 
         var query: [(String, String)] = []
-        for p in request.parameters ?? [] where p.enabled && !p.name.isEmpty {
+        for p in sentParameters() where !p.name.isEmpty {
             // Line breaks and indentation in a value are layout only: they never reach the URL.
             query.append((try await r.render(p.name), try await r.render(QueryFormat.compact(p.value))))
         }

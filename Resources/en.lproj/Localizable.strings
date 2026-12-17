@@ -909,3 +909,7 @@
 "El $metadata de %@ no describe lo que indica la URL." = "The $metadata of %@ does not describe what the URL addresses.";
 "Rutas" = "Paths";
 "Funciones" = "Functions";
+"Heredados" = "Inherited";
+"Parámetros de consulta que envían todas las peticiones de esta carpeta. Una petición con un parámetro del mismo nombre usa el suyo." = "Query parameters sent by every request in this folder. A request with a parameter of the same name uses its own.";
+"Esta petición envía su propio valor" = "This request sends its own value";
+"Enviar o no en esta petición" = "Send it or not in this request";

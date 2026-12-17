@@ -1,4 +1,5 @@
 import AppKit
+import Yams
 
 /// Business Central modules (BusinessCentral.swift): URLs per family, key formatting, the company key, `$metadata`
 /// (the APIs' entity sets, the web services' company containment, actions, aliases, read-only properties), the
@@ -163,6 +164,7 @@ enum SelfTestBusinessCentral {
         await assistantChecks(check)
         await completionChecks(check)
         filterChecks(check)
+        await inheritedParameterChecks(check)
         await fileChecks(dir, check)
         moveChecks(check)
         await discoveryChecks(dir, check)
@@ -696,6 +698,40 @@ enum SelfTestBusinessCentral {
               && whole?.first == ".value[].address" && jsonPath?.range == NSRange(location: 0, length: 13) && jsonPath?.first == "$.value[0].name"
               && call?.first == "select" && at(".value[] | select(.name == \"Ad") == nil,
               "filter completion: the token before the caret is completed (a step after a pipe, a whole path, a function), a JSONPath as a whole, nothing inside a string")
+    }
+
+    /// Query parameters given by the folders above a request (a module is a folder).
+    @MainActor
+    static func inheritedParameterChecks(_ check: (Bool, String) -> Void) async {
+        func off(_ n: String, _ v: String) -> KV { var k = KV(name: n, value: v); k.disabled = true; return k }
+        var outer = Folder(); outer.name = "Outer"
+        outer.parameters = [KV(name: "$schemaversion", value: "1.0"), KV(name: "tenant", value: "a"), off("off", "x")]
+        var inner = Folder(); inner.name = "Inner"
+        inner.parameters = [KV(name: " tenant ", value: "b"), KV(name: "$top", value: "{{ _.n }}")]
+        var r = Request(); r.url = "https://shop.example.com/api/v2.0/things"
+        r.parameters = [KV(name: "$top", value: "5"), off("$schemaversion", "2.0"), KV(name: "page", value: "1")]
+        let given = RequestBuilder.inheritedParameters(request: r, ancestors: [outer, inner])
+        check(given.map { $0.parameter.name + "=" + $0.parameter.value + "@" + $0.folder + ($0.replaced ? "!" : "") }
+                == ["$schemaversion=1.0@Outer!", " tenant =b@Inner", "$top={{ _.n }}@Inner!"],
+              "inherited parameters: the folders' ticked ones, the inner folder's over the outer's, replaced by the request's own of the same name even when unticked")
+        var file = CollectionFile()
+        file.environments?.data = .object([KeyVal(key: "n", value: .string("9"))])
+        let b = RequestBuilder(file: file, request: r, ancestors: [outer, inner], subEnvironment: nil, settings: AppSettings(), provider: nil)
+        let sent = (try? await b.renderURLAndQuery(b.makeRenderer(sideEffects: false)))?.query.map { $0.0 + "=" + $0.1 } ?? []
+        var plain = r; plain.parameters = nil
+        let pb = RequestBuilder(file: file, request: plain, ancestors: [outer, inner], subEnvironment: nil, settings: AppSettings(), provider: nil)
+        let all = (try? await pb.renderURLAndQuery(pb.makeRenderer(sideEffects: false)))?.query.map { $0.0 + "=" + $0.1 } ?? []
+        check(sent == [" tenant =b", "$top=5", "page=1"] && all == ["$schemaversion=1.0", " tenant =b", "$top=9"],
+              "inherited parameters: sent before the request's own, with templates rendered; an unticked own one of the same name leaves the inherited one out (\(sent) \(all))")
+        var c = CollectionFile(); c.collection = [.folder(outer)]
+        let text = (try? YAMLEncoder().encode(c)) ?? ""
+        let back = (try? YAMLDecoder().decode(CollectionFile.self, from: text))?.collection?.first
+        var bare = Folder(); bare.name = "Bare"
+        var c2 = CollectionFile(); c2.collection = [.folder(bare)]
+        if case .folder(let f)? = back {
+            check(f.parameters == outer.parameters && !((try? YAMLEncoder().encode(c2)) ?? "parameters").contains("parameters"),
+                  "inherited parameters: kept in the file with the folder; a folder without them is written as before")
+        } else { check(false, "inherited parameters: the file round trip") }
     }
 
     static func localizationChecks(_ check: (Bool, String) -> Void) {

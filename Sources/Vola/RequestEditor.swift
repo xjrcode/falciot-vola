@@ -235,6 +235,7 @@ struct ParamsTab: View {
             KeyValueEditor(pairs: nonOptional($req.parameters), multilineValues: true, bulkSlot: "params",
                            valueWords: odata.map { t in { name in model.odataWords(t, parameter: name) } })
                 .task(id: wanted ? odata?.key : nil) { if wanted, let odata { await model.loadODataMetadata(odata) } }
+            inherited
             let names = pathParamNames(req.url)
             if !names.isEmpty {
                 Divider()
@@ -251,6 +252,40 @@ struct ParamsTab: View {
                         }))
                     }
                 }
+            }
+        }
+    }
+}
+
+extension ParamsTab {
+    /// What the folders above give this request: each one ticked while it is sent. Unticking writes the request a
+    /// parameter of its own with that name, unticked (it then shows above, where it can be given another value);
+    /// ticking again takes those unticked ones away.
+    @ViewBuilder
+    fileprivate var inherited: some View {
+        let anc = model.doc(containing: req.id).flatMap { ($0.file.collection ?? []).ancestors(of: req.id) } ?? []
+        let list = RequestBuilder.inheritedParameters(request: req, ancestors: anc)
+        if !list.isEmpty {
+            Divider()
+            Text("Heredados").font(.headline)
+            ForEach(list, id: \.parameter.id) { p in
+                let name = p.parameter.name.trimmingCharacters(in: .whitespaces)
+                let ownTicked = (req.parameters ?? []).contains { $0.enabled && $0.name.trimmingCharacters(in: .whitespaces) == name }
+                HStack {
+                    Toggle("", isOn: Binding(get: { !p.replaced }, set: { on in
+                        var own = req.parameters ?? []
+                        if on { own.removeAll { !$0.enabled && $0.name.trimmingCharacters(in: .whitespaces) == name } }
+                        else { var off = KV(name: name, value: p.parameter.value); off.disabled = true; own.append(off) }
+                        req.parameters = own.isEmpty ? nil : own
+                    }))
+                    .toggleStyle(.checkbox).labelsHidden().disabled(ownTicked)
+                    .help(ownTicked ? "Esta petición envía su propio valor" : "Enviar o no en esta petición")
+                    Text(p.parameter.name).font(MonoFont.ui())
+                    Text(QueryFormat.compact(p.parameter.value)).font(MonoFont.ui()).foregroundStyle(.secondary).lineLimit(1)
+                    Spacer()
+                    Text(p.folder).font(.caption).foregroundStyle(.tertiary)
+                }
+                .opacity(p.replaced ? 0.55 : 1)
             }
         }
     }
@@ -572,12 +607,12 @@ struct FolderEditor: View {
             if isModule || isBC {
                 if isBC { BCModuleHeader(folderID: folderID, folder: f) } else { ModuleHeader(folderID: folderID, folder: f) }
                 Picker("", selection: $view.folderTab) {
-                    Text("Autenticación").tag(2); Text("Cabeceras").tag(1); Text("Variables del módulo").tag(0); Text("Notas").tag(3)
+                    Text("Autenticación").tag(2); Text("Cabeceras").tag(1); Text("Parámetros").tag(4); Text("Variables del módulo").tag(0); Text("Notas").tag(3)
                 }
                 .pickerStyle(.segmented).labelsHidden()
             } else {
                 Picker("", selection: $view.folderTab) {
-                    Text("Variables de carpeta").tag(0); Text("Cabeceras").tag(1); Text("Autenticación").tag(2); Text("Notas").tag(3)
+                    Text("Variables de carpeta").tag(0); Text("Cabeceras").tag(1); Text("Parámetros").tag(4); Text("Autenticación").tag(2); Text("Notas").tag(3)
                 }
                 .pickerStyle(.segmented).labelsHidden()
             }
@@ -605,6 +640,10 @@ struct FolderEditor: View {
                 KeyValueEditor(pairs: nonOptional(f.headers), namePlaceholder: L("Cabecera"), multilineValues: true, bulkSlot: "headers")
             case 2:
                 AuthEditor(auth: f.authentication, allowInherit: true)
+            case 4:
+                Text("Parámetros de consulta que envían todas las peticiones de esta carpeta. Una petición con un parámetro del mismo nombre usa el suyo.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                KeyValueEditor(pairs: nonOptional(f.parameters), multilineValues: true, bulkSlot: "params")
             default:
                 CodeTextView(text: Binding(get: { f.wrappedValue.meta.description ?? "" }, set: { f.wrappedValue.meta.description = $0.isEmpty ? nil : $0 }))
                     .frame(minHeight: 160)

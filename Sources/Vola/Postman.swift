@@ -432,14 +432,14 @@ enum Postman {
         return obj([("mode", .string("raw")), ("raw", .string(toPostman(t))), ("options", obj([("raw", obj([("language", .string(language))]))]))])
     }
 
-    private static func itemsOut(_ list: [Item], inherited: [KV], dropped: inout [String: Int]) -> [JSONValue] {
+    private static func itemsOut(_ list: [Item], inherited: [KV], above: [Folder] = [], dropped: inout [String: Int]) -> [JSONValue] {
         var out: [JSONValue] = []
         for it in list.sortedForDisplay {
             switch it {
             case .folder(let f):
                 var o = obj([("name", .string(f.name))])
                 if let d = f.meta.description, !d.isEmpty { o["description"] = .string(d) }
-                o["item"] = .array(itemsOut(f.children ?? [], inherited: inherited + (f.headers ?? []).filter { $0.enabled }, dropped: &dropped))
+                o["item"] = .array(itemsOut(f.children ?? [], inherited: inherited + (f.headers ?? []).filter { $0.enabled }, above: above + [f], dropped: &dropped))
                 if let a = authOut(f.authentication, dropped: &dropped) { o["auth"] = a }
                 if let e = eventsOut(f.scripts) { o["event"] = e }
                 if !(f.environment?.objectPairs.isEmpty ?? true) { dropped[L("variables de carpeta"), default: 0] += 1 }
@@ -452,7 +452,11 @@ enum Postman {
                 let own = Set((r.headers ?? []).map { $0.name.lowercased() })
                 q["header"] = pairsOut(inherited.filter { !own.contains($0.name.lowercased()) } + (r.headers ?? []))
                 if let b = bodyOut(r.body) { q["body"] = b }
-                q["url"] = urlOut(r)
+                // Nor parameters on folders: the ones the request inherits and does not replace go into it too.
+                var sent = r
+                let given = RequestBuilder.inheritedParameters(request: r, ancestors: above).filter { !$0.replaced }.map(\.parameter)
+                if !given.isEmpty { sent.parameters = given + (r.parameters ?? []) }
+                q["url"] = urlOut(sent)
                 if let a = authOut(r.authentication, dropped: &dropped) { q["auth"] = a }
                 if let d = r.meta.description, !d.isEmpty { q["description"] = .string(d) }
                 o["request"] = q
