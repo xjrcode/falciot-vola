@@ -223,10 +223,17 @@ func pathParamNames(_ url: String) -> [String] {
 
 struct ParamsTab: View {
     @Binding var req: Request
+    @Environment(AppModel.self) private var model
     var body: some View {
+        // In a Business Central module the values of `$filter`, `$orderby`, `$select` and `$expand` offer the fields
+        // of what the URL addresses, once its `$metadata` is in memory (asked for here when some option is used).
+        let odata = model.odataTarget(requestID: req.id, url: req.url)
+        let wanted = odata != nil && (req.parameters ?? []).contains { ODataCompletion.isOption($0.name) }
         VStack(alignment: .leading, spacing: 12) {
             Text("Parámetros de consulta").font(.headline)
-            KeyValueEditor(pairs: nonOptional($req.parameters), multilineValues: true, bulkSlot: "params")
+            KeyValueEditor(pairs: nonOptional($req.parameters), multilineValues: true, bulkSlot: "params",
+                           valueWords: odata.map { t in { name in model.odataWords(t, parameter: name) } })
+                .task(id: wanted ? odata?.key : nil) { if wanted, let odata { await model.loadODataMetadata(odata) } }
             let names = pathParamNames(req.url)
             if !names.isEmpty {
                 Divider()

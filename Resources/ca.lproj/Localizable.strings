@@ -900,3 +900,6 @@
 "%@ recibidos" = "%@ rebuts";
 "Tiempo de espera (ms)" = "Temps d'espera (ms)";
 "Milisegundos que esta petición espera la respuesta. 0 = sin límite. Vacío: el de los ajustes generales." = "Mil·lisegons que aquesta petició espera la resposta. 0 = sense límit. Buit: el dels ajustos generals.";
+"Campos" = "Camps";
+"Relaciones" = "Entitats relacionades";
+"Operadores y funciones" = "Operadors i funcions";

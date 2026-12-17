@@ -340,6 +340,8 @@ struct KeyValueEditor: View {
     var multilineValues = false
     /// Where the bulk mode is kept in the tab's view state, so the tab shows it as it was left. nil: this view's own.
     var bulkSlot: String? = nil
+    /// Suggestions for a value, by the name beside it (the fields an OData option can name).
+    var valueWords: ((String) -> TemplateWords?)? = nil
     @Environment(\.tabViewState) private var tabState
     @State private var ownBulk = false
     @State private var bulkText = ""
@@ -439,7 +441,7 @@ struct KeyValueEditor: View {
                     }
                 }
             } else {
-                TemplateField(valuePlaceholder, text: kv.value, multiline: multilineValues)
+                TemplateField(valuePlaceholder, text: kv.value, multiline: multilineValues).words(valueWords?(kv.wrappedValue.name))
             }
             if allowFiles {
                 Picker("", selection: Binding(get: { kv.wrappedValue.type == "file" ? "file" : "text" }, set: { kv.wrappedValue.type = $0 == "file" ? "file" : nil })) {

@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// Business Central modules (BusinessCentral.swift): URLs per family, key formatting, the company key, `$metadata`
 /// (the APIs' entity sets, the web services' company containment, actions, aliases, read-only properties), the
@@ -161,6 +161,7 @@ enum SelfTestBusinessCentral {
         metadataChecks(check)
         variableChecks(check)
         await assistantChecks(check)
+        await completionChecks(check)
         await fileChecks(dir, check)
         moveChecks(check)
         await discoveryChecks(dir, check)
@@ -497,6 +498,18 @@ enum SelfTestBusinessCentral {
         let cached = await m.loadBusinessCentralMetadata("fld_bcmodule01", .standard("v2.0"))
         check(meta?.entitySets.count == 4 && cached == meta && m.bcStore.calls == calls && asked.last == saasRoot + "/api/v2.0/$metadata",
               "business central discovery: $metadata asked for once, read and kept in memory")
+        let listURL = "{{ _.bc_root }}/api/v2.0/companies({{ _.bc_company_id }})/customers"
+        let target = m.odataTarget(requestID: "req_bclist001", url: listURL)
+        let offered = m.odataWords(target, parameter: "$filter")?.find("num", 3)?.items.map(\.label) ?? []
+        let beta = m.odataTarget(requestID: "req_bclist001", url: "{{ _.bc_root }}/api/beta/companies({{ _.bc_company_id }})/customers")
+        check(target?.family == .standard("v2.0") && target?.segments == ["companies", "customers"] && offered.contains("number") && offered.contains("eq")
+              && m.odataWords(target, parameter: "$top") == nil && m.odataWords(target, parameter: " $Select ") != nil
+              && m.odataWords(beta, parameter: "$filter") == nil && m.odataTarget(requestID: "req_health001", url: listURL) == nil
+              && m.odataTarget(requestID: "req_bclist001", url: "https://shop.example.com/health") == nil,
+              "business central completion: a module's request offers the fields of what its URL addresses once the family's $metadata is in memory; another family, another parameter or a request outside the module, nothing")
+        let before = m.bcStore.calls
+        if let target { await m.loadODataMetadata(target) }
+        check(m.bcStore.calls == before, "business central completion: metadata already in memory is not asked for again")
         let failed = await m.loadBusinessCentralMetadata("fld_bcmodule01", .webServices)
         let mkey = await m.bcMetadataKey("fld_bcmodule01", .webServices) ?? ""
         let problem = m.bcStore.metadataErrors[mkey] ?? ""
@@ -556,11 +569,97 @@ enum SelfTestBusinessCentral {
     // MARK: translations
 
     /// Every text of the Business Central files (and the menu items elsewhere) has an English and a Catalan translation.
+    // MARK: field names in the query options
+
+    @MainActor
+    static func completionChecks(_ check: (Bool, String) -> Void) async {
+        guard let api = CSDL.parse(Data(apiMetadata.utf8)), let web = CSDL.parse(Data(webMetadata.utf8)),
+              let customer = api.entityType("Example.Books.customer") else { check(false, "business central completion: metadata"); return }
+        let standard = ODataCompletion.resource("{{ _.bc_root }}/api/v2.0/companies({{ _.bc_company_id }})/customers?$top=1")
+        let custom = ODataCompletion.resource("https://bc.example.com/x/api/acme/books/v1.0/companies(1)/loans('a/b')/lines")
+        let services = ODataCompletion.resource("{{ _.bc_root }}/ODataV4/Company('{{ _.bc_company_key }}')/Book_List")
+        check(standard?.family == .standard("v2.0") && standard?.segments == ["companies", "customers"]
+              && custom?.family == .custom("acme/books/v1.0") && custom?.segments == ["companies", "loans", "lines"]
+              && services?.family == .webServices && services?.segments == ["Company", "Book_List"]
+              && ODataCompletion.resource("https://shop.example.com/health") == nil && ODataCompletion.resource("{{ _.bc_root }}/api/acme") == nil,
+              "business central completion: a URL gives its family and its segments without keys (a slash inside a key is not a segment)")
+        check(ODataCompletion.entityType(["companies", "customers"], in: api)?.name == "customer"
+              && ODataCompletion.entityType(["customers", "salesOrders", "$count"], in: api)?.name == "salesOrder"
+              && ODataCompletion.entityType(["Company", "Book_List"], in: web)?.name == "Book_List"
+              && ODataCompletion.entityType(["companies", "customers", "Example.Books.ship"], in: api) == nil
+              && ODataCompletion.entityType([], in: api) == nil,
+              "business central completion: the segments lead to an entity type through entity sets and navigation properties; an action or an unknown name to none")
+        func offer(_ option: String, _ text: String) -> (range: NSRange, labels: [String])? {
+            ODataCompletion.suggestions(option: option, text: text, caret: (text as NSString).length, type: customer, csdl: api) { $0 }
+                .map { ($0.range, $0.items.map(\.label)) }
+        }
+        let filter = offer("$filter", "blocked eq true and dis")
+        let best = ODataCompletion.suggestions(option: "$filter", text: "dis", caret: 3, type: customer, csdl: api).map { TemplateCompletionCatalog.filter($0.items, query: "dis") }
+        check(filter?.range == NSRange(location: 20, length: 3) && filter?.labels.prefix(3) == ["address", "blocked", "creditLimit"]
+              && filter?.labels.contains("paymentTerm/") == true && filter?.labels.contains("salesOrders/") == false
+              && filter?.labels.contains("eq") == true && filter?.labels.contains("contains") == true && best?.first?.label == "displayName",
+              "business central completion: $filter offers the entity's fields in order, the single-valued relations to follow, the operators and the functions")
+        let nested = offer("$filter", "paymentTerm/du")
+        check(nested?.range == NSRange(location: 12, length: 2) && nested?.labels == ["code", "dueDays"] && offer("$filter", "salesOrder/x") == nil,
+              "business central completion: after `relation/` the fields are those of the related entity")
+        check(offer("$filter", "displayName eq 'Boo") == nil && offer("$filter", "creditLimit gt 20") == nil
+              && offer("$filter", "lastModifiedDateTime ge 2026-01-02T10") == nil && offer("$filter", "displayName eq 'a' and nu") != nil,
+              "business central completion: nothing is offered inside a text or a number, and it is again after the text closes")
+        let expand = offer("$expand", ""), select = offer("$select", "number,di"), order = offer("$orderby", "number d")
+        check(expand?.labels == ["paymentTerm", "salesOrders"] && select?.range == NSRange(location: 7, length: 2) && select?.labels.contains("eq") == false
+              && select?.labels.contains("paymentTerm/") == false && order?.labels.contains("desc") == true && order?.labels.contains("eq") == false
+              && offer("$top", "5") == nil && offer("filter", "nu") == nil,
+              "business central completion: $expand offers the relations, $select the fields alone, $orderby the fields and the directions; other parameters nothing")
+        // The real controller on a text view in a window that is never shown: typing opens the list, a complete word hides it.
+        let flow: [String] = {
+            var seen: [String] = []
+            let (storage, container) = PillTextView.textKit1Stack(containerSize: NSSize(width: 400, height: 1000), widthTracksTextView: true)
+            let tv = PillTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 40), textContainer: container)
+            tv.ownedStorage = storage
+            tv.configurePlainCode(font: .monospacedSystemFont(ofSize: 12, weight: .regular))
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 40), styleMask: [.titled], backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            window.contentView = tv
+            tv.enableTemplateCompletion { nil }
+            let words = ODataCompletion.words(option: "$filter", type: customer, csdl: api)
+            tv.setWordCompletion { text, caret in words?.find(text, caret) }
+            guard let c = tv.completion else { return ["no controller"] }
+            func type(_ s: String) { for ch in s { tv.insertText(String(ch), replacementRange: tv.selectedRange()) } }
+            type("nu")
+            seen.append(c.openLabels.joined(separator: "|"))                 // not asked for: nothing by itself
+            c.wordsWhileTyping = true
+            type("m")
+            seen.append(c.openLabels.joined(separator: "|"))
+            seen.append(c.pick(label: "number") ? tv.string : "not offered")
+            type(" e")
+            seen.append(c.openLabels.prefix(2).joined(separator: "|") + (c.openLabels.contains("eq") ? "|eq" : ""))
+            type("q")
+            seen.append(c.openLabels.isEmpty ? "closed" : "open")
+            type(" 'nu")
+            seen.append(c.openLabels.isEmpty ? "closed" : "open")
+            type("' and paymentTerm/")
+            c.openManually()
+            seen.append(c.openLabels.joined(separator: "|"))
+            c.pick(label: "dueDays")
+            seen.append(tv.string)
+            type(" zz")
+            seen.append(c.openLabels.isEmpty ? "closed" : "open")
+            c.openManually()
+            seen.append(c.openLabels.isEmpty && c.isVisible == false ? "asked" : c.openLabels.joined(separator: "|"))
+            c.close()
+            window.close()
+            return seen
+        }()
+        let expected = ["", "number", "number", "email|address|eq", "closed", "closed", "code|dueDays", "number eq 'nu' and paymentTerm/dueDays", "closed", "asked"]
+        check(flow == expected, "business central completion: the list opens while a field is typed, hides when the word is complete or nothing matches, and follows a relation (\(flow))")
+    }
+
     static func localizationChecks(_ check: (Bool, String) -> Void) {
         guard let root = SelfTest.sourceRoot else { check(false, "business central idiomas: the source tree"); return }
         let en = SelfTest.localizationTable("en"), ca = SelfTest.localizationTable("ca")
         var keys: Set<String> = ["Nuevo módulo Business Central", "Nuevo módulo Business Central aquí", "Asistente Business Central…",
                                  "Recargar empresas y rutas", "Módulo Business Central", "Un módulo no puede ir dentro de otro módulo.",
+                                 "Campos", "Relaciones", "Operadores y funciones",
                                  "Una carpeta con módulos no puede ir dentro de otro módulo.",
                                  "bc_root, bc_tenant, bc_environment, bc_company_id, bc_company_name y bc_company_key las escribe el módulo a partir de sus ajustes: cámbialas arriba."]
         let pattern = #"(?:\bL|Text|Button|Toggle|Label|TextField|Picker|DisclosureGroup|\.help)\("((?:[^"\\]|\\.)*)""#

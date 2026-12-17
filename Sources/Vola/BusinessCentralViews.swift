@@ -361,8 +361,8 @@ struct BCAssistant: View {
             }
             if op == .list {
                 BCSection(L("Consulta")) {
-                    queryField("$filter", L("p. ej. displayName eq 'Bookshop'"), $filter)
-                    queryField("$orderby", L("p. ej. number desc"), $orderby)
+                    queryField("$filter", L("p. ej. displayName eq 'Bookshop'"), $filter, words: words("$filter"))
+                    queryField("$orderby", L("p. ej. number desc"), $orderby, words: words("$orderby"))
                     queryField("$top", "50", $top)
                 }
             }
@@ -386,11 +386,17 @@ struct BCAssistant: View {
         }
     }
 
-    private func queryField(_ label: String, _ placeholder: String, _ text: Binding<String>) -> some View {
+    private func queryField(_ label: String, _ placeholder: String, _ text: Binding<String>, words: TemplateWords? = nil) -> some View {
         HStack {
             Text(verbatim: label).font(MonoFont.ui(-1)).frame(width: 80, alignment: .trailing)
-            TextField(placeholder, text: text).textFieldStyle(.roundedBorder).font(MonoFont.ui(-1))
+            TemplateField(placeholder, text: text).words(words)
         }
+    }
+
+    /// The fields of the chosen entity, offered while one of its query options is written.
+    private func words(_ option: String) -> TemplateWords? {
+        guard let t = entityType, let m = metadata else { return nil }
+        return ODataCompletion.words(option: option, type: t, csdl: m)
     }
 
     private func placeholderKey(_ type: String) -> String {
@@ -599,8 +605,8 @@ struct BCExpandPicker: View {
                 if n.type.hasPrefix("Collection(") {
                     HStack {
                         Text(verbatim: "$filter").font(MonoFont.ui(-1)).frame(width: 60, alignment: .trailing)
-                        TextField("", text: Binding(get: { options[p]?.filter ?? "" }, set: { (v: String) in options[p]?.filter = v }))
-                            .textFieldStyle(.roundedBorder).font(MonoFont.ui(-1))
+                        TemplateField("", text: Binding(get: { options[p]?.filter ?? "" }, set: { (v: String) in options[p]?.filter = v }))
+                            .words(metadata.flatMap { ODataCompletion.words(option: "$filter", type: t, csdl: $0) })
                     }
                 }
                 if !props.isEmpty {

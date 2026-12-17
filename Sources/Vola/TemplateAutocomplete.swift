@@ -326,6 +326,9 @@ final class TemplateCompletionController: NSObject, NSTableViewDataSource, NSTab
     /// Language of the edited text, asked on a manual opening outside template delimiters: what can be written at
     /// the caret (text, caret in UTF-16). nil or no items: the template list is shown as usual.
     var wordProvider: ((String, Int) -> (range: NSRange, items: [TemplateCompletionItem])?)?
+    /// The language's list also opens by itself while a word is typed, and goes when nothing matches or the word is
+    /// already one of its choices (so Return and Tab keep their own meaning once a name is complete).
+    var wordsWhileTyping = false
 
     private enum Opener { case variable, tag }
     private struct Context {
@@ -336,6 +339,7 @@ final class TemplateCompletionController: NSObject, NSTableViewDataSource, NSTab
         var isArgument = false   // inside a quoted argument of `{% response %}`: the list hides when nothing matches
         var hint: String? = nil  // what that argument is, above its choices
         var keepOpenWhenEmpty = false   // the hint explains why there is nothing to choose (no stored response yet…)
+        var typed = false        // opened by typing a word (`wordsWhileTyping`): hides instead of saying nothing matches
     }
 
     /// A line of the table: a caption (section name, argument hint) or an item.
@@ -416,7 +420,25 @@ final class TemplateCompletionController: NSObject, NSTableViewDataSource, NSTab
         let last2 = (tv.string as NSString).substring(with: NSRange(location: sel.location - 2, length: 2))
         if last2 == "{{" || last2 == "{%" { open(manual: false); return }
         // A quote that opens an argument of `{% response %}`.
-        if last2.hasSuffix("'") || last2.hasSuffix("\""), currentContext(allowWord: false)?.isArgument == true { open(manual: false) }
+        if last2.hasSuffix("'") || last2.hasSuffix("\""), currentContext(allowWord: false)?.isArgument == true { open(manual: false); return }
+        if wordsWhileTyping { openTyped() }
+    }
+
+    /// A word of the language was just typed outside any template: its choices, when some match.
+    private func openTyped() {
+        guard let tv = textView, tv.window != nil, currentContext(allowWord: false) == nil else { return }
+        let caret = tv.selectedRange().location
+        guard let found = wordProvider?(tv.string, caret), found.range.length > 0, !found.items.isEmpty else { return }
+        context = Context(range: found.range, query: (tv.string as NSString).substring(with: found.range), opener: nil, pool: found.items, typed: true)
+        reload()
+        if hidesTyped() { close(); return }
+        show()
+    }
+
+    /// A list opened by typing has nothing to add: no match, or the word is already one of the choices.
+    private func hidesTyped() -> Bool {
+        guard let ctx = context, ctx.typed else { return false }
+        return items.isEmpty || items.contains { $0.label == ctx.query }
     }
 
     @objc private func selectionChanged() {
@@ -441,11 +463,15 @@ final class TemplateCompletionController: NSObject, NSTableViewDataSource, NSTab
 
     /// Re-reads the context after an edit or caret move; closes when the caret left it.
     private func update() {
-        guard let old = context, let ctx = currentContext(allowWord: old.opener == nil),
+        guard let old = context, var ctx = currentContext(allowWord: old.opener == nil),
               ctx.isArgument || (ctx.range.location == old.range.location && ctx.opener == old.opener) else { close(); return }
+        // The language has nothing to say here any more: a list it opened by itself does not turn into the variables'.
+        if old.typed, ctx.pool == nil || ctx.range.length == 0 { close(); return }
+        ctx.typed = old.typed
         context = ctx
         reload()
         if ctx.isArgument && items.isEmpty && !ctx.keepOpenWhenEmpty { close(); return }
+        if hidesTyped() { close(); return }
         show()
     }
 
@@ -566,7 +592,7 @@ final class TemplateCompletionController: NSObject, NSTableViewDataSource, NSTab
             pool = TemplateCompletionCatalog.variableItems(variablesProvider()) + TemplateCompletionCatalog.tagItems
         }
         items = TemplateCompletionCatalog.filter(pool, query: ctx.query)
-        if ctx.pool == nil { items = TemplateCompletionCatalog.grouped(items) }
+        if ctx.pool == nil || items.contains(where: { !$0.group.isEmpty }) { items = TemplateCompletionCatalog.grouped(items) }
         rows = []
         if let h = ctx.hint { rows.append(.caption(h, items.isEmpty ? .note : .hint)) }
         var section: String?

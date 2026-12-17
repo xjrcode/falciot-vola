@@ -900,3 +900,6 @@
 "%@ recibidos" = "%@ received";
 "Tiempo de espera (ms)" = "Timeout (ms)";
 "Milisegundos que esta petición espera la respuesta. 0 = sin límite. Vacío: el de los ajustes generales." = "Milliseconds this request waits for the response. 0 = no limit. Empty: the one in the general settings.";
+"Campos" = "Fields";
+"Relaciones" = "Related entities";
+"Operadores y funciones" = "Operators and functions";

@@ -596,6 +596,7 @@ struct TemplateFieldRepresentable: NSViewRepresentable {
     var revealed = false
     var multiline = false
     var newlines = true
+    var words: TemplateWords? = nil
     var onSubmit: (() -> Void)?
     var onFocusChange: (Bool) -> Void
     var onHeightChange: (CGFloat) -> Void = { _ in }
@@ -614,6 +615,8 @@ struct TemplateFieldRepresentable: NSViewRepresentable {
         v.newlines = newlines
         v.multiline = multiline
         tv.enableTemplateCompletion { [weak c] in c?.variables ?? c?.parent.completionVariables }
+        tv.setWordCompletion { [weak c] text, caret in c?.parent.words?.find(text, caret) }
+        tv.completion?.wordsWhileTyping = words?.whileTyping ?? false
         c.refresh(tv, variables: variables)
         return v
     }
@@ -623,6 +626,7 @@ struct TemplateFieldRepresentable: NSViewRepresentable {
         c.parent = self
         let tv = v.textView
         tv.placeholder = placeholder
+        tv.completion?.wordsWhileTyping = words?.whileTyping ?? false
         let maskChanged = tv.isSecret != secret || tv.isRevealed != revealed
         tv.isSecret = secret
         tv.isRevealed = revealed
@@ -745,6 +749,8 @@ struct TemplateField: View {
     var multiline = false
     /// With `multiline`: false keeps the value on one logical line that only wraps (the URL); Return submits.
     var newlines = true
+    /// A language's suggestions for what is written outside the templates (an OData option's field names).
+    var words: TemplateWords? = nil
     @Environment(\.templateVariables) private var variables
     @Environment(\.templateCompletionVariables) private var completionVariables
     @Environment(\.onChromeSurface) private var onSurface
@@ -759,6 +765,12 @@ struct TemplateField: View {
         self.onSubmit = onSubmit
         self.secret = secret
         self.revealed = revealed
+    }
+
+    func words(_ w: TemplateWords?) -> TemplateField {
+        var copy = self
+        copy.words = w
+        return copy
     }
 
     /// Height of a native bezeled text field with the same font, so the field lines up with its neighbours.
@@ -778,7 +790,7 @@ struct TemplateField: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
         TemplateFieldRepresentable(text: $text, placeholder: placeholder, variables: variables, completionVariables: completionVariables,
-                                   secret: secret, revealed: revealed, multiline: multiline, newlines: newlines, onSubmit: onSubmit,
+                                   secret: secret, revealed: revealed, multiline: multiline, newlines: newlines, words: words, onSubmit: onSubmit,
                                    onFocusChange: { focused = $0 }, onHeightChange: { if height != $0 { height = $0 } })
             .frame(height: multiline ? height : TemplateField.height)
             .frame(maxWidth: .infinity)

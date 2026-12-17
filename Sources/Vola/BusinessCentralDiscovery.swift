@@ -55,6 +55,10 @@ final class BCStore {
         states[key] = s
     }
     func setMetadata(_ key: String, _ c: CSDL) { metadata[key] = c; metadataErrors[key] = nil }
+    /// The same documents by module and family (`AppModel.bcFamilyKey`): what a request's fields are offered from,
+    /// found without resolving a URL.
+    private(set) var familyMetadata: [String: CSDL] = [:]
+    func setFamilyMetadata(_ key: String, _ c: CSDL) { if familyMetadata[key] != c { familyMetadata[key] = c } }
 }
 
 extension AppModel {
@@ -205,7 +209,11 @@ extension AppModel {
     @discardableResult
     func loadBusinessCentralMetadata(_ moduleID: String, _ family: BusinessCentral.Family, again: Bool = false) async -> CSDL? {
         guard let key = await bcMetadataKey(moduleID, family) else { return nil }
-        if !again, let c = bcStore.metadata[key] { return c }
+        let familyKey = bcFamilyKey(moduleID, family)
+        if !again, let c = bcStore.metadata[key] {
+            if let familyKey { bcStore.setFamilyMetadata(familyKey, c) }
+            return c
+        }
         guard !bcStore.loading.contains(key) else { return nil }
         bcStore.loading.insert(key)
         defer { bcStore.loading.remove(key) }
@@ -217,6 +225,7 @@ extension AppModel {
         let parsed = await Task.detached { CSDL.parse(body) }.value
         guard let parsed else { bcStore.metadataErrors[key] = L("La respuesta no es un documento $metadata (CSDL)."); return nil }
         bcStore.setMetadata(key, parsed)
+        if let familyKey { bcStore.setFamilyMetadata(familyKey, parsed) }
         return parsed
     }
 
