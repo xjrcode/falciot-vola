@@ -914,3 +914,10 @@
 "Esta petición envía su propio valor" = "This request sends its own value";
 "Enviar o no en esta petición" = "Send it or not in this request";
 "Fechas" = "Dates";
+"Valores" = "Values";
+"igual a" = "equal to";
+"distinto de" = "not equal to";
+"mayor que" = "greater than";
+"mayor o igual que" = "greater than or equal to";
+"menor que" = "less than";
+"menor o igual que" = "less than or equal to";

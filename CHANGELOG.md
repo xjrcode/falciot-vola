@@ -12,8 +12,9 @@ What changed in each version of Vola. The section of the version being built is 
 - Fixed the focus ring of the first parameter or header, which was cut off at the top.
 - A folder or a module can give its requests query parameters, as it gives them headers (a Business Central module's `$schemaversion`, say): the request's Parameters tab lists the inherited ones, each of which can be left out of that request.
 - The filters are coloured as they are typed: the response filter (jq and JSONPath) and the OData options of a Business Central request.
-- In an OData `$filter`: `today`, `yesterday`, `tomorrow` and `now` write the date after a date field's comparison; an operator is found by its plain words (`equal` finds `eq`); fields, operators and functions have their own badge; and the list asked for with Control+Space offers the variables and tags again, after the fields.
+- In an OData `$filter`: `today`, `yesterday`, `tomorrow` and `now` write the date after a date field's comparison; an operator is found by its plain words (`equal` finds `eq`); `true` and `false` are offered for a yes/no field; fields, functions and each operator have their own badge; and the list asked for with Control+Space offers the variables and tags again, after the fields.
 - Fixed the list of suggestions covering the text when a value grew by a line.
+- Fixed a second caret staying in a field after leaving it with Tab.
 
 ## 1.6.4
 

@@ -145,12 +145,12 @@ enum ODataCompletion {
         return current
     }
 
-    /// Each operator, its sign and the plain words that also find it (`equal` → `eq`).
-    private static let operators: [(String, String, String)] = [
-        ("eq", "=", "equal equals igual"), ("ne", "≠", "not equal distinct different diferent distinto"),
-        ("gt", ">", "greater than mayor major"), ("ge", "≥", "greater or equal mayor major igual"),
-        ("lt", "<", "less than menor"), ("le", "≤", "less or equal menor igual"),
-        ("and", "", ""), ("or", "", ""), ("not", "", ""), ("in", "", "")]
+    /// Each operator, its sign (its badge in the list), what it says and the plain words that also find it (`equal` → `eq`).
+    private static let operators: [(name: String, sign: String, says: String, words: String)] = [
+        ("eq", "=", "igual a", "equal equals igual"), ("ne", "≠", "distinto de", "not equal distinct different diferent distinto"),
+        ("gt", ">", "mayor que", "greater than mayor major"), ("ge", "≥", "mayor o igual que", "greater or equal mayor major igual"),
+        ("lt", "<", "menor que", "less than menor"), ("le", "≤", "menor o igual que", "less or equal menor igual"),
+        ("and", "&", "", ""), ("or", "|", "", ""), ("not", "!", "", ""), ("in", "∈", "", "")]
     private static let comparisons: Set<String> = ["eq", "ne", "gt", "ge", "lt", "le"]
     private static let functions = ["contains", "startswith", "endswith", "tolower", "toupper"]
 
@@ -162,7 +162,7 @@ enum ODataCompletion {
     /// the caret leads to), and with them what the option's own language has (`$filter`: operators and functions;
     /// `$orderby`: the directions; `$expand`: the navigation properties instead). nil inside a text literal, in a
     /// number, and for any other option.
-    /// In a `$filter`, after a date field and its comparison (`createdAt ge |`), `today`, `yesterday`, `tomorrow` and
+    /// In a `$filter`, a comparison with a yes/no field offers `true` and `false`, and after a date field's (`createdAt ge |`) `today`, `yesterday`, `tomorrow` and
     /// `now` write the date: the day for a date, the instant that day starts here (or this one) for a date and time.
     static func suggestions(option: String, text: String, caret: Int, type: CSDL.EntityType, csdl: CSDL,
                             now: Date = Date(), calendar: Calendar = .current, _ tr: (String) -> String = L) -> Found? {
@@ -210,39 +210,58 @@ enum ODataCompletion {
                 }
             }
             if name == "$filter", path.isEmpty {
-                items += operators.map { TemplateCompletionItem(mark: .word, kind: .plain, label: $0.0, detail: $0.1, body: $0.0, keywords: $0.2, group: language) }
+                // After a comparison comes a value: the ones known for the field's type first, and no operator.
+                let compared = comparedType(before: start, in: ns, type: type, csdl: csdl)
+                if let compared {
+                    items = values(of: compared, now: now, calendar: calendar, tr) + items
+                } else {
+                    items += operators.map {
+                        TemplateCompletionItem(mark: .word, kind: .plain, label: $0.name, detail: $0.says.isEmpty ? "" : tr($0.says), body: $0.name,
+                                               keywords: $0.words, group: language, sign: $0.sign)
+                    }
+                }
                 items += functions.map {
                     TemplateCompletionItem(mark: .function, kind: .plain, label: $0, detail: $0 + "(…)", body: $0 + "(\(TemplateCompletionItem.selStart))", group: language)
                 }
-                items += dates(before: start, in: ns, type: type, csdl: csdl, now: now, calendar: calendar, group: tr("Fechas"))
             }
             if name == "$orderby", path.isEmpty {
-                items += ["asc", "desc"].map { TemplateCompletionItem(mark: .word, kind: .plain, label: $0, detail: "", body: $0, group: language) }
+                items += ["asc", "desc"].map { TemplateCompletionItem(mark: .word, kind: .plain, label: $0, detail: "", body: $0, group: language, sign: $0 == "asc" ? "↑" : "↓") }
             }
         }
         guard !items.isEmpty else { return nil }
         return (NSRange(location: start, length: caret - start), items)
     }
 
-    /// The dates offered where the word at `start` is compared with a date field (`field op |`): none anywhere else.
-    private static func dates(before start: Int, in ns: NSString, type: CSDL.EntityType, csdl: CSDL, now: Date, calendar: Calendar,
-                              group: String) -> [TemplateCompletionItem] {
+    /// The type of the field the word at `start` is compared with (`field op |`; "" when the field is not known);
+    /// nil where there is no comparison before it.
+    private static func comparedType(before start: Int, in ns: NSString, type: CSDL.EntityType, csdl: CSDL) -> String? {
         var i = start
         func skipSpaces() { while i > 0, ns.character(at: i - 1) == 0x20 || ns.character(at: i - 1) == 0x0A { i -= 1 } }
         skipSpaces()
         var end = i
         while i > 0, isWord(ns.character(at: i - 1)) { i -= 1 }
-        guard comparisons.contains(ns.substring(with: NSRange(location: i, length: end - i)).lowercased()) else { return [] }
+        guard comparisons.contains(ns.substring(with: NSRange(location: i, length: end - i)).lowercased()) else { return nil }
         skipSpaces()
         end = i
         while i > 0, isWord(ns.character(at: i - 1)) || ns.character(at: i - 1) == 0x2F { i -= 1 }
         let names = ns.substring(with: NSRange(location: i, length: end - i)).split(separator: "/").map(String.init)
         var current = type
         for p in names.dropLast() {
-            guard let nav = current.navigation.first(where: { $0.name == p }), let next = csdl.entityType(nav.type) else { return [] }
+            guard let nav = current.navigation.first(where: { $0.name == p }), let next = csdl.entityType(nav.type) else { return "" }
             current = next
         }
-        guard let field = current.properties.first(where: { $0.name == names.last }), field.type == "Edm.Date" || field.type == "Edm.DateTimeOffset" else { return [] }
+        return current.properties.first { $0.name == names.last }?.type ?? ""
+    }
+
+    /// The values offered for a field of `type`: the dates by name, or true and false. None for any other type.
+    private static func values(of type: String, now: Date, calendar: Calendar, _ tr: (String) -> String) -> [TemplateCompletionItem] {
+        if type == "Edm.Boolean" {
+            return [("true", "✓", "yes sí si"), ("false", "✗", "no")].map {
+                TemplateCompletionItem(mark: .value, kind: .plain, label: $0.0, detail: "Boolean", body: $0.0, keywords: $0.2, group: tr("Valores"), sign: $0.1)
+            }
+        }
+        guard type == "Edm.Date" || type == "Edm.DateTimeOffset" else { return [] }
+        let group = tr("Fechas")
         let day = calendar.startOfDay(for: now)
         func text(_ d: Date, time: Bool) -> String {
             let f = DateFormatter()
@@ -252,7 +271,7 @@ enum ODataCompletion {
             f.dateFormat = time ? "yyyy-MM-dd'T'HH:mm:ss'Z'" : "yyyy-MM-dd"
             return f.string(from: d)
         }
-        let time = field.type == "Edm.DateTimeOffset"
+        let time = type == "Edm.DateTimeOffset"
         var out: [(String, Date, String)] = [("today", day, "hoy avui"),
                                              ("yesterday", calendar.date(byAdding: .day, value: -1, to: day) ?? day, "ayer ahir"),
                                              ("tomorrow", calendar.date(byAdding: .day, value: 1, to: day) ?? day, "mañana demà")]

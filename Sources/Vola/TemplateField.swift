@@ -384,10 +384,12 @@ final class TemplateTextView: PillTextView {
     }
 
     override func resignFirstResponder() -> Bool {
+        // Like NSTextField when editing ends: drop the selection and show the start of the text. Before the focus goes:
+        // a selection set after it makes AppKit show the caret again, next to the one of the field that took the focus.
+        completion?.close()
+        setSelectedRange(NSRange(location: 0, length: 0))
         let ok = super.resignFirstResponder()
         if ok {
-            // Like NSTextField when editing ends: drop the selection and show the start of the text.
-            setSelectedRange(NSRange(location: 0, length: 0))
             scrollRangeToVisible(NSRange(location: 0, length: 0))
             onFocusChange?(false)
         }

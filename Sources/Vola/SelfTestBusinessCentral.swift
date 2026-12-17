@@ -165,6 +165,7 @@ enum SelfTestBusinessCentral {
         await completionChecks(check)
         filterChecks(check)
         syntaxChecks(check)
+        caretChecks(check)
         await inheritedParameterChecks(check)
         await fileChecks(dir, check)
         moveChecks(check)
@@ -606,7 +607,8 @@ enum SelfTestBusinessCentral {
         var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(secondsFromGMT: 7200) ?? .current
         let at = Date(timeIntervalSince1970: 1_773_135_000)        // 2026-03-10 09:30:00 UTC, 11:30 there
         let doc = CSDL.EntityType(name: "doc", namespace: "Example", properties: [
-            CSDL.Property(name: "createdAt", type: "Edm.DateTimeOffset"), CSDL.Property(name: "dueDate", type: "Edm.Date"), CSDL.Property(name: "title", type: "Edm.String")])
+            CSDL.Property(name: "createdAt", type: "Edm.DateTimeOffset"), CSDL.Property(name: "dueDate", type: "Edm.Date"), CSDL.Property(name: "title", type: "Edm.String"),
+            CSDL.Property(name: "locked", type: "Edm.Boolean")])
         func offered(_ text: String) -> [TemplateCompletionItem] {
             guard let f = ODataCompletion.suggestions(option: "$filter", text: text, caret: (text as NSString).length, type: doc, csdl: api, now: at, calendar: cal, { $0 }) else { return [] }
             return TemplateCompletionCatalog.filter(f.items, query: (text as NSString).substring(with: f.range))
@@ -615,6 +617,10 @@ enum SelfTestBusinessCentral {
         check(stamp.map { $0.label + "=" + $0.insertion.text } == ["today=2026-03-09T22:00:00Z"] && offered("createdAt le no").contains { $0.insertion.text == "2026-03-10T09:30:00Z" }
               && day.filter { $0.mark == .date }.map { $0.label + "=" + $0.body } == ["today=2026-03-10", "yesterday=2026-03-09", "tomorrow=2026-03-11"] && none.isEmpty,
               "business central completion: after a date field and its comparison, today, yesterday, tomorrow and now write the date (\(stamp.map(\.body)) \(day.map(\.label)))")
+        let yesNo = offered("locked eq "), signs = offered("title ").filter { $0.mark == .word }.map(\.sign)
+        check(yesNo.prefix(2).map(\.label) == ["true", "false"] && !yesNo.contains { $0.mark == .word || $0.mark == .date } && offered("locked eq to").allSatisfy { $0.mark == .function }
+              && signs == ["=", "≠", ">", "≥", "<", "≤", "&", "|", "!", "∈"],
+              "business central completion: a yes/no field is compared with true or false, no operator follows a comparison, and each operator has its own sign (\(yesNo.map(\.label)) \(signs))")
         let equal = offered("title equal").map(\.label), greater = offered("title great").map(\.label)
         check(equal.first == "eq" && greater == ["gt", "ge"] && offered("title e").first?.mark == .word && offered("ti").first?.mark == .field,
               "business central completion: an operator is found by its plain words too; fields, operators and functions are told apart (\(equal) \(greater))")
@@ -719,6 +725,27 @@ enum SelfTestBusinessCentral {
               "filter completion: the token before the caret is completed (a step after a pipe, a whole path, a function), a JSONPath as a whole, nothing inside a string")
     }
 
+    /// A field that loses the focus keeps no caret of its own. In a window off screen that only says it is key.
+    @MainActor
+    static func caretChecks(_ check: (Bool, String) -> Void) {
+        final class KeyWindow: NSWindow { override var isKeyWindow: Bool { true }; override var canBecomeKey: Bool { true } }
+        let w = KeyWindow(contentRect: NSRect(x: -5000, y: -5000, width: 300, height: 80), styleMask: [.borderless], backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false
+        let a = TemplateFieldView(frame: NSRect(x: 0, y: 40, width: 300, height: 24)), b = TemplateFieldView(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        for v in [a, b] { v.textView.string = "number eq"; w.contentView?.addSubview(v) }
+        func carets(_ v: NSView) -> Int { v.subviews.reduce(0) { $0 + ((($1 as? NSTextInsertionIndicator).map { !$0.isHidden && $0.displayMode != .hidden } ?? false) ? 1 : 0) + carets($1) } }
+        w.orderBack(nil)
+        w.makeFirstResponder(a.textView)
+        a.textView.setSelectedRange(NSRange(location: 9, length: 0))
+        RunLoop.main.run(until: Date() + 0.2)
+        let focused = carets(a)
+        w.makeFirstResponder(b.textView)
+        RunLoop.main.run(until: Date() + 0.2)
+        let left = carets(a)
+        check(focused == 1 && left == 0 && a.textView.selectedRange() == NSRange(location: 0, length: 0), "template field: the caret goes with the focus (\(focused) → \(left))")
+        w.close()
+    }
+
     /// The colours of a filter's text.
     static func syntaxChecks(_ check: (Bool, String) -> Void) {
         func kinds(_ spans: [FilterSyntax.Span], _ text: String) -> String {
@@ -786,7 +813,7 @@ enum SelfTestBusinessCentral {
         let en = SelfTest.localizationTable("en"), ca = SelfTest.localizationTable("ca")
         var keys: Set<String> = ["Nuevo módulo Business Central", "Nuevo módulo Business Central aquí", "Asistente Business Central…",
                                  "Recargar empresas y rutas", "Módulo Business Central", "Un módulo no puede ir dentro de otro módulo.",
-                                 "Campos", "Relaciones", "Operadores y funciones", "Rutas", "Funciones", "Fechas",
+                                 "Campos", "Relaciones", "Operadores y funciones", "Rutas", "Funciones", "Fechas", "Valores", "igual a", "distinto de", "mayor que", "mayor o igual que", "menor que", "menor o igual que",
                                  "Una carpeta con módulos no puede ir dentro de otro módulo.",
                                  "bc_root, bc_tenant, bc_environment, bc_company_id, bc_company_name y bc_company_key las escribe el módulo a partir de sus ajustes: cámbialas arriba."]
         let pattern = #"(?:\bL|Text|Button|Toggle|Label|TextField|Picker|DisclosureGroup|\.help)\("((?:[^"\\]|\\.)*)""#

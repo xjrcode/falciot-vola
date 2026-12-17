@@ -15,7 +15,7 @@ struct TemplateCompletionItem {
     /// What happens after inserting: reopen the list at the caret, or jump into the next quoted argument first.
     enum Next { case none, reopen, advance }
     /// What a language's item is, for its own badge in the list (the colours are the ones the field paints it with).
-    enum Mark { case field, path, word, function, date }
+    enum Mark { case field, path, word, function, date, value }
     var mark: Mark? = nil
     var kind: Kind
     var label: String            // what the list shows and what the filter matches
@@ -31,6 +31,8 @@ struct TemplateCompletionItem {
     var group = ""
     /// `{% response %}`: the list footer offers the help on response chaining.
     var chaining = false
+    /// The badge of an operator (`≥`, `&`…).
+    var sign = ""
 
     static let selStart: Character = "\u{1}"
     static let selEnd: Character = "\u{2}"
@@ -174,8 +176,14 @@ enum TemplateCompletionCatalog {
         guard !words.isEmpty else { return items }
         var first: [TemplateCompletionItem] = [], rest: [TemplateCompletionItem] = []
         for it in items {
-            let hay = (it.label + " " + (it.kind == .tag ? it.body + " " + it.info : "") + " " + it.keywords).lowercased()
-            guard words.allSatisfy({ hay.contains($0) }) else { continue }
+            if it.mark != nil {
+                // A language's item: the other words for it count from their start (`to` is not `distinto`).
+                let label = it.label.lowercased(), others = it.keywords.lowercased().split(separator: " ")
+                guard words.allSatisfy({ w in label.contains(w) || others.contains { $0.hasPrefix(w) } }) else { continue }
+            } else {
+                let hay = (it.label + " " + (it.kind == .tag ? it.body + " " + it.info : "") + " " + it.keywords).lowercased()
+                guard words.allSatisfy({ hay.contains($0) }) else { continue }
+            }
             if it.label.lowercased().hasPrefix(words[0]) { first.append(it) } else { rest.append(it) }
         }
         return first + rest
@@ -1093,9 +1101,10 @@ final class TemplateCompletionController: NSObject, NSTableViewDataSource, NSTab
         switch it.kind {
         case _ where it.mark == .field: badge = ("◆", CodeTheme.key)
         case _ where it.mark == .path: badge = ("→", CodeTheme.key)
-        case _ where it.mark == .word: badge = ("=", CodeTheme.keyword)
+        case _ where it.mark == .word: badge = (it.sign.isEmpty ? "=" : it.sign, CodeTheme.keyword)
         case _ where it.mark == .function: badge = ("ƒ", CodeTheme.attribute)
         case _ where it.mark == .date: badge = ("#", CodeTheme.number)
+        case _ where it.mark == .value: badge = (it.sign, CodeTheme.keyword)
         case .variable: badge = ("𝑥", .brandText)
         case .tag: badge = (it.chaining ? "↩" : "ƒ", .systemPurple)
         case .plain: badge = ("◆", .systemTeal)
