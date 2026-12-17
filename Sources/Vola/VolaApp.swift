@@ -189,6 +189,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // `sidebar-scroll`: frame times while the sidebar scrolls (SidebarScrollScene.swift); in front, on screen.
             await SidebarScrollScene.run(main)
             return
+        case "date-card":
+            // `date-card`: the card of the first date in the response's body, as the pointer resting on it shows it.
+            func code(_ v: NSView) -> FoldingTextView? { (v as? FoldingTextView) ?? v.subviews.lazy.compactMap { code($0) }.first }
+            if let w = main, let root = w.contentView, let tv = code(root), let lm = tv.layoutManager, let tc = tv.textContainer {
+                let text = tv.string as NSString
+                for k in 0..<min(text.length, 20_000) {
+                    guard let d = DateHint.date(in: text, at: k) else { continue }
+                    let r = lm.boundingRect(forGlyphRange: lm.glyphRange(forCharacterRange: d.range, actualCharacterRange: nil), in: tc)
+                        .offsetBy(dx: tv.textContainerOrigin.x, dy: tv.textContainerOrigin.y)
+                    DateHintPanel.shared.showForPicture(d.moment, at: w.convertToScreen(tv.convert(r, to: nil)), in: w)
+                    break
+                }
+            }
         case "about":
             // `about`: the standard About window.
             Self.showAbout()

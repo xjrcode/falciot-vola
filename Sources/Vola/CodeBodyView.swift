@@ -136,6 +136,7 @@ struct CodeBodyView: NSViewRepresentable {
 
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: CodeFoldController) {
         coordinator.remember(scrolledTo: scroll.contentView.bounds.minY)
+        (scroll.documentView as? FoldingTextView)?.dates?.retire()
     }
 }
 
@@ -194,6 +195,7 @@ final class CodeFoldController {
         let tv = FoldingTextView(frame: NSRect(origin: .zero, size: size), textContainer: tc)
         tv.ownedStorage = storage
         tv.controller = self
+        tv.dates = CodeDateHover(view: tv)
         tv.minSize = NSSize(width: 0, height: size.height)
         tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         tv.isVerticallyResizable = true
@@ -326,6 +328,7 @@ final class CodeFoldController {
 
     private func renderAll(keepingTopLine top: Int?) {
         guard let doc = document, let storage = textView?.textStorage else { return }
+        textView?.dates?.retire()
         rebuildRows()
         let content = hasCollapsedRows ? renderRows(0..<rowLine.count) : doc.attributed
         // Emptying first is much faster: replacing a text of many short attribute runs in one go took seconds
@@ -509,6 +512,8 @@ final class FoldingTextView: NSTextView {
     /// TextKit 1: the storage owns the layout manager, so someone has to own the storage.
     var ownedStorage: NSTextStorage?
     weak var controller: CodeFoldController?
+    /// The card of the date under the pointer.
+    var dates: CodeDateHover?
 
     /// ⌘C over collapsed rows copies the full text they stand for, not the placeholder.
     override func copy(_ sender: Any?) {

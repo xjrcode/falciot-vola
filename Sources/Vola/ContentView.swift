@@ -105,6 +105,10 @@ struct ContentView: View {
     @State private var sidebarSelection: Set<Selection> = []
     /// Left edge of the detail in the window; near zero when the sidebar is closed.
     @State private var detailMinX: CGFloat = 400
+    /// Whether the sidebar is shown, set by its toggle and by View › Show or Hide Sidebar; kept between runs.
+    @State private var columns: NavigationSplitViewVisibility =
+        uiDemo == nil && UserDefaults.standard.bool(forKey: sidebarHiddenKey) ? .detailOnly : .all
+    private static let sidebarHiddenKey = "sidebarHidden"
     /// Width of the vertical tab column, set by dragging its right edge.
     @AppStorage("verticalTabsWidth") private var tabColumnWidth = TabColumnDivider.standard
 
@@ -115,11 +119,20 @@ struct ContentView: View {
             if model.needsSetup {
                 WelcomeView()
             } else {
-                NavigationSplitView {
-                    SidebarList(selection: $sidebarSelection, filter: filter, sheet: $sheet)
-                        .modifier(SidebarTranslucency(enabled: model.settings.translucentSidebar))
+                NavigationSplitView(columnVisibility: $columns) {
+                    SidebarList(selection: $sidebarSelection, filter: $filter, sheet: $sheet)
+                        .modifier(SidebarSurface(floating: model.settings.liquidGlass, translucent: model.settings.translucentSidebar))
                         // The column's part of the title bar (beside the traffic lights) is top band (TitleBarDoubleClick).
                         .background { TitleBarArea(titleBarOnly: true).ignoresSafeArea() }
+                        .toolbar(removing: model.settings.liquidGlass ? .sidebarToggle : nil)
+                        .toolbar {
+                            if model.settings.liquidGlass && columns != .detailOnly {
+                                // At the column's right edge. Without the spacer the column also opens only as wide
+                                // as the window buttons and this item, under its own minimum.
+                                ToolbarSpacer(.flexible)
+                                SidebarToggleItem(placement: .automatic, columns: $columns)
+                            }
+                        }
                         .navigationSplitViewColumnWidth(min: 230, ideal: 290, max: 440)
                 } detail: {
                     // No system toolbar (see VolaApp): the detail runs to the top of the window and the tabs
@@ -176,14 +189,21 @@ struct ContentView: View {
                             Color.clear.onChange(of: g.frame(in: .global).minX, initial: true) { _, x in detailMinX = x }
                         }
                     }
+                    .toolbar {
+                        if model.settings.liquidGlass && columns == .detailOnly {
+                            SidebarToggleItem(placement: .navigation, columns: $columns)
+                        }
+                    }
                 }
-                .searchable(text: $filter, placement: .sidebar, prompt: Text("Buscar peticiones"))
+                .overlay(alignment: .topLeading) { if model.settings.liquidGlass { SidebarDividerCover(edge: detailMinX) } }
+                // `--hide-sidebar YES` (website pictures, `--ui-demo`): the sidebar closed, as its button does.
                 .task {
-                    // `--hide-sidebar YES` (website pictures, `--ui-demo`): the sidebar closed, as its button does.
-                    // The action toggles and the collapsed state can outlive a run, so only an open sidebar is closed.
                     guard uiDemo != nil, CommandLine.arguments.contains("--hide-sidebar") else { return }
                     try? await Task.sleep(for: .milliseconds(300))
-                    if detailMinX >= 140 { NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil) }
+                    columns = .detailOnly
+                }
+                .onChange(of: columns) { _, c in
+                    if !model.readOnly { UserDefaults.standard.set(c == .detailOnly, forKey: Self.sidebarHiddenKey) }
                 }
                 .onChange(of: sidebarSelection) { _, rows in
                     DispatchQueue.main.async { if model.sidebarItems != rows { model.sidebarItems = rows } }
@@ -1173,33 +1193,6 @@ struct RequestSplit<Left: View, Right: View>: View {
             }
         }
         .onDisappear { if hovering { NSCursor.pop(); hovering = false } }
-    }
-}
-
-/// The optional see-through sidebar: the desktop behind the window, blurred, as in Finder.
-/// It is the system's behind-window material, which the window server composites: the app draws nothing
-/// extra and no per-frame work happens in its process. It follows the window's active state, so a window in
-/// the background is opaque and costs nothing, and macOS turns it opaque under "Reduce transparency".
-/// With the setting off the view is not in the hierarchy at all.
-struct SidebarTranslucency: ViewModifier {
-    let enabled: Bool
-    func body(content: Content) -> some View {
-        if enabled {
-            content.scrollContentBackground(.hidden).background { BehindWindowMaterial().ignoresSafeArea() }
-        } else {
-            content
-        }
-    }
-
-    private struct BehindWindowMaterial: NSViewRepresentable {
-        func makeNSView(context: Context) -> NSVisualEffectView {
-            let v = NSVisualEffectView()
-            v.material = .sidebar
-            v.blendingMode = .behindWindow
-            v.state = .followsWindowActiveState
-            return v
-        }
-        func updateNSView(_ v: NSVisualEffectView, context: Context) {}
     }
 }
 

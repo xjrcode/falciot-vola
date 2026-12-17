@@ -13,8 +13,8 @@ struct SidebarList: View {
     /// The selected rows: one as before (click, arrow keys), or several with ⌘-click and ⇧-click (standard list
     /// selection). Only a single selected row opens in a tab; several are for the commands of the context menu.
     @Binding var selection: Set<Selection>
-    /// The search text (the `.searchable` field belongs to the split view, in `ContentView`).
-    let filter: String
+    /// The search text, written by the field at the top of the column (`SidebarSearchField`).
+    @Binding var filter: String
     @Binding var sheet: SheetKind?
     @State private var showEnvironments = false
     @State private var showCollections = false
@@ -82,7 +82,10 @@ struct SidebarList: View {
             if items.count == 1, let s = items.first { model.openPermanent(s) }
         }
         .safeAreaBar(edge: .top, spacing: 0) {
-            if !isSearching { collectionHeader }
+            VStack(spacing: 0) {
+                SidebarSearchField(text: $filter).padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 6)
+                if !isSearching { collectionHeader }
+            }
         }
         .safeAreaBar(edge: .bottom, spacing: 0) { footer }
         .environment(\.sidebarDensity, density)

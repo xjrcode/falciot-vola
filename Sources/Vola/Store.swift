@@ -23,9 +23,9 @@ struct AppSettings: Codable, Equatable, Sendable {
     var previewTab: String?
     /// Show the open tabs as a vertical column instead of the horizontal strip.
     var verticalTabs: Bool = false
-    /// Let the desktop show through the sidebar (blurred). Off by default: see `SidebarTranslucency`.
+    /// Let the desktop show through the sidebar (blurred). Off by default: see `SidebarSurface`.
     var translucentSidebar: Bool = false
-    /// Appearance › Liquid Glass: the bands of the window (request, response, tab column) drawn as floating glass
+    /// Appearance › Liquid Glass: the sidebar and the bands of the window (request, response, tab column) drawn as floating glass
     /// panels with glass buttons, instead of the flat chrome surface. Off by default.
     var liquidGlass: Bool = false
     /// The sidebar's rows: "comfortable" (the default, the system's row size), "cosy" or "compact" (`SidebarDensity`).

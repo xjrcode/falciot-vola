@@ -1230,7 +1230,7 @@ struct AppearanceSettings: View {
                 }
             }
             SettingCard(title: L("Liquid Glass")) {
-                SettingRow(title: L("Paneles de cristal"), detail: L("Dibuja las bandas de la petición, de la respuesta y la columna de pestañas como paneles de cristal flotantes, con botones de cristal.")) {
+                SettingRow(title: L("Paneles de cristal"), detail: L("Dibuja la barra lateral, las bandas de la petición y de la respuesta y la columna de pestañas como paneles de cristal flotantes, con botones de cristal.")) {
                     Toggle("", isOn: model.settingBinding(\.liquidGlass)).toggleStyle(.switch).labelsHidden()
                 }
             }

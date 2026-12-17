@@ -1118,6 +1118,9 @@ enum SelfTest {
         for line in fonts.info { if line.hasPrefix("SKIP ") { skip(String(line.dropFirst(5))) } else { print(line) } }
         for r in fonts.results { check(r.ok, r.what) }
 
+        // The card of a date in a response's body (SelfTestDates.swift).
+        for r in await SelfTestDates.run() { check(r.ok, r.what) }
+
         // Updates: when the updater runs and what Sparkle compares; no network (SelfTestUpdates.swift).
         let updates = await SelfTestUpdates.run()
         for line in updates.info { print(line) }

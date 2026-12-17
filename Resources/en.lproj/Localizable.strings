@@ -893,7 +893,7 @@
 "Opciones" = "Options";
 "Liquid Glass" = "Liquid Glass";
 "Paneles de cristal" = "Glass panels";
-"Dibuja las bandas de la petición, de la respuesta y la columna de pestañas como paneles de cristal flotantes, con botones de cristal." = "Draws the request and response bands and the tab column as floating glass panels, with glass buttons.";
+"Dibuja la barra lateral, las bandas de la petición y de la respuesta y la columna de pestañas como paneles de cristal flotantes, con botones de cristal." = "Draws the sidebar, the request and response bands and the tab column as floating glass panels, with glass buttons.";
 "Aplicar a la petición" = "Apply to the request";
 "Disposición de las pestañas" = "Tab Layout";
 "Pestañas en horizontal" = "Horizontal tabs";
@@ -921,3 +921,8 @@
 "mayor o igual que" = "greater than or equal to";
 "menor que" = "less than";
 "menor o igual que" = "less than or equal to";
+"Mostrar u ocultar la barra lateral" = "Show or Hide Sidebar";
+"Borrar la búsqueda" = "Clear the search";
+"Segundos" = "Seconds";
+"Milisegundos" = "Milliseconds";
+"El valor no tiene zona horaria: se lee como UTC." = "The value has no time zone: read as UTC.";
