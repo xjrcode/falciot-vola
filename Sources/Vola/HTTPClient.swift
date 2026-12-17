@@ -306,7 +306,9 @@ struct RequestBuilder: Sendable {
 
         var ur = URLRequest(url: finalURL)
         ur.httpMethod = request.method.uppercased()
-        ur.timeoutInterval = settings.timeoutMs > 0 ? Double(settings.timeoutMs) / 1000 : 60 * 60 * 24
+        // The request's own timeout, when it has one, instead of the general one (0: no limit, either way).
+        let timeoutMs = rs.timeoutMs.flatMap { $0 >= 0 ? $0 : nil } ?? settings.timeoutMs
+        ur.timeoutInterval = timeoutMs > 0 ? Double(timeoutMs) / 1000 : 60 * 60 * 24
         ur.httpShouldHandleCookies = false
         ur.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
 

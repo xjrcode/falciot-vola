@@ -43,7 +43,8 @@ struct ResponseViewer: View {
             // The status line and, with a response, its section tabs: one band of the chrome surface, as the request
             // editor's header block with its own tabs.
             VStack(spacing: 0) {
-                header(res)
+                // While a request is being sent the last answer's status, time and size are not shown: they are not its.
+                header(sending ? nil : res)
                     .padding(.horizontal, 12).frame(height: 44)
                 if !sending, let r = res {
                     Picker("", selection: Bindable(view).responseTab) {
@@ -59,6 +60,16 @@ struct ResponseViewer: View {
                 VStack(spacing: 10) {
                     ProgressView()
                     Text("Enviando…").foregroundStyle(.secondary)
+                    // The time so far and what has arrived, every second.
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        let s = max(0, Int(context.date.timeIntervalSince(model.sendStarted[requestID] ?? context.date)))
+                        let n = model.bytesReceived(requestID)
+                        VStack(spacing: 2) {
+                            Text(verbatim: s < 60 ? "\(s) s" : String(format: "%d min %02d s", s / 60, s % 60))
+                            if n > 0 { Text(verbatim: String(format: L("%@ recibidos"), formatBytes(Int(n)))).font(.caption) }
+                        }
+                        .monospacedDigit().foregroundStyle(.secondary)
+                    }
                     Button("Cancelar") { model.cancel(requestID) }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

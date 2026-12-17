@@ -123,6 +123,8 @@ final class AppModel: ResponseProvider {
     var responses: [String: [StoredResponse]] = [:]
     var shownResponse: [String: String] = [:]     // requestID → response id
     var sending: Set<String> = []
+    /// When each request being sent started, for the time shown while it is awaited.
+    var sendStarted: [String: Date] = [:]
     var banner: String?
     var revision = 0                               // bumps on every data change
     var needsSetup = false
@@ -1226,6 +1228,7 @@ final class AppModel: ResponseProvider {
     func send(_ requestID: String) {
         guard !sending.contains(requestID) else { return }
         sending.insert(requestID)
+        sendStarted[requestID] = Date()
         // The quick request belongs to no collection, so it must not decide which collection opens next time.
         if !Self.isQuick(requestID) { settings.lastSelectedRequest = requestID }
         saveSettings()
@@ -1235,6 +1238,7 @@ final class AppModel: ResponseProvider {
             self.record(res)
             if Self.isQuick(requestID), !self.readOnly { self.keepQuickHistory(res) }
             self.sending.remove(requestID)
+            self.sendStarted[requestID] = nil
             self.tasks[requestID] = nil
         }
     }
@@ -1242,10 +1246,12 @@ final class AppModel: ResponseProvider {
     /// Sends like the Send button and returns the response once it is in (MCP `send_request`).
     func sendAndWait(_ requestID: String) async -> StoredResponse {
         sending.insert(requestID)
+        sendStarted[requestID] = Date()
         let res = await perform(requestID, origin: .mcp)
         record(res)
         if Self.isQuick(requestID), !readOnly { keepQuickHistory(res) }
         sending.remove(requestID)
+        sendStarted[requestID] = nil
         return res
     }
 
@@ -1264,6 +1270,10 @@ final class AppModel: ResponseProvider {
     }
 
     var mcpURL: String { "http://127.0.0.1:\(settings.mcpPort)/mcp" }
+
+    /// Bytes of the answer that have arrived for a request being sent (0 before the first one): asked every second by
+    /// the waiting view, so a slow server (nothing arrives) can be told from a large answer (it keeps growing).
+    func bytesReceived(_ requestID: String) -> Int64 { urlTasks[requestID]?.countOfBytesReceived ?? 0 }
 
     func cancel(_ requestID: String) {
         urlTasks[requestID]?.cancel()

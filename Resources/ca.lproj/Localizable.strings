@@ -891,3 +891,8 @@
 "Paneles de cristal" = "Panells de vidre";
 "Dibuja las bandas de la petición, de la respuesta y la columna de pestañas como paneles de cristal flotantes, con botones de cristal." = "Dibuixa les bandes de la petició, de la resposta i la columna de pestanyes com a panells de vidre flotants, amb botons de vidre.";
 "Aplicar a la petición" = "Aplica a la petició";
+"Disposición de las pestañas" = "Disposició de les pestanyes";
+"Pestañas en horizontal" = "Pestanyes en horitzontal";
+"%@ recibidos" = "%@ rebuts";
+"Tiempo de espera (ms)" = "Temps d'espera (ms)";
+"Milisegundos que esta petición espera la respuesta. 0 = sin límite. Vacío: el de los ajustes generales." = "Mil·lisegons que aquesta petició espera la resposta. 0 = sense límit. Buit: el dels ajustos generals.";

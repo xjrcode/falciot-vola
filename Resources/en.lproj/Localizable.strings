@@ -891,3 +891,8 @@
 "Paneles de cristal" = "Glass panels";
 "Dibuja las bandas de la petición, de la respuesta y la columna de pestañas como paneles de cristal flotantes, con botones de cristal." = "Draws the request and response bands and the tab column as floating glass panels, with glass buttons.";
 "Aplicar a la petición" = "Apply to the request";
+"Disposición de las pestañas" = "Tab Layout";
+"Pestañas en horizontal" = "Horizontal tabs";
+"%@ recibidos" = "%@ received";
+"Tiempo de espera (ms)" = "Timeout (ms)";
+"Milisegundos que esta petición espera la respuesta. 0 = sin límite. Vacío: el de los ajustes generales." = "Milliseconds this request waits for the response. 0 = no limit. Empty: the one in the general settings.";

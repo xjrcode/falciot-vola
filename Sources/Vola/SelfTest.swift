@@ -674,6 +674,13 @@ enum SelfTest {
         do {
             let p = try await b.build(oauth: OAuth2Client())
             check(p.urlRequest.url?.absoluteString == "\(baseURL)/echo?q=a%20b", "URL final: \(p.urlRequest.url?.absoluteString ?? "")")
+            // The request's own timeout wins over the general one; without one, the general one; never written unless set.
+            var slow = req; var slowSettings = RequestSettings(); slowSettings.timeoutMs = 90_000; slow.settings = slowSettings
+            let ps = try await RequestBuilder(file: c, request: slow, ancestors: [folderAuth], subEnvironment: nil, settings: settings, provider: nil).build(oauth: OAuth2Client())
+            let plainJSON = String(decoding: (try? JSONEncoder().encode(RequestSettings())) ?? Data(), as: UTF8.self)
+            let back = try? JSONDecoder().decode(RequestSettings.self, from: (try? JSONEncoder().encode(slowSettings)) ?? Data())
+            check(ps.urlRequest.timeoutInterval == 90 && p.urlRequest.timeoutInterval == 5 && !plainJSON.contains("timeoutMs") && back?.timeoutMs == 90_000,
+                  "tiempo de espera propio de la petición: \(ps.urlRequest.timeoutInterval) s frente a \(p.urlRequest.timeoutInterval) s del general")
             check(p.urlRequest.value(forHTTPHeaderField: "Authorization") == "Bearer T0K", "Bearer heredado de la carpeta")
             check(p.urlRequest.value(forHTTPHeaderField: "X-Folder") == "1", "cabecera heredada")
             check(p.urlRequest.value(forHTTPHeaderField: "Content-Type") == "application/json", "Content-Type automático")
