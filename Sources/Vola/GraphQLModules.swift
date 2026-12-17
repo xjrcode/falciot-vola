@@ -425,16 +425,26 @@ enum Modules {
     /// module's URL (`syncURLs`), and the folder keeps its authentication, headers and variables (a Business Central
     /// module's requests use those variables).
     static func flattened(_ file: CollectionFile) -> CollectionFile {
-        func flat(_ list: [Item]) -> [Item] {
+        // Nor does it know parameters on folders: each request takes the ones it inherits and does not replace.
+        func flat(_ list: [Item], above: [Folder]) -> [Item] {
             list.map { it in
-                guard case .folder(var f) = it else { return it }
-                if f.module != nil { f.module = nil }
-                f.children = f.children.map(flat)
-                return .folder(f)
+                switch it {
+                case .request(var r):
+                    let given = RequestBuilder.inheritedParameters(request: r, ancestors: above).filter { !$0.replaced }.map(\.parameter)
+                    if !given.isEmpty { r.parameters = given + (r.parameters ?? []) }
+                    return .request(r)
+                case .folder(var f):
+                    if f.module != nil { f.module = nil }
+                    f.children = f.children.map { flat($0, above: above + [f]) }
+                    f.parameters = nil
+                    return .folder(f)
+                default:
+                    return it
+                }
             }
         }
         var c = file
-        c.collection = c.collection.map(flat)
+        c.collection = c.collection.map { flat($0, above: []) }
         return c
     }
 }

@@ -164,6 +164,7 @@ enum SelfTestBusinessCentral {
         await assistantChecks(check)
         await completionChecks(check)
         filterChecks(check)
+        syntaxChecks(check)
         await inheritedParameterChecks(check)
         await fileChecks(dir, check)
         moveChecks(check)
@@ -700,6 +701,25 @@ enum SelfTestBusinessCentral {
               "filter completion: the token before the caret is completed (a step after a pipe, a whole path, a function), a JSONPath as a whole, nothing inside a string")
     }
 
+    /// The colours of a filter's text.
+    static func syntaxChecks(_ check: (Bool, String) -> Void) {
+        func kinds(_ spans: [FilterSyntax.Span], _ text: String) -> String {
+            spans.map { s in
+                let name = s.color === CodeTheme.key ? "k" : s.color === CodeTheme.string ? "s" : s.color === CodeTheme.number ? "n"
+                    : s.color === CodeTheme.keyword ? "w" : s.color === CodeTheme.attribute ? "f" : s.color === CodeTheme.meta ? "m" : "?"
+                return name + ":" + (text as NSString).substring(with: s.range)
+            }.joined(separator: " ")
+        }
+        let odata = "name eq 'a b' and startswith(code,'x') and total gt 10.5 and id eq 01234567-89ab-cdef-0123-456789abcdef and at ge 2024-01-15T10:00:00Z"
+        let o = kinds(FilterSyntax.odata(odata), odata)
+        check(o == "k:name w:eq s:'a b' w:and f:startswith k:code s:'x' w:and k:total w:gt n:10.5 w:and k:id w:eq n:01234567-89ab-cdef-0123-456789abcdef w:and k:at w:ge n:2024-01-15T10:00:00Z",
+              "filter colours: OData's fields, words, functions, strings, numbers, ids and dates (\(o))")
+        let jq = #".value[0] | select(.name == "A\"d" and .n > 2) | keys"#, path = "$.value[*].name"
+        let j = kinds(FilterSyntax.jq(jq), jq), p = kinds(FilterSyntax.jq(path), path)
+        check(j == #"k:value n:0 f:select k:name s:"A\"d" w:and k:n n:2 f:keys"# && p == "m:$ k:value k:name" && FilterSyntax.jq("\"open").count == 1,
+              "filter colours: jq's fields, functions, words, strings and numbers; a JSONPath's root and steps; an open string to the end (\(j) · \(p))")
+    }
+
     /// Query parameters given by the folders above a request (a module is a folder).
     @MainActor
     static func inheritedParameterChecks(_ check: (Bool, String) -> Void) async {
@@ -732,6 +752,15 @@ enum SelfTestBusinessCentral {
             check(f.parameters == outer.parameters && !((try? YAMLEncoder().encode(c2)) ?? "parameters").contains("parameters"),
                   "inherited parameters: kept in the file with the folder; a folder without them is written as before")
         } else { check(false, "inherited parameters: the file round trip") }
+        var kept = Request(); kept.name = "Kept"; kept.url = "https://shop.example.com/things"; kept.parameters = [off("tenant", "")]
+        var takes = Request(); takes.name = "Takes"; takes.url = kept.url
+        var mod = outer; mod.children = [.request(kept), .request(takes)]
+        var c3 = CollectionFile(); c3.collection = [.folder(mod)]
+        if case .folder(let f)? = Modules.flattened(c3).collection?.first, case .request(let k)? = f.children?.first, case .request(let t)? = f.children?.last {
+            check(f.parameters == nil && (k.parameters ?? []).map(\.name) == ["$schemaversion", "tenant"] && k.parameters?.last?.enabled == false
+                  && (t.parameters ?? []).map { $0.name + "=" + $0.value } == ["$schemaversion=1.0", "tenant=a"],
+                  "inherited parameters: an export to a format without them puts them into each request, but for the ones it leaves out")
+        } else { check(false, "inherited parameters: the flattened export") }
     }
 
     static func localizationChecks(_ check: (Bool, String) -> Void) {

@@ -14,6 +14,79 @@ struct TemplateWords {
     /// Why `find` has nothing to offer when the list is asked for (still loading, an error): shown in place of the
     /// choices. nil: nothing to say, the usual list is shown.
     var status: (() -> String?)? = nil
+    /// The colours of what the field holds, outside its templates (`FilterSyntax`). nil: plain text.
+    var colors: ((String) -> [FilterSyntax.Span])? = nil
+}
+
+/// The colours of a filter typed into a field: an OData option's value, or a jq filter or JSONPath. A reading aid, not
+/// a parser: strings, numbers, field names, the words of the language and what is called as a function.
+enum FilterSyntax {
+    typealias Span = (range: NSRange, color: NSColor)
+
+    private static let odataWords: Set<String> = ["eq", "ne", "gt", "ge", "lt", "le", "and", "or", "not", "in", "has", "asc", "desc", "true", "false", "null"]
+    private static let jqWords: Set<String> = ["and", "or", "not", "if", "then", "elif", "else", "end", "as", "def", "reduce", "foreach", "try", "catch",
+                                               "true", "false", "null", "empty"]
+
+    static func odata(_ text: String) -> [Span] { scan(text, odata: true) }
+    static func jq(_ text: String) -> [Span] { scan(text, odata: false) }
+
+    private static func scan(_ text: String, odata: Bool) -> [Span] {
+        let ns = text as NSString, n = ns.length
+        guard n <= 20_000 else { return [] }
+        var out: [Span] = [], i = 0
+        func at(_ k: Int) -> unichar { k >= 0 && k < n ? ns.character(at: k) : 0 }
+        func digit(_ c: unichar) -> Bool { c >= 0x30 && c <= 0x39 }
+        func letter(_ c: unichar) -> Bool { (c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A) || c == 0x5F || c > 0x7F }
+        func hex(_ c: unichar) -> Bool { digit(c) || (c >= 0x41 && c <= 0x46) || (c >= 0x61 && c <= 0x66) }
+        func guid(_ s: Int) -> Bool {
+            guard s + 36 <= n, !letter(at(s + 36)), !digit(at(s + 36)) else { return false }
+            for k in 0..<36 where (k == 8 || k == 13 || k == 18 || k == 23) ? at(s + k) != 0x2D : !hex(at(s + k)) { return false }
+            return true
+        }
+        func add(_ from: Int, _ to: Int, _ color: NSColor) { out.append((NSRange(location: from, length: to - from), color)) }
+        while i < n {
+            let c = at(i)
+            if c == 0x27 || (c == 0x22 && !odata) {
+                // OData's strings are '…'; jq's are "…" (with \ escapes) and a JSONPath takes both.
+                var j = i + 1
+                while j < n, at(j) != c { j += (!odata && at(j) == 0x5C) ? 2 : 1 }
+                j = min(n, j + 1)
+                add(i, j, CodeTheme.string); i = j
+            } else if odata, hex(c), guid(i) {
+                add(i, i + 36, CodeTheme.number); i += 36
+            } else if digit(c) {
+                // A number; in OData also a date or a time (2024-01-15T10:00:00Z).
+                var j = i + 1
+                while j < n {
+                    let d = at(j), next = at(j + 1)
+                    if digit(d) || (d == 0x2E && digit(next)) { j += 1 }
+                    else if odata, (d == 0x2D || d == 0x3A || d == 0x54) && digit(next) { j += 1 }
+                    else if odata, d == 0x5A, !letter(next), !digit(next) { j += 1 }
+                    else { break }
+                }
+                add(i, j, CodeTheme.number); i = j
+            } else if letter(c) {
+                var j = i + 1
+                while j < n, letter(at(j)) || digit(at(j)) { j += 1 }
+                let word = ns.substring(with: NSRange(location: i, length: j - i))
+                var k = j
+                while at(k) == 0x20 { k += 1 }
+                if !odata && at(i - 1) == 0x2E { add(i, j, CodeTheme.key) }                       // .field
+                else if odata ? odataWords.contains(word.lowercased()) : jqWords.contains(word) { add(i, j, CodeTheme.keyword) }
+                else if at(k) == 0x28 || !odata { add(i, j, CodeTheme.attribute) }                 // called; in jq a bare name is one too
+                else { add(i, j, CodeTheme.key) }
+                i = j
+            } else if c == 0x24 {
+                // `$filter` inside an `$expand`; jq's variables and a JSONPath's root.
+                var j = i + 1
+                while j < n, letter(at(j)) || digit(at(j)) { j += 1 }
+                add(i, j, odata ? CodeTheme.keyword : CodeTheme.meta); i = j
+            } else if c == 0x40, !odata {
+                add(i, i + 1, CodeTheme.meta); i += 1                                               // JSONPath's current element
+            } else { i += 1 }
+        }
+        return out
+    }
 }
 
 enum ODataCompletion {
@@ -146,7 +219,7 @@ enum ODataCompletion {
     /// The suggestions of one option's field, for a `TemplateField`.
     static func words(option: String, type: CSDL.EntityType, csdl: CSDL) -> TemplateWords? {
         guard isOption(option) else { return nil }
-        return TemplateWords { text, caret in suggestions(option: option, text: text, caret: caret, type: type, csdl: csdl) }
+        return TemplateWords(find: { text, caret in suggestions(option: option, text: text, caret: caret, type: type, csdl: csdl) }, colors: FilterSyntax.odata)
     }
 }
 
@@ -188,7 +261,7 @@ extension AppModel {
             }
         }, status: { [weak self] in
             MainActor.assumeIsolated { self?.odataStatus(target) }
-        })
+        }, colors: FilterSyntax.odata)
     }
 
     /// Why the request's fields are not offered: nil when they are.

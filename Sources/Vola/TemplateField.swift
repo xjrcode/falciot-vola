@@ -259,13 +259,20 @@ enum TemplateHighlighter {
     /// With `toolTips`, also rewrites the `.toolTip` attributes of the storage (single-line fields only: an attribute
     /// change re-lays out the text, too costly for big bodies). Skipped while an input method is composing.
     /// `maskValues`: tooltips show `••••••` instead of variable values (secret fields while hidden).
-    static func apply(to tv: NSTextView, variables: TemplateVariables?, toolTips: Bool, maskValues: Bool = false) {
+    /// `syntax`: the colours of the text outside the templates (a filter's language, `FilterSyntax`).
+    static func apply(to tv: NSTextView, variables: TemplateVariables?, toolTips: Bool, maskValues: Bool = false,
+                      syntax: ((String) -> [FilterSyntax.Span])? = nil) {
         guard let lm = tv.layoutManager as? PillLayoutManager, let storage = tv.textStorage else { return }
         let full = NSRange(location: 0, length: storage.length)
         let tokens = storage.length <= maxLength ? TemplateToken.scan(storage.string) : []
         var pills: [PillLayoutManager.Pill] = []
         var tips: [(NSRange, String)] = []
         lm.removeTemporaryAttribute(.foregroundColor, forCharacterRange: full)
+        if let syntax, storage.length <= maxLength {
+            for s in syntax(storage.string) where NSMaxRange(s.range) <= storage.length {
+                lm.addTemporaryAttribute(.foregroundColor, value: s.color, forCharacterRange: s.range)
+            }
+        }
         for t in tokens {
             let s = style(for: t, variables: variables, maskValues: maskValues)
             pills.append(PillLayoutManager.Pill(range: t.range, color: s.color))
@@ -660,7 +667,7 @@ struct TemplateFieldRepresentable: NSViewRepresentable {
             if !isEditing { tv.scrollRangeToVisible(NSRange(location: 0, length: 0)) }
             c.refresh(tv, variables: variables)
             if multiline { v.fitTextView() }
-        } else if c.variables !== variables || maskChanged {
+        } else if c.variables !== variables || maskChanged || c.colored != (words?.colors != nil) {
             c.refresh(tv, variables: variables)
         }
     }
@@ -670,12 +677,16 @@ struct TemplateFieldRepresentable: NSViewRepresentable {
         /// Per-field undo, cleared when the text is replaced from outside.
         let undo = UndoManager()
         var variables: TemplateVariables?
+        /// The text was last coloured with a language's colours (`TemplateWords.colors`).
+        var colored = false
 
         init(_ p: TemplateFieldRepresentable) { parent = p }
 
         func refresh(_ tv: NSTextView, variables: TemplateVariables?) {
             self.variables = variables
-            TemplateHighlighter.apply(to: tv, variables: variables, toolTips: true, maskValues: (tv as? TemplateTextView)?.isMasked == true)
+            colored = parent.words?.colors != nil
+            TemplateHighlighter.apply(to: tv, variables: variables, toolTips: true, maskValues: (tv as? TemplateTextView)?.isMasked == true,
+                                      syntax: parent.words?.colors)
         }
 
         func undoManager(for view: NSTextView) -> UndoManager? { undo }

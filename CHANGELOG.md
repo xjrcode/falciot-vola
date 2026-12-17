@@ -10,6 +10,8 @@ What changed in each version of Vola. The section of the version being built is 
 - Business Central assistant: the field to add an extension's route moved to an "Advanced" button beside the API picker, so the first field on the left is the filter.
 - The response filter suggests while you type: the fields and paths of the body shown, and jq's most used functions (JSONPath too, when the filter starts with `$`).
 - Fixed the focus ring of the first parameter or header, which was cut off at the top.
+- A folder or a module can give its requests query parameters, as it gives them headers (a Business Central module's `$schemaversion`, say): the request's Parameters tab lists the inherited ones, each of which can be left out of that request.
+- The filters are coloured as they are typed: the response filter (jq and JSONPath) and the OData options of a Business Central request.
 
 ## 1.6.4
 

@@ -459,7 +459,7 @@ final class ResponseFilterWords {
     private var jsonPath: [TemplateCompletionItem] = []
 
     func words(for response: StoredResponse) -> TemplateWords {
-        TemplateWords { [weak self] text, caret in
+        var words = TemplateWords { [weak self] text, caret in
             MainActor.assumeIsolated {
                 guard let self else { return nil }
                 if self.id != response.id {
@@ -471,6 +471,8 @@ final class ResponseFilterWords {
                 return TemplateCompletionCatalog.filterSuggestions(text: text, caret: caret, jq: self.jq, jsonPath: self.jsonPath)
             }
         }
+        words.colors = FilterSyntax.jq
+        return words
     }
 }
 
