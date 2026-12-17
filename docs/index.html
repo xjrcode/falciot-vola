@@ -28,6 +28,14 @@
     document.documentElement.classList.add('js');
   })();
 </script>
+<script>
+  // The look of the screenshots: the visitor's saved choice, else Liquid Glass. Set before the first paint.
+  (function () {
+    var look = null;
+    try { look = localStorage.getItem('vola-look'); } catch (e) {}
+    document.documentElement.dataset.look = look === 'flat' ? 'flat' : 'glass';
+  })();
+</script>
 <style>
   :root {
     --bg: #fbfbfd; --bg-alt: #f2f2f6; --card: #ffffff; --text: #1d1d1f; --muted: #6e6e73;
@@ -97,7 +105,16 @@
   :root[data-theme="dark"] .pill { color: #b9b8ff; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme]) .pill { color: #b9b8ff; } }
   /* Screenshots that exist in both appearances follow the page theme. */
-  :root[data-theme="dark"] [data-shot="light"], :root[data-theme="light"] [data-shot="dark"], :root:not([data-theme]) [data-shot="dark"] { display: none; }
+  /* Every picture exists in four variants (look x theme); only the one that matches the page is shown, and the others,
+     being lazy and not displayed, are never downloaded. Without JavaScript: the standard light one. */
+  :root:not([data-look]) img[data-v]:not([data-v~="flat-light"]),
+  :root[data-look="flat"][data-theme="light"] img[data-v]:not([data-v~="flat-light"]), :root[data-look="flat"][data-theme="dark"] img[data-v]:not([data-v~="flat-dark"]),
+  :root[data-look="glass"][data-theme="light"] img[data-v]:not([data-v~="glass-light"]), :root[data-look="glass"][data-theme="dark"] img[data-v]:not([data-v~="glass-dark"]) { display: none !important; }
+  .look { display: inline-flex; align-items: center; gap: 4px; margin: 34px auto 0; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); font-size: 14px; }
+  .look span { color: var(--muted); padding: 0 8px 0 12px; }
+  .look button { font: inherit; font-weight: 600; border: 0; background: none; color: var(--muted); padding: 6px 14px; border-radius: 999px; cursor: pointer; }
+  :root[data-look="glass"] .look button[data-look="glass"], :root[data-look="flat"] .look button[data-look="flat"] { background: var(--accent); color: var(--accent-text); }
+  .look + .stage { margin-top: 18px; }
   .theme-btn { font: inherit; font-size: 14px; font-weight: 600; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; margin-left: 22px; }
   .grid.three { grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); }
 
@@ -283,16 +300,22 @@
     </div>
     <p class="meta">Free and open source (Apache 2.0) · macOS 26 or later, Apple silicon · English, Spanish and Catalan</p>
 
+    <div class="look" id="look" role="group" aria-label="Which look the screenshots show">
+      <span>Screenshots in</span>
+      <button type="button" data-look="glass">Liquid Glass</button>
+      <button type="button" data-look="flat">Standard</button>
+    </div>
+
     <div class="stage" id="stage" aria-label="A walk through Vola">
       <div class="frame">
-        <figure class="slide on"><img data-shot="light" src="img/hero-light.png" alt="Vola: A request and its JSON response, side by side"><img data-shot="dark" src="img/hero-dark.png" alt="Vola: A request and its JSON response, side by side"><figcaption>A request and its JSON response, side by side</figcaption></figure>
-        <figure class="slide"><img src="img/collections-light.png" alt="Vola: Collections are files: pick one, search, group" loading="lazy"><figcaption>Collections are files: pick one, search, group</figcaption></figure>
-        <figure class="slide"><img src="img/environments-light.png" alt="Vola: Environments with variables you can see" loading="lazy"><figcaption>Environments with variables you can see</figcaption></figure>
-        <figure class="slide"><img data-shot="light" src="img/graphql-light.png" alt="Vola: GraphQL with completion from your schema" loading="lazy"><img data-shot="dark" src="img/graphql-dark.png" alt="Vola: GraphQL with completion from your schema" loading="lazy"><figcaption>GraphQL with completion from your schema</figcaption></figure>
-        <figure class="slide"><img src="img/graphql-assistant-light.png" alt="Vola: Tick fields, get the query" loading="lazy"><figcaption>Tick fields, get the query</figcaption></figure>
-        <figure class="slide"><img src="img/business-central-assistant.png" alt="Vola: Business Central: $select, $filter and nested $expand from $metadata" loading="lazy"><figcaption>Business Central: $select, $filter and nested $expand from $metadata</figcaption></figure>
-        <figure class="slide"><img data-shot="light" src="img/tabs-light.png" alt="Vola: Readable responses, history and tabs on the side" loading="lazy"><img data-shot="dark" src="img/tabs-dark.png" alt="Vola: Readable responses, history and tabs on the side" loading="lazy"><figcaption>Readable responses, history and tabs on the side</figcaption></figure>
-        <figure class="slide"><img src="img/quick-light.png" alt="Vola: ⌘T: try an endpoint without saving anything" loading="lazy"><figcaption>⌘T: try an endpoint without saving anything</figcaption></figure>
+        <figure class="slide on"><img data-v="glass-light" src="img/hero-glass-light.png" width="2200" height="1286" alt="Vola: A request and its JSON response, side by side" loading="lazy"><img data-v="glass-dark" src="img/hero-glass-dark.png" width="2200" height="1286" alt="Vola: A request and its JSON response, side by side" loading="lazy"><img data-v="flat-light" src="img/hero-light.png" width="2200" height="1286" alt="Vola: A request and its JSON response, side by side" loading="lazy"><img data-v="flat-dark" src="img/hero-dark.png" width="2200" height="1286" alt="Vola: A request and its JSON response, side by side" loading="lazy"><figcaption>A request and its JSON response, side by side</figcaption></figure>
+        <figure class="slide"><img data-v="glass-light" src="img/collections-glass-light.png" width="2200" height="1286" alt="Vola: Collections are files: pick one, search, group" loading="lazy"><img data-v="glass-dark" src="img/collections-glass-dark.png" width="2200" height="1286" alt="Vola: Collections are files: pick one, search, group" loading="lazy"><img data-v="flat-light" src="img/collections-light.png" width="2200" height="1286" alt="Vola: Collections are files: pick one, search, group" loading="lazy"><img data-v="flat-dark" src="img/collections-dark.png" width="2200" height="1286" alt="Vola: Collections are files: pick one, search, group" loading="lazy"><figcaption>Collections are files: pick one, search, group</figcaption></figure>
+        <figure class="slide"><img data-v="glass-light" src="img/environments-glass-light.png" width="2200" height="1286" alt="Vola: Environments with variables you can see" loading="lazy"><img data-v="glass-dark" src="img/environments-glass-dark.png" width="2200" height="1286" alt="Vola: Environments with variables you can see" loading="lazy"><img data-v="flat-light" src="img/environments-light.png" width="2200" height="1286" alt="Vola: Environments with variables you can see" loading="lazy"><img data-v="flat-dark" src="img/environments-dark.png" width="2200" height="1286" alt="Vola: Environments with variables you can see" loading="lazy"><figcaption>Environments with variables you can see</figcaption></figure>
+        <figure class="slide"><img data-v="glass-light" src="img/graphql-glass-light.png" width="2200" height="1286" alt="Vola: GraphQL with completion from your schema" loading="lazy"><img data-v="glass-dark" src="img/graphql-glass-dark.png" width="2200" height="1286" alt="Vola: GraphQL with completion from your schema" loading="lazy"><img data-v="flat-light" src="img/graphql-light.png" width="2200" height="1286" alt="Vola: GraphQL with completion from your schema" loading="lazy"><img data-v="flat-dark" src="img/graphql-dark.png" width="2200" height="1286" alt="Vola: GraphQL with completion from your schema" loading="lazy"><figcaption>GraphQL with completion from your schema</figcaption></figure>
+        <figure class="slide"><img data-v="glass-light" src="img/graphql-assistant-glass-light.png" width="2200" height="1286" alt="Vola: Tick fields, get the query" loading="lazy"><img data-v="glass-dark" src="img/graphql-assistant-glass-dark.png" width="2200" height="1286" alt="Vola: Tick fields, get the query" loading="lazy"><img data-v="flat-light" src="img/graphql-assistant-light.png" width="2200" height="1286" alt="Vola: Tick fields, get the query" loading="lazy"><img data-v="flat-dark" src="img/graphql-assistant-dark.png" width="2200" height="1286" alt="Vola: Tick fields, get the query" loading="lazy"><figcaption>Tick fields, get the query</figcaption></figure>
+        <figure class="slide"><img data-v="glass-light" src="img/business-central-assistant-glass-light.png" width="1960" height="1480" alt="Vola: Business Central: $select, $filter and nested $expand from $metadata" loading="lazy"><img data-v="glass-dark" src="img/business-central-assistant-glass-dark.png" width="1960" height="1480" alt="Vola: Business Central: $select, $filter and nested $expand from $metadata" loading="lazy"><img data-v="flat-light" src="img/business-central-assistant-light.png" width="1960" height="1480" alt="Vola: Business Central: $select, $filter and nested $expand from $metadata" loading="lazy"><img data-v="flat-dark" src="img/business-central-assistant-dark.png" width="1960" height="1480" alt="Vola: Business Central: $select, $filter and nested $expand from $metadata" loading="lazy"><figcaption>Business Central: $select, $filter and nested $expand from $metadata</figcaption></figure>
+        <figure class="slide"><img data-v="glass-light" src="img/tabs-glass-light.png" width="2200" height="1286" alt="Vola: Readable responses, history and tabs on the side" loading="lazy"><img data-v="glass-dark" src="img/tabs-glass-dark.png" width="2200" height="1286" alt="Vola: Readable responses, history and tabs on the side" loading="lazy"><img data-v="flat-light" src="img/tabs-light.png" width="2200" height="1286" alt="Vola: Readable responses, history and tabs on the side" loading="lazy"><img data-v="flat-dark" src="img/tabs-dark.png" width="2200" height="1286" alt="Vola: Readable responses, history and tabs on the side" loading="lazy"><figcaption>Readable responses, history and tabs on the side</figcaption></figure>
+        <figure class="slide"><img data-v="glass-light" src="img/quick-glass-light.png" width="2200" height="1286" alt="Vola: ⌘T: try an endpoint without saving anything" loading="lazy"><img data-v="glass-dark" src="img/quick-glass-dark.png" width="2200" height="1286" alt="Vola: ⌘T: try an endpoint without saving anything" loading="lazy"><img data-v="flat-light" src="img/quick-light.png" width="2200" height="1286" alt="Vola: ⌘T: try an endpoint without saving anything" loading="lazy"><img data-v="flat-dark" src="img/quick-dark.png" width="2200" height="1286" alt="Vola: ⌘T: try an endpoint without saving anything" loading="lazy"><figcaption>⌘T: try an endpoint without saving anything</figcaption></figure>
       </div>
       <div class="steps" role="group" aria-label="Show a part of the app">
       <button type="button" class="on">Requests<i></i></button>
@@ -339,8 +362,8 @@
         <h3>A GraphQL client that knows your schema</h3>
         <p>A module holds the endpoint, its credentials and its schema in one place, and loads the schema by itself. The editor colours your query, underlines names that do not exist and suggests fields, arguments and enum values. The assistant builds the query for you: tick fields, fill arguments, done.</p>
         <div class="art two">
-          <figure><img class="shot" data-shot="light" src="img/graphql-light.png" width="2200" height="1286" alt="The Vola GraphQL editor with a coloured query, its variables and the response" loading="lazy"><img class="shot" data-shot="dark" src="img/graphql-dark.png" width="2200" height="1286" alt="The Vola GraphQL editor with a coloured query, its variables and the response" loading="lazy"></figure>
-          <figure><img class="shot" src="img/graphql-assistant-light.png" alt="The Vola GraphQL assistant: a tree of fields to tick and the generated query" loading="lazy"></figure>
+          <figure><img class="shot" data-v="glass-light" src="img/graphql-glass-light.png" width="2200" height="1286" alt="The Vola GraphQL editor with a coloured query, its variables and the response" loading="lazy"><img class="shot" data-v="glass-dark" src="img/graphql-glass-dark.png" width="2200" height="1286" alt="The Vola GraphQL editor with a coloured query, its variables and the response" loading="lazy"><img class="shot" data-v="flat-light" src="img/graphql-light.png" width="2200" height="1286" alt="The Vola GraphQL editor with a coloured query, its variables and the response" loading="lazy"><img class="shot" data-v="flat-dark" src="img/graphql-dark.png" width="2200" height="1286" alt="The Vola GraphQL editor with a coloured query, its variables and the response" loading="lazy"></figure>
+          <figure><img class="shot" data-v="glass-light" src="img/graphql-assistant-glass-light.png" width="2200" height="1286" alt="The Vola GraphQL assistant: a tree of fields to tick and the generated query" loading="lazy"><img class="shot" data-v="glass-dark" src="img/graphql-assistant-glass-dark.png" width="2200" height="1286" alt="The Vola GraphQL assistant: a tree of fields to tick and the generated query" loading="lazy"><img class="shot" data-v="flat-light" src="img/graphql-assistant-light.png" width="2200" height="1286" alt="The Vola GraphQL assistant: a tree of fields to tick and the generated query" loading="lazy"><img class="shot" data-v="flat-dark" src="img/graphql-assistant-dark.png" width="2200" height="1286" alt="The Vola GraphQL assistant: a tree of fields to tick and the generated query" loading="lazy"></figure>
         </div>
       </article>
 
@@ -355,7 +378,7 @@
             <li><strong><code>$select</code>, <code>$filter</code> and nested <code>$expand</code>:</strong> every expanded relation has its own fields, filter and inner expands.</li>
           </ul>
         </div>
-        <div class="art"><img class="shot" src="img/business-central-assistant.png" width="1960" height="1480" alt="The Vola Business Central assistant: entity sets, the fields to select, an expanded relation with its own filter, and the request it writes" loading="lazy"></div>
+        <div class="art"><img class="shot" data-v="glass-light" src="img/business-central-assistant-glass-light.png" width="1960" height="1480" alt="The Vola Business Central assistant: entity sets, the fields to select, an expanded relation with its own filter, and the request it writes" loading="lazy"><img class="shot" data-v="glass-dark" src="img/business-central-assistant-glass-dark.png" width="1960" height="1480" alt="The Vola Business Central assistant: entity sets, the fields to select, an expanded relation with its own filter, and the request it writes" loading="lazy"><img class="shot" data-v="flat-light" src="img/business-central-assistant-light.png" width="1960" height="1480" alt="The Vola Business Central assistant: entity sets, the fields to select, an expanded relation with its own filter, and the request it writes" loading="lazy"><img class="shot" data-v="flat-dark" src="img/business-central-assistant-dark.png" width="1960" height="1480" alt="The Vola Business Central assistant: entity sets, the fields to select, an expanded relation with its own filter, and the request it writes" loading="lazy"></div>
       </article>
 
       <article class="tile w2 reveal" id="collections">
@@ -412,14 +435,14 @@
         <span class="tag">Responses</span>
         <h3>Responses you can actually read</h3>
         <p>Formatted and coloured JSON, XML, HTML and YAML with folding; previews for HTML, images and PDF. Filter in place with jq, JSONPath or XPath, go back through the history of each request, and export the body, an HTTP debug log or a HAR file.</p>
-        <div class="art"><figure><img class="shot" data-shot="light" src="img/tabs-light.png" width="2200" height="1286" alt="A request in Vola with its JSON response and the open tabs listed on the side" loading="lazy"><img class="shot" data-shot="dark" src="img/tabs-dark.png" width="2200" height="1286" alt="A request in Vola with its JSON response and the open tabs listed on the side" loading="lazy"></figure></div>
+        <div class="art"><figure><img class="shot" data-v="glass-light" src="img/tabs-glass-light.png" width="2200" height="1286" alt="A request in Vola with its JSON response and the open tabs listed on the side" loading="lazy"><img class="shot" data-v="glass-dark" src="img/tabs-glass-dark.png" width="2200" height="1286" alt="A request in Vola with its JSON response and the open tabs listed on the side" loading="lazy"><img class="shot" data-v="flat-light" src="img/tabs-light.png" width="2200" height="1286" alt="A request in Vola with its JSON response and the open tabs listed on the side" loading="lazy"><img class="shot" data-v="flat-dark" src="img/tabs-dark.png" width="2200" height="1286" alt="A request in Vola with its JSON response and the open tabs listed on the side" loading="lazy"></figure></div>
       </article>
 
       <article class="tile w2 reveal" id="quick">
         <span class="tag">Quick Request</span>
         <h3>Try an endpoint without saving anything</h3>
         <p>Press ⌘T, paste a URL and send. No collection, no folder, no name: the full editor in its own tab. Close it and the draft is gone; what you sent stays under “Quick Requests”.</p>
-        <div class="art crop" style="--at: 34% 0"><img class="shot" src="img/quick-light.png" width="2200" height="1286" alt="A Quick Request tab in Vola with a URL and its JSON response" loading="lazy"></div>
+        <div class="art crop" style="--at: 34% 0"><img class="shot" data-v="glass-light" src="img/quick-glass-light.png" width="2200" height="1286" alt="A Quick Request tab in Vola with a URL and its JSON response" loading="lazy"><img class="shot" data-v="glass-dark" src="img/quick-glass-dark.png" width="2200" height="1286" alt="A Quick Request tab in Vola with a URL and its JSON response" loading="lazy"><img class="shot" data-v="flat-light" src="img/quick-light.png" width="2200" height="1286" alt="A Quick Request tab in Vola with a URL and its JSON response" loading="lazy"><img class="shot" data-v="flat-dark" src="img/quick-dark.png" width="2200" height="1286" alt="A Quick Request tab in Vola with a URL and its JSON response" loading="lazy"></div>
       </article>
 
       <article class="tile w6 split reveal" id="appearance">
@@ -435,8 +458,8 @@
           </ul>
         </div>
         <div class="art pair">
-          <figure><img class="shot" src="img/tabs-light.png" width="2200" height="1286" alt="Vola in light mode" loading="lazy"></figure>
-          <figure><img class="shot" src="img/graphql-dark.png" width="2200" height="1286" alt="Vola in dark mode" loading="lazy"></figure>
+          <figure><img class="shot" data-v="glass-light glass-dark" src="img/tabs-glass-light.png" width="2200" height="1286" alt="Vola in light mode" loading="lazy"><img class="shot" data-v="flat-light flat-dark" src="img/tabs-light.png" width="2200" height="1286" alt="Vola in light mode" loading="lazy"></figure>
+          <figure><img class="shot" data-v="glass-light glass-dark" src="img/graphql-glass-dark.png" width="2200" height="1286" alt="Vola in dark mode" loading="lazy"><img class="shot" data-v="flat-light flat-dark" src="img/graphql-dark.png" width="2200" height="1286" alt="Vola in dark mode" loading="lazy"></figure>
         </div>
       </article>
 
@@ -581,6 +604,17 @@
     });
     label();
   })();
+</script>
+<script>
+  // The switch above the showcase: which look every screenshot of the page shows.
+  document.querySelectorAll('#look button').forEach(function (b) {
+    b.setAttribute('aria-pressed', document.documentElement.dataset.look === b.dataset.look);
+    b.addEventListener('click', function () {
+      document.documentElement.dataset.look = b.dataset.look;
+      try { localStorage.setItem('vola-look', b.dataset.look); } catch (e) {}
+      document.querySelectorAll('#look button').forEach(function (o) { o.setAttribute('aria-pressed', o === b); });
+    });
+  });
 </script>
 <dialog class="zoom" id="zoom" aria-label="Screenshot, enlarged">
   <button class="zoom-close" type="button" aria-label="Close">&times;</button>
