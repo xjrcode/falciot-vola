@@ -52,16 +52,20 @@ struct RequestEditor: View {
         let module: Folder? = isQuick ? nil : model.operationModule(requestID)
         VStack(spacing: 0) {
             VStack(spacing: 8) {
-                if isQuick {
+                // The first row, with the room around it: empty top band when the header is at the top of the window.
+                Group {
+                  if isQuick {
                     HStack(spacing: 6) {
                         Image(systemName: "bolt.fill").foregroundStyle(.orange)
                         Text("Petición rápida").font(.title3.weight(.semibold))
                         Spacer()
                         Text("Cada envío se guarda en «\(AppModel.quickCollectionName)»").font(.caption).foregroundStyle(.secondary)
                     }
-                } else {
-                    NameField(placeholder: L("Nombre"), text: req.name)
+                  } else {
+                    HStack(spacing: 0) { NameField(placeholder: L("Nombre"), text: req.name); Spacer(minLength: 0) }
+                  }
                 }
+                .titleBarRow(margin: 12)
                 HStack(alignment: .top, spacing: 6) {
                   if let module {
                     OperationKindLabel(request: req.wrappedValue).frame(width: 100)
@@ -601,7 +605,8 @@ struct FolderEditor: View {
         GeometryReader { geo in
         ScrollView(.vertical) {
         VStack(alignment: .leading, spacing: 10) {
-            NameField(placeholder: L("Nombre"), text: f.name)
+            HStack(spacing: 0) { NameField(placeholder: L("Nombre"), text: f.name); Spacer(minLength: 0) }
+                .titleBarRow(margin: 16)
             // A GraphQL module: its URL and schema first, then the connection it gives its operations (GraphQLModules.swift).
             // A Business Central module: its settings and what it found out (BusinessCentral.swift).
             if isModule || isBC {
@@ -685,6 +690,7 @@ struct CollectionEditor: View {
                 Button("Entornos…", action: openEnvironments)
                 Button("Exportar colecciones…") { NotificationCenter.default.post(name: .volaExportAll, object: nil) }
             }
+            .titleBarRow(margin: 16)
             if let d = model.docs.first(where: { $0.id == collectionID }) {
                 let reqs = (d.file.collection ?? []).allRequests.count
                 Text("\(reqs) peticiones · archivo \(d.url.lastPathComponent)").foregroundStyle(.secondary)
@@ -739,6 +745,14 @@ struct NameField: NSViewRepresentable {
     func updateNSView(_ f: NSTextField, context: Context) {
         context.coordinator.parent = self
         if f.stringValue != text { f.stringValue = text }
+    }
+
+    /// As wide as its text, with room for the next letters, so that the rest of the row is not the field's.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView f: NSTextField, context: Context) -> CGSize? {
+        let shown = f.stringValue.isEmpty ? placeholder : f.stringValue
+        let text = (shown as NSString).size(withAttributes: [.font: f.font ?? .systemFont(ofSize: NSFont.systemFontSize)]).width
+        let wanted = max(80, ceil(text) + 24)
+        return CGSize(width: min(wanted, proposal.width ?? wanted), height: f.intrinsicContentSize.height)
     }
 
     final class Coordinator: NSObject, NSTextFieldDelegate {

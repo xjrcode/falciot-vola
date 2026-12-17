@@ -14,7 +14,9 @@ What changed in each version of Vola. The section of the version being built is 
 - The filters are coloured as they are typed: the response filter (jq and JSONPath) and the OData options of a Business Central request.
 - In an OData `$filter`: `today`, `yesterday`, `tomorrow` and `now` write the date after a date field's comparison; an operator is found by its plain words (`equal` finds `eq`); `true` and `false` are offered for a yes/no field; fields, functions and each operator have their own badge; and the list asked for with Control+Space offers the variables and tags again, after the fields.
 - Liquid Glass: with Glass panels on, the sidebar is a floating panel too, with rounded corners and no line between it and the content. The search field is easier to read in dark mode.
-- **Dates explain themselves.** Rest the pointer on a date of a response and a small card says how long ago it was (or in how long it will be), the date in UTC and in your time zone, and its timestamp in seconds and milliseconds. A click on a line copies it.
+- **Dates explain themselves.** Rest the pointer on a date of a response and a small card says how long ago it was (or in how long it will be), the date in UTC and in your time zone, and its timestamp in seconds and milliseconds. A click on a line copies it. Beside each date, how long ago it was is also written in grey: it is not part of the text, so it is never selected or copied, and the Raw view does not have it.
+- With the tabs on the side, a double-click on the empty part of the top rows (after the request's name, and the response's status row) zooms the window, as the rest of the title bar.
+- Settings › Appearance: Liquid Glass comes right after the theme.
 - Fixed the list of suggestions covering the text when a value grew by a line.
 - Fixed a second caret staying in a field after leaving it with Tab.
 

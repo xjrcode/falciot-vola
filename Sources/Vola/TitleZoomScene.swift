@@ -12,8 +12,9 @@ import AppKit
 /// 2. Horizontal tabs, sidebar shown: empty strip after the tabs, the band beside the traffic lights and the
 ///    sidebar's top do it; a preview tab does not, and its double-click still makes it permanent; the last tab's close
 ///    button, the sidebar button, the search field and the content below the band do not.
-/// 3. Vertical tabs: the top of the tab column and the empty top of the response pane do it; a preview tab of the
-///    column (still made permanent) and the request's name do not.
+/// 3. Vertical tabs: the top of the tab column and the empty parts of the request's and the response's first rows (and
+///    of a folder's) do it; a preview tab of the column (still made permanent), the request's name, its URL row and the
+///    response's section tabs do not.
 /// 4. Sidebar hidden, both layouts: the room beside the traffic lights does it.
 /// At every step a grid over the band checks that an ordinary hit test never reaches a `TitleBarAreaView`.
 @MainActor
@@ -191,8 +192,27 @@ enum TitleZoomScene {
         gridCheck("vertical, sidebar shown")
         x0 = detailStart()
         await yes(NSPoint(x: x0 + 100, y: 46), "the top of the tab column, under its one row")
-        // The detail's top in this layout is the request editor and the response pane, which take their clicks.
-        await no(NSPoint(x: w.frame.width - 80, y: 10), "the top of the response pane")
+        // The detail's top in this layout is the first row of the request editor and of the response pane.
+        let editor = x0 + CGFloat(UserDefaults.standard.object(forKey: "verticalTabsWidth") as? Double ?? TabColumnDivider.standard)
+        await yes(NSPoint(x: w.frame.width - 200, y: 22), "the response's status row")
+        await yes(NSPoint(x: w.frame.width - 80, y: 9), "the top edge of the response pane")
+        await yes(NSPoint(x: editor + 330, y: 22), "the row of the request's name, after the name")
+        if let name = controls(atY: 26, from: editor, to: editor + 360).first {
+            await no(NSPoint(x: name, y: 26), "the request's name")
+        } else {
+            check(false, "the request's name was found")
+        }
+        await no(NSPoint(x: editor + 250, y: 60), "the request's URL")
+        await no(NSPoint(x: w.frame.width - 200, y: 58), "the response's section tabs")
+        if let folder = model.docs.lazy.flatMap({ $0.file.collection ?? [] }).compactMap({ i -> String? in
+            if case .folder(let f) = i { return f.id } else { return nil } }).first {
+            model.openPreview(.item(folder))
+            try? await Task.sleep(for: .seconds(1))
+            await yes(NSPoint(x: w.frame.width - 200, y: 24), "the row of a folder's name, after the name")
+            await no(NSPoint(x: w.frame.width - 200, y: 64), "a folder's section tabs")
+            model.openTabs = []
+            check(await preview(requests[2]), "vertical: the preview tab is the request's again")
+        }
         n = handler.handled
         let row = NSPoint(x: x0 + 70, y: 21)
         let o = await outcome(row)

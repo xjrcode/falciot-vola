@@ -63,6 +63,21 @@ enum SelfTestDates {
               && on.map { $0.rect.contains(middle("05-01T10")) } == true
               && hover.date(at: middle("\"id\"")) == nil && hover.date(at: NSPoint(x: 480, y: end.y)) == nil,
               "dates: the code view finds the date under the pointer, and none beside it")
+        // The note beside a date that is a whole value: drawn after its line, in no text; none on Raw, on a folded row,
+        // beside a date inside a longer text, nor where it has no room.
+        let values = { (t: String, l: CodeLanguage) in DateHint.values(in: t as NSString, language: l).map(\.ms) }
+        check(values(#"  "at": "2023-11-14T22:13:20Z","#, .json) == [1_700_000_000_000] && values("<at>1970-01-01</at>", .xml) == [0]
+              && values("at: 1970-01-01", .yaml) == [0] && values(#"  "at": "2023-11-14T22:13:20Z","#, .plain).isEmpty
+              && values(#"  "text": "sent on 2023-11-14, late","#, .json).isEmpty && values("  \"n\": 20231114000000", .json).isEmpty,
+              "dates: a line's dates are those that are a whole value; none in Raw")
+        let notes = tv.dateNotes(in: tv.bounds)
+        let dateEnd = lm.boundingRect(forGlyphRange: lm.glyphRange(forCharacterRange: shown.range(of: "00Z\""), actualCharacterRange: nil), in: tc).maxX
+        check(notes.count == 1 && notes[0].text == DateHint.ago(1_714_557_600_000) && notes[0].x > dateEnd && !tv.string.contains(notes[0].text),
+              "dates: how long ago is noted after the date's line, and is not in the text")
+        scroll.setFrameSize(NSSize(width: 330, height: 300)); tv.setFrameSize(NSSize(width: 290, height: 300)); lm.ensureLayout(for: tc)
+        check(tv.dateNotes(in: tv.bounds).isEmpty, "dates: no note where it has no room")
+        tv.setFrameSize(NSSize(width: 470, height: 300)); c.toggle(line: 0); lm.ensureLayout(for: tc)
+        check(tv.dateNotes(in: tv.bounds).isEmpty, "dates: no note on a collapsed row")
         check(CodeDateHover.instancesRespond(to: NSSelectorFromString("mouseMoved:"))
               && CodeDateHover.instancesRespond(to: NSSelectorFromString("mouseEntered:"))
               && CodeDateHover.instancesRespond(to: NSSelectorFromString("mouseExited:")),

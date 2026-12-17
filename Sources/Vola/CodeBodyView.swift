@@ -304,6 +304,7 @@ final class CodeFoldController {
         storage.beginEditing()
         storage.insert(replacement, at: from)
         storage.endEditing()
+        textView?.needsDisplay = true   // the notes beside the dates are not text: nothing else redraws them
         ruler?.needsDisplay = true
     }
 
@@ -339,6 +340,7 @@ final class CodeFoldController {
         storage.beginEditing()
         storage.setAttributedString(content)
         storage.endEditing()
+        textView?.needsDisplay = true
         ruler?.updateThickness()
         ruler?.needsDisplay = true
         if let top { scrollToLine(top) }
@@ -514,6 +516,57 @@ final class FoldingTextView: NSTextView {
     weak var controller: CodeFoldController?
     /// The card of the date under the pointer.
     var dates: CodeDateHover?
+
+    // MARK: How long ago, beside a date
+
+    /// One note: "3 weeks ago", and where it goes (the view's coordinates; `baseline` is its line's).
+    struct DateNote: Equatable { var text: String; var x: CGFloat; var baseline: CGFloat }
+
+    private static var noteAttributes: [NSAttributedString.Key: Any] {
+        [.font: NSFont.systemFont(ofSize: max(9, CodeTheme.font.pointSize - 1)), .foregroundColor: NSColor.secondaryLabelColor]
+    }
+
+    /// The notes of the lines that touch `rect`: after the end of a line with one or two dates as values, "how long ago"
+    /// each is. They are drawn, not part of the text, so they cannot be selected, copied or found. A collapsed row has
+    /// none, nor a line without room for it.
+    func dateNotes(in rect: NSRect) -> [DateNote] {
+        guard let c = controller, let doc = c.document, doc.language != .plain, let lm = layoutManager, let tc = textContainer,
+              let text = textStorage?.mutableString, text.length > 0 else { return [] }
+        let o = textContainerOrigin
+        let glyphs = lm.glyphRange(forBoundingRect: rect.offsetBy(dx: -o.x, dy: -o.y), in: tc)
+        let chars = lm.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        guard chars.length > 0 else { return [] }
+        var out: [DateNote] = []
+        for r in c.rowIndex(at: chars.location)...c.rowIndex(at: NSMaxRange(chars) - 1) where !c.isRowFolded(r) {
+            let row = c.rowRange(r)
+            guard row.length > 0, row.length <= 4096 else { continue }
+            let dates = DateHint.values(in: text.substring(with: row) as NSString, language: doc.language)
+            guard (1...2).contains(dates.count) else { continue }
+            let note = dates.map { DateHint.ago($0.ms) }.joined(separator: " · ")
+            let last = lm.glyphIndexForCharacter(at: NSMaxRange(row) - 1)
+            let end = lm.boundingRect(forGlyphRange: NSRange(location: last, length: 1), in: tc)
+            let x = end.maxX + o.x + 14
+            guard x + (note as NSString).size(withAttributes: Self.noteAttributes).width <= bounds.width - 6 else { continue }
+            let line = lm.lineFragmentRect(forGlyphAt: last, effectiveRange: nil)
+            out.append(DateNote(text: note, x: x, baseline: line.minY + lm.location(forGlyphAt: last).y + o.y))
+        }
+        return out
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        let attributes = Self.noteAttributes
+        let ascender = (attributes[.font] as? NSFont)?.ascender ?? 0
+        for n in dateNotes(in: dirtyRect) {
+            (n.text as NSString).draw(at: NSPoint(x: n.x, y: n.baseline - ascender), withAttributes: attributes)
+        }
+    }
+
+    override func setFrameSize(_ size: NSSize) {
+        let wider = size.width != frame.width
+        super.setFrameSize(size)
+        if wider { needsDisplay = true }   // a note may now have room, or no longer
+    }
 
     /// ⌘C over collapsed rows copies the full text they stand for, not the placeholder.
     override func copy(_ sender: Any?) {

@@ -45,26 +45,42 @@ enum TitleBarAction: Equatable {
 /// Marks the view it backs as empty top band (put it in a `.background`, behind the band's controls).
 /// `titleBarOnly`: only the part of it inside the window's title bar area counts (a sidebar's background, which
 /// runs the column's whole height).
+/// `atWindowTop`: it counts only while it is the first thing of the window from above (a pane's header: at the top with
+/// the tabs on the side or without tabs, under the strip with the tabs above).
 struct TitleBarArea: NSViewRepresentable {
     var titleBarOnly = false
+    var atWindowTop = false
 
     func makeNSView(context: Context) -> TitleBarAreaView {
         let v = TitleBarAreaView()
-        v.titleBarOnly = titleBarOnly
+        updateNSView(v, context: context)
         return v
     }
 
-    func updateNSView(_ v: TitleBarAreaView, context: Context) { v.titleBarOnly = titleBarOnly }
+    func updateNSView(_ v: TitleBarAreaView, context: Context) { v.titleBarOnly = titleBarOnly; v.atWindowTop = atWindowTop }
+}
+
+extension View {
+    /// The first row of a detail: its empty part, with the `margin` around it, is top band while it is at the top of the
+    /// window (tabs on the side, or none). Its fields, buttons and everything under it keep their clicks.
+    func titleBarRow(margin: CGFloat, below: CGFloat = 4) -> some View {
+        background {
+            TitleBarArea(atWindowTop: true).padding(.horizontal, -margin).padding(.top, -margin).padding(.bottom, -below)
+        }
+    }
 }
 
 final class TitleBarAreaView: NSView {
     /// True only while `TitleBarDoubleClick` asks what is under a point.
     @MainActor static var probing = false
     var titleBarOnly = false
+    var atWindowTop = false
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard Self.probing, !isHiddenOrHasHiddenAncestor, frame.contains(point) else { return nil }
         if titleBarOnly, let w = window, let s = superview, s.convert(point, to: nil).y < w.contentLayoutRect.maxY { return nil }
+        // A glass panel starts a few points under the window's edge.
+        if atWindowTop, let content = window?.contentView, convert(bounds, to: nil).maxY < content.frame.maxY - 12 { return nil }
         return self
     }
 

@@ -47,6 +47,7 @@ struct ResponseViewer: View {
                 // While a request is being sent the last answer's status, time and size are not shown: they are not its.
                 header(sending ? nil : res)
                     .padding(.horizontal, 12).frame(height: 44)
+                    .titleBarRow(margin: 0, below: 0)
                 if !sending, let r = res {
                     Picker("", selection: Bindable(view).responseTab) {
                         ForEach(ResponseTab.allCases) { t in Text(tabLabel(t, r)).tag(t) }
@@ -1213,6 +1214,11 @@ struct AppearanceSettings: View {
             SettingCard(title: L("Tema")) {
                 ThemePicker()
             }
+            SettingCard(title: L("Liquid Glass")) {
+                SettingRow(title: L("Paneles de cristal"), detail: L("Dibuja la barra lateral, las bandas de la petición y de la respuesta y la columna de pestañas como paneles de cristal flotantes, con botones de cristal.")) {
+                    Toggle("", isOn: model.settingBinding(\.liquidGlass)).toggleStyle(.switch).labelsHidden()
+                }
+            }
             SettingCard(title: L("Pestañas")) {
                 TabLayoutPicker(vertical: model.settingBinding(\.verticalTabs))
             }
@@ -1227,11 +1233,6 @@ struct AppearanceSettings: View {
                 }
                 SettingRow(title: L("Barra lateral translúcida"), detail: L("Deja ver el escritorio, difuminado, detrás de la barra lateral. Solo con la ventana activa.")) {
                     Toggle("", isOn: model.settingBinding(\.translucentSidebar)).toggleStyle(.switch).labelsHidden()
-                }
-            }
-            SettingCard(title: L("Liquid Glass")) {
-                SettingRow(title: L("Paneles de cristal"), detail: L("Dibuja la barra lateral, las bandas de la petición y de la respuesta y la columna de pestañas como paneles de cristal flotantes, con botones de cristal.")) {
-                    Toggle("", isOn: model.settingBinding(\.liquidGlass)).toggleStyle(.switch).labelsHidden()
                 }
             }
             SettingCard(title: L("Código")) {

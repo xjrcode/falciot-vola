@@ -99,6 +99,22 @@ enum DateHint {
         return nil
     }
 
+    /// The dates that are a whole value of `line` (a displayed line of a response): between quotes, or the whole text of
+    /// an XML element; in YAML, where a value needs no quotes, any. A date inside a longer text is not one. A line too
+    /// long to be one of a formatted body is not read.
+    static func values(in line: NSString, language: CodeLanguage) -> [Moment] {
+        guard language != .plain, line.length >= 12, line.length <= 4096 else { return [] }
+        return pattern.matches(in: line as String, range: NSRange(location: 0, length: line.length)).compactMap { m in
+            let end = NSMaxRange(m.range)
+            if language != .yaml {
+                guard m.range.location > 0, end < line.length else { return nil }
+                let pair = (line.character(at: m.range.location - 1), line.character(at: end))
+                guard pair == (34, 34) || pair == (39, 39) || pair == (62, 60) else { return nil }   // "…"  '…'  >…<
+            }
+            return parse(line.substring(with: m.range))
+        }
+    }
+
     private static let pattern = try! NSRegularExpression(pattern:
         #"(?<![\p{L}\p{N}_./-])\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?: ?[Zz]| ?[+-]\d{2}(?::?\d{2})?)?)?(?![\p{L}\p{N}_/:-]|\.\p{N})"#)
 
