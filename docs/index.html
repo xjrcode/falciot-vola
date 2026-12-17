@@ -197,6 +197,13 @@
   .tile figure.joined .cut.top { flex: 1 1 auto; background-position: 0 0; }
   .tile figure.joined .cut.top::before { content: ""; display: block; padding-top: 27.83%; }
   .tile figure.joined .cut.bottom { flex: none; aspect-ratio: 1078 / 132; background-position: 0 100%; }
+  /* In dark, the same sheet as the dark appearance draws it (the look does not change this part of it). */
+  :root[data-theme="dark"] .tile figure.joined { background: #2b2b29; }
+  :root[data-theme="dark"] .tile figure.joined .cut { background-image: url(img/environment-variables-dark.png); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) .tile figure.joined { background: #2b2b29; }
+    :root:not([data-theme]) .tile figure.joined .cut { background-image: url(img/environment-variables-dark.png); }
+  }
   /* A close-up: the picture fills what is left of the tile, cut on the sides instead of shrunk to a stamp. */
   .tile .art.crop { position: relative; align-items: stretch; min-height: 250px; }
   .tile .art.crop img.shot { position: absolute; left: 26px; top: 0; width: calc(100% - 52px); height: 100%; object-fit: cover; object-position: var(--at, 32% 0); }
