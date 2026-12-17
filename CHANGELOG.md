@@ -2,6 +2,11 @@
 
 What changed in each version of Vola. The section of the version being built is published as the notes of its release.
 
+## 1.6.5
+
+- Business Central: the values of `$filter`, `$orderby`, `$select` and `$expand` now suggest the fields of the entity the request addresses, taken from its `$metadata`. The list opens while you type and on Control+Space, follows relations (`paymentTerm/…`), and in `$filter` also offers the operators and functions.
+- The assistant's `$filter` and `$orderby` fields (and the `$filter` of an expanded relation) suggest the same fields.
+
 ## 1.6.4
 
 - Faster with large collections and many open tabs: the tab strip and the request editor no longer search the whole collection for each tab every time something is drawn.
