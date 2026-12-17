@@ -151,7 +151,48 @@ enum SettingsStore {
 /// Observable: a view that shows something of a collection is redrawn when that collection changes, and only then.
 @Observable
 final class CollectionDoc: Identifiable {
-    var file: CollectionFile { didSet { revision &+= 1 } }
+    var file: CollectionFile {
+        didSet {
+            itemIndex = nil
+            revision &+= 1
+        }
+    }
+
+    /// The tabs and the request editor repeatedly look up the same IDs. Walk only as far as the
+    /// requested item, then resume there on the next miss. Slices share the file's arrays, keeping
+    /// a position for each ID without copying requests or their bodies.
+    private final class ItemIndex {
+        private var pending: [ArraySlice<Item>]
+        private var found: [String: ArraySlice<Item>] = [:]
+
+        init(_ items: [Item]) { pending = [items[...]] }
+
+        func find(_ id: String) -> Item? {
+            if let hit = found[id] { return hit.first }
+            while let siblings = pending.popLast() {
+                guard let item = siblings.first else { continue }
+                if siblings.count > 1 { pending.append(siblings.dropFirst()) }
+                if case .folder(let f) = item, let children = f.children, !children.isEmpty {
+                    pending.append(children[...])
+                }
+                // Match Array.find: depth first, first occurrence wins even for malformed imports.
+                let key = item.id
+                if found[key] == nil { found[key] = siblings.prefix(1) }
+                if key == id { return item }
+            }
+            return nil
+        }
+    }
+
+    @ObservationIgnored private var itemIndex: ItemIndex?
+
+    @MainActor func item(_ id: String) -> Item? {
+        // Read file even on a hit so SwiftUI still observes changes to this collection.
+        let items = file.collection ?? []
+        if itemIndex == nil { itemIndex = ItemIndex(items) }
+        return itemIndex?.find(id)
+    }
+
     /// Bumps on every change of `file`: what the sidebar keys its cached tree on (`SidebarCache`).
     private(set) var revision = 0
     var url: URL

@@ -85,7 +85,7 @@ struct VerticalTabList: View {
     @Environment(AppModel.self) var model
 
     var body: some View {
-        let groups = grouped(model.openTabs.filter { model.exists($0) })
+        let groups = grouped(model.openTabs)
         ScrollView(.vertical) {
             // The scroll view takes every click inside it, so the column's top is marked inside it too, at least as
             // tall as the title bar area (TitleBarDoubleClick; only its part inside the title bar area counts).
@@ -113,16 +113,27 @@ struct VerticalTabList: View {
     /// The tabs under their collection, collections in the order their first tab was opened; quick requests apart.
     private func grouped(_ tabs: [Selection]) -> [Group] {
         var out: [Group] = []
+        var positions: [String: Int] = [:]
         for t in tabs {
+            // Validate and group in the same pass, so an item only needs one document lookup.
             let doc: CollectionDoc?
             switch t {
-            case .quick: doc = nil
-            case .collection(let id): doc = model.docs.first { $0.id == id }
-            case .item(let id): doc = model.doc(containing: id)
+            case .quick:
+                guard model.exists(t) else { continue }
+                doc = nil
+            case .collection(let id):
+                guard let owner = model.docs.first(where: { $0.id == id }) else { continue }
+                doc = owner
+            case .item(let id):
+                guard let owner = model.doc(containing: id) else { continue }
+                doc = owner
             }
             let id = doc?.id ?? ""
-            if let k = out.firstIndex(where: { $0.id == id }) { out[k].tabs.append(t) }
-            else { out.append(Group(id: id, title: doc?.file.displayName ?? L("Peticiones rápidas"), tabs: [t])) }
+            if let k = positions[id] { out[k].tabs.append(t) }
+            else {
+                positions[id] = out.count
+                out.append(Group(id: id, title: doc?.file.displayName ?? L("Peticiones rápidas"), tabs: [t]))
+            }
         }
         return out
     }
@@ -179,7 +190,8 @@ struct TabChip: View {
         case .collection: Image(systemName: "shippingbox").font(.caption).foregroundStyle(.secondary)
         case .item(let id):
             if let r = model.request(id) {
-                Text(shortMethod(GraphQL.displayMethod(r))).font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundStyle(methodColor(GraphQL.displayMethod(r)))
+                let method = GraphQL.displayMethod(r)
+                Text(shortMethod(method)).font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundStyle(methodColor(method))
             } else {
                 Image(systemName: "folder").font(.caption).foregroundStyle(.secondary)
             }

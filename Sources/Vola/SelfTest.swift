@@ -60,6 +60,13 @@ enum SelfTest {
         SecretStore.config.withLock { $0.separate = false; $0.legacy = nil }
         SecretStore.use(key: testKey)
 
+        if ProcessInfo.processInfo.environment["VOLA_SELFTEST_ONLY"] == "tabs" {
+            let tabs = await SelfTestTabs.run()
+            for line in tabs.info { print(line) }
+            for r in tabs.results { check(r.ok, r.what) }
+            return Int32(failures)
+        }
+
         // 1. YAML round trip
         var c = SampleData.collection()
         c.environments?.data = .object([KeyVal(key: "base_url", value: .string(baseURL)), KeyVal(key: "user", value: .object([KeyVal(key: "id", value: .int(7))]))])

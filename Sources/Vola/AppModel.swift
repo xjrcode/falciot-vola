@@ -644,18 +644,25 @@ final class AppModel: ResponseProvider {
 
     var currentDoc: CollectionDoc? { docs.first { $0.id == selectedCollectionID } }
 
+    private func locate(_ id: String) -> (doc: CollectionDoc, item: Item)? {
+        for doc in docs {
+            if let item = doc.item(id) { return (doc, item) }
+        }
+        return nil
+    }
+
     func doc(containing itemID: String) -> CollectionDoc? {
-        docs.first { ($0.file.collection ?? []).find(itemID) != nil }
+        locate(itemID)?.doc
     }
 
     func request(_ id: String) -> Request? {
         if Self.isQuick(id) { return quickDrafts[Self.draftID(id)] }
-        guard let d = doc(containing: id), case .request(let r)? = (d.file.collection ?? []).find(id) else { return nil }
+        guard case .request(let r)? = locate(id)?.item else { return nil }
         return r
     }
 
     func folder(_ id: String) -> Folder? {
-        guard let d = doc(containing: id), case .folder(let f)? = (d.file.collection ?? []).find(id) else { return nil }
+        guard case .folder(let f)? = locate(id)?.item else { return nil }
         return f
     }
 
@@ -848,7 +855,7 @@ final class AppModel: ResponseProvider {
     }
 
     func duplicate(_ id: String) {
-        guard let d = doc(containing: id), let it = (d.file.collection ?? []).find(id) else { return }
+        guard let (d, it) = locate(id) else { return }
         var copy = reidentify(it)
         switch copy {
         case .request(var r): r.name += L(" (copia)"); copy = .request(r)

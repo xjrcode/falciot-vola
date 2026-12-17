@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import os
 
 /// Each open tab keeps what it was showing (`TabViewState`): the life of the state as data (made with the defaults,
 /// dropped with its tab, a preview tab's new content starts afresh, a collection switch keeps it, quick tabs too, the
@@ -10,9 +11,84 @@ import AppKit
 enum SelfTestTabs {
     struct Result: Sendable { let ok: Bool; let what: String }
 
+    /// VOLA_TAB_BENCHMARK=1 compares the first and second pass over the same tab labels after an edit.
+    @MainActor private static func benchmark() {
+        let model = AppModel(readOnly: true)
+        var file = CollectionFile()
+        var tabs: [String] = []
+        file.collection = (0..<30).map { j in
+            var f = Folder()
+            f.children = (0..<100).map { i in
+                var r = Request()
+                r.name = "request \(j) \(i)"
+                if j == 29 && i >= 60 { tabs.append(r.id) }
+                return .request(r)
+            }
+            return .folder(f)
+        }
+        let doc = CollectionDoc(file: file, url: URL(fileURLWithPath: "/dev/null"))
+        model.docs = [doc]
+        for i in 0..<6 {
+            doc.file.name = "Collection \(i)"
+            var count = 0
+            let t0 = CACurrentMediaTime()
+            for id in tabs where model.exists(.item(id)) {
+                count += model.tabTitle(.item(id)).count + (model.request(id)?.method.count ?? 0)
+            }
+            let t1 = CACurrentMediaTime()
+            for id in tabs where model.exists(.item(id)) {
+                count += model.tabTitle(.item(id)).count + (model.request(id)?.method.count ?? 0)
+            }
+            let t2 = CACurrentMediaTime()
+            print("PERF 3000 requests, 40 tabs, after edit, warm (ms)", (t1 - t0) * 1000, (t2 - t1) * 1000, count)
+        }
+    }
+
+    @MainActor private static func lookups() -> [(Bool, String)] {
+        var out: [(Bool, String)] = []
+        // A lookup can stop on a folder, resume inside it, then find a sibling after it.
+        let indexed = AppModel(readOnly: true)
+        var file = CollectionFile(), outer = Folder(), inner = Folder()
+        var first = Request(), last = Request()
+        first.name = "First"; last.name = "Last"
+        var duplicate = first
+        duplicate.name = "Duplicate"
+        inner.children = [.request(first)]
+        outer.children = [.folder(inner)]
+        file.collection = [.folder(outer), .request(duplicate), .request(last)]
+        let doc = CollectionDoc(file: file, url: URL(fileURLWithPath: "/dev/null"))
+        indexed.docs = [doc]
+        out.append((indexed.folder(outer.id)?.id == outer.id && indexed.request(last.id)?.name == "Last"
+                    && indexed.tabTitle(.item(first.id)) == "First" && indexed.folder(inner.id)?.id == inner.id,
+                    "tab lookup: nested requests, folder tabs and the first duplicate match the collection order"))
+        let notified = OSAllocatedUnfairLock(initialState: false)
+        _ = withObservationTracking {
+            indexed.tabTitle(.item(first.id))
+        } onChange: {
+            notified.withLock { $0 = true }
+        }
+        indexed.updateRequest(first.id) { $0.name = "Renamed" }
+        out.append((notified.withLock { $0 }, "tab lookup: cached titles still observe changes to their collection"))
+        out.append((indexed.tabTitle(.item(first.id)) == "Renamed", "tab lookup: editing a nested request updates its tab"))
+        let other = CollectionDoc(file: CollectionFile(), url: URL(fileURLWithPath: "/dev/null"))
+        indexed.docs.append(other)
+        _ = indexed.exists(.item("absent"))
+        doc.file.collection = [.request(last)]
+        other.file.collection = [.request(first)]
+        out.append((indexed.doc(containing: first.id) === other && !indexed.exists(.item(inner.id))
+                    && indexed.tabTitle(.item(first.id)) == "First", "tab lookup: moving an item invalidates hits and misses in both collections"))
+        other.file.collection = nil
+        out.append((!indexed.exists(.item(first.id)) && indexed.request(last.id)?.name == "Last",
+                    "tab lookup: removing an item drops its tab without losing other matches"))
+        return out
+    }
+
     static func run() async -> (results: [Result], info: [String]) {
         var results: [Result] = [], info: [String] = []
         func check(_ ok: Bool, _ what: String) { results.append(Result(ok: ok, what: what)) }
+
+        if ProcessInfo.processInfo.environment["VOLA_TAB_BENCHMARK"] == "1" { await benchmark() }
+        for (ok, what) in await lookups() { check(ok, what) }
 
         // The state as data.
         let data: [(Bool, String)] = await MainActor.run {
