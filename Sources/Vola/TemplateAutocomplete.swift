@@ -1105,7 +1105,7 @@ final class TemplateCompletionController: NSObject, NSTableViewDataSource, NSTab
         case _ where it.mark == .function: badge = ("ƒ", CodeTheme.attribute)
         case _ where it.mark == .date: badge = ("#", CodeTheme.number)
         case _ where it.mark == .value: badge = (it.sign, CodeTheme.keyword)
-        case .variable: badge = ("𝑥", .brandText)
+        case .variable: badge = ("𝑥", ValueColors.variable)
         case .tag: badge = (it.chaining ? "↩" : "ƒ", .systemPurple)
         case .plain: badge = ("◆", .systemTeal)
         case .plainVariable: badge = ("$", .systemOrange)
@@ -1135,9 +1135,14 @@ final class CompletionTableView: NSTableView {
     }
 }
 
-/// Selection drawn in the accent colour although the panel is not key.
+/// The highlighted row as a rounded grey band inside the list's margins (`Palette.selection`). Never emphasised, so the
+/// badge keeps its colour and the text stays the primary one.
 final class CompletionRowView: NSTableRowView {
-    override var isEmphasized: Bool { get { true } set {} }
+    override var isEmphasized: Bool { get { false } set {} }
+    override func drawSelection(in dirtyRect: NSRect) {
+        Palette.selection.setFill()
+        NSBezierPath(roundedRect: bounds.insetBy(dx: 5, dy: 1), xRadius: 5, yRadius: 5).fill()
+    }
 }
 
 final class CompletionCell: NSTableCellView {

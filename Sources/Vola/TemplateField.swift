@@ -225,12 +225,12 @@ enum TemplateHighlighter {
 
     static func style(for token: TemplateToken, variables: TemplateVariables?, maskValues: Bool = false) -> Style {
         guard let vars = variables else {
-            return Style(color: token.kind == .tag ? .systemPurple : .brandText, toolTip: nil)
+            return Style(color: token.kind == .tag ? .systemPurple : ValueColors.variable, toolTip: nil)
         }
         switch token.resolution(in: vars.context) {
         case .defined(let value):
             let shown = maskValues ? "••••••" : value.count > 300 ? String(value.prefix(300)) + "…" : value
-            return Style(color: .brandText, toolTip: "\(token.name) = \(shown)")
+            return Style(color: ValueColors.variable, toolTip: "\(token.name) = \(shown)")
         case .undefined:
             return Style(color: .systemOrange, toolTip: String(format: L("%@: no definida en el entorno activo"), token.name))
         case .tag(let supported):
@@ -855,8 +855,7 @@ struct SecretTemplateField: View {
             HStack(spacing: 4) {
                 TemplateField(placeholder, text: $text, secret: true, revealed: revealed)
                 Button { revealed.toggle() } label: { Image(systemName: revealed ? "eye.slash" : "eye") }
-                    .buttonStyle(.borderless)
-                    .help(revealed ? L("Ocultar el valor") : L("Mostrar el valor"))
+                    .iconControl(revealed ? L("Ocultar el valor") : L("Mostrar el valor"))
             }
             if EncryptedValue.isEncrypted(text) {
                 HStack(spacing: 4) {
@@ -865,7 +864,7 @@ struct SecretTemplateField: View {
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
                     Button("Vaciar") { text = "" }
-                        .buttonStyle(.link)
+                        .buttonStyle(LinkButtonStyle())
                         .help("Borra el valor cifrado para escribir uno nuevo")
                 }
                 .font(.caption)
@@ -899,7 +898,7 @@ struct ResolvedURLLabel: View {
                 WrappingURLText(text: e, color: .systemOrange, maxLines: 3)
             } else if let u = preview.url {
                 WrappingURLText(text: u, color: .secondaryLabelColor, maxLines: WrappingURLText.maxLines)
-                Button { copy(u) } label: { Image(systemName: "doc.on.doc").font(.caption) }
+                Button { copy(u) } label: { Image(systemName: "doc.on.doc").font(.caption).foregroundStyle(Color.paletteIcon) }
                     .buttonStyle(.borderless)
                     .frame(height: WrappingURLText.lineHeight)
                     .help("Copiar URL")

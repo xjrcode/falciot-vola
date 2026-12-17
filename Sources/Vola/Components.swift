@@ -32,7 +32,7 @@ struct MethodChooser: View {
     }
 
     var body: some View {
-        key.popover(isPresented: $open, arrowEdge: .bottom) {
+        key.appPopover(isPresented: $open, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(methods, id: \.self) { row($0) }
                 Divider().padding(.vertical, 3)
@@ -57,11 +57,11 @@ struct MethodChooser: View {
             HStack(spacing: 8) {
                 Text(verbatim: name).fontWeight(.medium).foregroundStyle(methodColor(Self.colorKey(name))).lineLimit(1)
                 Spacer()
-                if selected { Image(systemName: "checkmark").foregroundStyle(Color.brandText) }
+                if selected { Image(systemName: "checkmark").foregroundStyle(Color.paletteText) }
             }
             .padding(.horizontal, 8).padding(.vertical, 5)
             .contentShape(Rectangle())
-            .background(selected ? Color.brand.opacity(0.12) : (hovered == name ? Color.primary.opacity(0.07) : .clear),
+            .background(selected ? Color.paletteSelection : (hovered == name ? Color.primary.opacity(0.07) : .clear),
                         in: RoundedRectangle(cornerRadius: 6))
         }
         .buttonStyle(.plain)
@@ -385,8 +385,8 @@ struct KeyValueEditor: View {
                 Button { pairs.append(KV()) } label: { Label("Añadir", systemImage: "plus") }
                 Spacer()
                 if !pairs.isEmpty {
-                    Button("Desactivar todo") { for i in pairs.indices { pairs[i].disabled = true } }.buttonStyle(.link)
-                    Button("Borrar todo", role: .destructive) { pairs.removeAll() }.buttonStyle(.link)
+                    Button("Desactivar todo") { for i in pairs.indices { pairs[i].disabled = true } }.buttonStyle(LinkButtonStyle())
+                    Button("Borrar todo", role: .destructive) { pairs.removeAll() }.buttonStyle(LinkButtonStyle())
                 }
                 Toggle("Edición en bloque", isOn: Binding(get: { bulk }, set: { v in
                     if v { bulkText = Self.text(of: pairs) }
@@ -449,12 +449,11 @@ struct KeyValueEditor: View {
             if allowFiles {
                 Picker("", selection: Binding(get: { kv.wrappedValue.type == "file" ? "file" : "text" }, set: { kv.wrappedValue.type = $0 == "file" ? "file" : nil })) {
                     Text("Texto").tag("text"); Text("Archivo").tag("file")
-                }
+                }.valuePopUp()
                 .labelsHidden().frame(width: 90)
             }
             Button { pairs.removeAll { $0.id == kv.wrappedValue.id } } label: { Image(systemName: "minus.circle") }
-                .buttonStyle(.borderless)
-                .help("Quitar")
+                .iconControl(L("Quitar"))
                 .frame(height: TemplateField.height)
         }
         .opacity(kv.wrappedValue.enabled ? 1 : 0.5)
@@ -471,13 +470,10 @@ func nonOptional(_ b: Binding<[KV]?>) -> Binding<[KV]> {
 struct MethodLabel: View {
     let method: String
     @Environment(\.sidebarDensity) private var density
-    /// On the selected row of a focused list the background is the accent colour: the method's own colour is
-    /// unreadable there, so the badge is drawn in the row's text colour (white), like the name beside it.
-    @Environment(\.backgroundProminence) private var prominence
     var body: some View {
         Text(shortMethod(method))
             .font(.system(size: density.methodFont, weight: .bold, design: .monospaced))
-            .foregroundStyle(prominence == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(methodColor(method)))
+            .foregroundStyle(methodColor(method))
             // Its own width, never cut: in a row it may be wider than the icon slot it is right-aligned on.
             .fixedSize()
     }
@@ -497,7 +493,7 @@ struct NamePrompt: View {
             HStack {
                 Spacer()
                 Button("Cancelar") { onDone(nil) }.keyboardShortcut(.cancelAction)
-                Button("Aceptar") { onDone(text) }.keyboardShortcut(.defaultAction)
+                Button("Aceptar") { onDone(text) }.primaryAction()
                     .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }

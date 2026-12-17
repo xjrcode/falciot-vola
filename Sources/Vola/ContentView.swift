@@ -161,11 +161,8 @@ struct ContentView: View {
                         } else {
                             VStack(spacing: 0) {
                                 if hasTabs {
-                                    // Not painted with the chrome surface: the system already draws this title band grey
-                                    // (its title-bar effect lies over it), and the surface under that effect came out a
-                                    // step darker than the header block below it.
-                                    TabStrip().padding(.leading, underChrome ? 136 - detailMinX : 0).frame(height: 46)
-                                    Divider()
+                                    TabStrip().padding(.leading, underChrome ? 136 - detailMinX : 0).frame(height: 46).chromeSurface()
+                                    Divider().bandDivider()
                                 }
                                 // Backgrounds below reach up into the band; the strip must stay above them.
                                 detail.zIndex(-1)
@@ -247,11 +244,11 @@ struct ContentView: View {
         .toolbar(removing: .title)
         .toolbar(removing: .sidebarToggle)
         // Environments open in a sheet resizable by its edges (`ResizableSheet`); the rest are plain SwiftUI sheets.
-        .sheet(item: plainSheet) { s in sheetView(s) }
+        .appSheet(item: plainSheet) { s in sheetView(s) }
         .background(ResizableSheet(isPresented: sheet?.isEnvironments == true, sizeKey: "envSheetSize") {
             if case .environments(let id)? = sheet { EnvironmentEditor(collectionID: id) { sheet = nil }.environment(model).environment(\.liquidGlass, model.settings.liquidGlass) }
         })
-        .sheet(item: secretImport) { p in
+        .appSheet(item: secretImport) { p in
             SecretImportPrompt(pending: p).environment(model)
         }
         .overlay(alignment: .bottom) { bannerView }
@@ -304,7 +301,7 @@ struct ContentView: View {
             HStack(alignment: .top) {
                 Image(systemName: "info.circle")
                 Text(b).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-                Button { model.banner = nil } label: { Image(systemName: "xmark") }.buttonStyle(.borderless)
+                Button { model.banner = nil } label: { Image(systemName: "xmark") }.iconControl(L("Cerrar"))
             }
             .padding(12)
             .glassCard(cornerRadius: 14)
@@ -506,11 +503,11 @@ struct CollectionPicker: View {
                                 Text(e.name).lineLimit(1)
                                 if let g = e.group { GroupPill(name: g) }
                                 Spacer(minLength: 0)
-                                if selected { Image(systemName: "checkmark").foregroundStyle(Color.brandText) }
+                                if selected { Image(systemName: "checkmark").foregroundStyle(Color.paletteText) }
                             }
                             .padding(.horizontal, 6).padding(.vertical, 5)
                             .contentShape(Rectangle())
-                            .background(selected ? Color.brand.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                            .background(selected ? Color.paletteSelection : .clear, in: RoundedRectangle(cornerRadius: 6))
                         }
                         .buttonStyle(.plain)
                         .contextMenu {
@@ -530,7 +527,7 @@ struct CollectionPicker: View {
                     Menu {
                         GroupMenuItems(collectionID: d.id, newGroup: { run(.newGroup(d.id)) }, renameGroup: { g in run(.renameGroup(g)) })
                     } label: { Label(L("Grupo"), systemImage: "rectangle.3.group") }
-                    .menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).fixedSize()
+                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                     command("Exportar colecciones…", "square.and.arrow.up", .export)
                     command("Mostrar archivo en Finder", "folder", .reveal)
                     command("Eliminar colección…", "trash", .delete).foregroundStyle(.red)
@@ -585,18 +582,14 @@ struct CollectionPicker: View {
             } label: {
                 Image(systemName: on ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
             }
-            .menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).fixedSize()
-            .foregroundStyle(on ? AnyShapeStyle(Color.brandText) : AnyShapeStyle(.secondary))
-            .tint(on ? Color.brandText : nil)
-            .help(L("Ordenar y filtrar por grupo"))
-            .accessibilityLabel(L("Ordenar y filtrar por grupo"))
+            .iconMenu(L("Ordenar y filtrar por grupo"))
         }
     }
 
     private func pick(_ id: String) { model.switchCollection(id); close() }
 
     private func command(_ title: String, _ icon: String, _ action: Action) -> some View {
-        Button { run(action) } label: { Label(L(title), systemImage: icon) }.buttonStyle(.borderless)
+        Button { run(action) } label: { Label(L(title), systemImage: icon).contentShape(Rectangle()) }.buttonStyle(.plain)
     }
 }
 
@@ -657,11 +650,11 @@ struct EnvironmentPicker: View {
                 Circle().fill(color).frame(width: 9, height: 9)
                 Text(name).lineLimit(1)
                 Spacer()
-                if selected { Image(systemName: "checkmark").foregroundStyle(Color.brandText) }
+                if selected { Image(systemName: "checkmark").foregroundStyle(Color.paletteText) }
             }
             .padding(.horizontal, 6).padding(.vertical, 5)
             .contentShape(Rectangle())
-            .background(selected ? Color.brand.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .background(selected ? Color.paletteSelection : .clear, in: RoundedRectangle(cornerRadius: 6))
         }
         .buttonStyle(.plain)
     }
@@ -678,21 +671,6 @@ extension View {
             self.background(.regularMaterial, in: RoundedRectangle(cornerRadius: cornerRadius))
         }
     }
-
-    @ViewBuilder
-    func tabChip(active: Bool) -> some View {
-        if #available(macOS 26.0, *) {
-            if active { self.glassEffect(.regular.interactive(), in: Capsule()) }
-            else { self.background(Color.primary.opacity(0.04), in: Capsule()) }
-        } else {
-            self.background(active ? AnyShapeStyle(.regularMaterial) : AnyShapeStyle(Color.primary.opacity(0.04)), in: Capsule())
-        }
-    }
-
-    @ViewBuilder
-    func prominentGlassButton() -> some View {
-        if #available(macOS 26.0, *) { self.buttonStyle(.glassProminent) } else { self.buttonStyle(.borderedProminent) }
-    }
 }
 
 struct WelcomeView: View {
@@ -707,7 +685,7 @@ struct WelcomeView: View {
                 Button("Usar \(Paths.defaultDataFolder.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))") {
                     model.chooseFolder(Paths.defaultDataFolder, importInsomnia: false)
                 }
-                .prominentGlassButton()
+                .primaryButton()
                 Button("Elegir otra carpeta…") {
                     let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true
                     p.prompt = L("Usar esta carpeta")
@@ -828,7 +806,7 @@ struct ImportAssistant: View {
                                 Text(source.rawValue).fontWeight(.medium)
                                 if installed.contains(source) {
                                     Text("Instalada").font(.caption2).padding(.horizontal, 6).padding(.vertical, 1)
-                                        .background(Color.brand.opacity(0.18), in: Capsule()).foregroundStyle(Color.brandText)
+                                        .background(Color.primary.opacity(0.08), in: Capsule()).foregroundStyle(.secondary)
                                 }
                             }
                             Text(L(source.detail)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -884,7 +862,7 @@ struct ImportPasteSheet: View {
                 Spacer()
                 Button("Cancelar") { done(nil) }.keyboardShortcut(.cancelAction)
                 Button("Importar") { done(text) }
-                    .keyboardShortcut(.defaultAction)
+                    .primaryAction()
                     .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
@@ -918,7 +896,7 @@ struct ImportURLSheet: View {
                 Spacer()
                 Button("Cancelar") { done(nil, "") }.keyboardShortcut(.cancelAction)
                 Button("Importar", action: submit)
-                    .keyboardShortcut(.defaultAction)
+                    .primaryAction()
                     .disabled(!valid)
             }
         }
@@ -964,12 +942,7 @@ struct ExportPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Exportar colecciones").font(.headline)
-            Picker("Formato", selection: $format) {
-                Text("Vola").tag(AppModel.ExportFormat.vola)
-                Text("Insomnia v5").tag(AppModel.ExportFormat.insomnia)
-                Text("Postman v2.1 · RapidAPI").tag(AppModel.ExportFormat.postman)
-            }
-            .pickerStyle(.segmented).labelsHidden()
+            SegmentedPicker(selection: $format, options: [(.vola, "Vola"), (.insomnia, "Insomnia v5"), (.postman, "Postman v2.1 · RapidAPI")])
             Text(caption).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if format == .vola {
                 Toggle("Incluir los secretos, cifrados con una contraseña", isOn: $withSecrets)
@@ -1002,7 +975,7 @@ struct ExportPicker: View {
                 Text(String(format: L("%d seleccionadas"), chosen.count)).font(.caption).foregroundStyle(.secondary)
                 Button("Cancelar") { done(nil, format, nil) }.keyboardShortcut(.cancelAction)
                 Button("Exportar…") { done(model.docs.map { $0.id }.filter { chosen.contains($0) }, format, sealing ? password : nil) }
-                    .keyboardShortcut(.defaultAction)
+                    .primaryAction()
                     .disabled(chosen.isEmpty || passwordProblem != nil)
             }
         }
@@ -1039,7 +1012,7 @@ struct SecretImportPrompt: View {
                 Spacer()
                 if working { ProgressView().controlSize(.small) }
                 Button("Importar sin secretos") { model.finishSecretImport(pending, password: nil) }
-                Button("Importar", action: unlock).keyboardShortcut(.defaultAction).disabled(password.isEmpty || working)
+                Button("Importar", action: unlock).primaryAction().disabled(password.isEmpty || working)
             }
         }
         .padding(18)
@@ -1081,7 +1054,7 @@ struct SecretKeysBar: View {
                             } label: {
                                 Label(k, systemImage: on ? "lock.fill" : "lock.open")
                                     .font(.caption).padding(.horizontal, 7).padding(.vertical, 2)
-                                    .background(on ? Color.brand.opacity(0.22) : Color.primary.opacity(0.06), in: Capsule())
+                                    .background(on ? Color.paletteSelection : Color.primary.opacity(0.06), in: Capsule())
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(k).accessibilityValue(on ? L("Secreta") : L("No secreta"))

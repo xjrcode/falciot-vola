@@ -49,15 +49,12 @@ struct ResponseViewer: View {
                     .padding(.horizontal, 12).frame(height: 44)
                     .titleBarRow(margin: 0, below: 0)
                 if !sending, let r = res {
-                    Picker("", selection: Bindable(view).responseTab) {
-                        ForEach(ResponseTab.allCases) { t in Text(tabLabel(t, r)).tag(t) }
-                    }
-                    .pickerStyle(.segmented).labelsHidden()
+                    ScrollingSegments(selection: Bindable(view).responseTab, options: ResponseTab.allCases.map { ($0, tabLabel($0, r)) })
                     .padding(.horizontal, 12).padding(.bottom, 8)
                 }
             }
             .chromeSurface()
-            Divider()
+            Divider().bandDivider()
             if sending {
                 VStack(spacing: 10) {
                     ProgressView()
@@ -135,8 +132,15 @@ struct ResponseViewer: View {
                     }
                     Divider()
                     Button("Borrar historial", role: .destructive) { model.clearHistory(requestID) }
-                } label: { Label(r.date.formatted(date: .omitted, time: .shortened), systemImage: "clock") }
-                .menuStyle(.borderlessButton).fixedSize()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "clock").foregroundStyle(Color.paletteIcon)
+                        Text(verbatim: r.date.formatted(date: .omitted, time: .shortened)).foregroundStyle(Color.paletteText)
+                        Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)).foregroundStyle(Color.paletteIcon)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                 .help("Historial de respuestas (\(hist.count))")
             } else {
                 Text("Respuesta").foregroundStyle(.secondary)
@@ -162,20 +166,17 @@ struct ResponseViewer: View {
                         }
                     }
                 }
-                Divider()
+                Divider().bandDivider()
                 HStack(spacing: 8) {
-                    Picker("", selection: Binding(get: { view.headersRaw }, set: { view.setHeadersRaw($0) })) {
-                        Text("Tabla").tag(false)
-                        Text("Texto").tag(true)
-                    }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    SegmentedPicker(selection: Binding(get: { view.headersRaw }, set: { view.setHeadersRaw($0) }),
+                                    options: [(false, L("Tabla")), (true, L("Texto"))])
                     .help("Ver las cabeceras como tabla o como texto")
                     Spacer()
                     Button("Copiar") { ResponseExport.copy(ResponseExport.rawHeaders(r)) }
                         .help("Copia las cabeceras como texto, una por línea")
                 }
                 .controlSize(.small)
-                .padding(.horizontal, 8).padding(.vertical, 8)
+                .padding(.horizontal, 12).padding(.vertical, 8)
                 .chromeSurface()
             }
         case .cookies:
@@ -215,7 +216,7 @@ struct ResponseViewer: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            Divider()
+            Divider().bandDivider()
             // The bottom bar (filter row and the row of view controls): chrome, on the grey surface with keys.
             VStack(spacing: 0) {
                 if filterable {
@@ -230,11 +231,10 @@ struct ResponseViewer: View {
                         }
                         if filterActive {
                             Button { view.filter = "" } label: { Image(systemName: "xmark.circle.fill") }
-                                .buttonStyle(.borderless).foregroundStyle(.secondary)
-                                .help("Quitar filtro")
+                                .iconControl(L("Quitar filtro"))
                         }
                     }
-                    .padding(.horizontal, 8).padding(.top, 6)
+                    .padding(.horizontal, 12).padding(.top, 8)
                     if kind == .json && ResponseFilter.jqPath == nil && filterActive && !filter.hasPrefix("$") {
                         Text("jq no está instalado: usa JSONPath ($…) o instala jq con Homebrew.")
                             .font(.caption).foregroundStyle(.orange).frame(maxWidth: .infinity, alignment: .leading)
@@ -256,16 +256,16 @@ struct ResponseViewer: View {
                     Spacer()
                     if showsCode(r), doc?.hasFolds == true {
                         Button { folds.collapseAll() } label: { Image(systemName: "rectangle.compress.vertical") }
-                            .help("Contraer todo")
+                            .iconControl(L("Contraer todo"))
                         Button { folds.expandAll() } label: { Image(systemName: "rectangle.expand.vertical") }
-                            .help("Expandir todo")
+                            .iconControl(L("Expandir todo"))
                     }
                     Button("Copiar") { ResponseExport.copy(copyText(r)) }
                         .help("Copia lo que se ve (con el filtro aplicado)")
                     exportMenu(r)
                 }
                 .controlSize(.small)
-                .padding(.horizontal, 8).padding(.vertical, 8)
+                .padding(.horizontal, 12).padding(.vertical, 8)
             }
             .chromeSurface()
         }
@@ -410,9 +410,9 @@ struct ResizableSheet<SheetContent: View>: NSViewRepresentable {
         private var sizeKey = ""
 
         func present(_ root: AnyView, on parent: NSWindow?, sizeKey: String, defaultSize: NSSize, minSize: NSSize) {
-            if let h = host { h.rootView = root; return }
+            if let h = host { h.rootView = AnyView(root.appChrome()); return }
             guard let parent = parent else { return }
-            let h = NSHostingController(rootView: root)
+            let h = NSHostingController(rootView: AnyView(root.appChrome()))
             h.sizingOptions = []                      // the window decides the size, not the content
             let w = NSWindow(contentRect: NSRect(origin: .zero, size: defaultSize), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
             w.contentViewController = h
@@ -457,25 +457,28 @@ struct EnvironmentEditor: View {
             HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
                     List(selection: Binding(get: { selected }, set: { if let v = $0 { select(v) } })) {
-                        Label(L("Entorno base"), systemImage: "globe").tag(-1)
+                        Label { Text(L("Entorno base")) } icon: { Image(systemName: "globe").foregroundStyle(Color.paletteIcon) }
+                            .neutralRow(selected: selected == -1).tag(-1)
                         Section("Entornos") {
                             ForEach(EnvRow.rows(subs)) { row in
                                 let i = row.index, e = row.env
                                 HStack {
                                     Circle().fill(e.color.flatMap { Color(hex: $0) } ?? .secondary.opacity(0.4)).frame(width: 8, height: 8)
                                     Text(e.name)
+                                    Spacer(minLength: 0)
                                 }
-                                .tag(i)
+                                .neutralRow(selected: selected == i).tag(i)
                             }
                         }
                     }
                     .listStyle(.sidebar)
                     HStack {
-                        Button { addSub() } label: { Image(systemName: "plus") }
-                        Button { removeSub() } label: { Image(systemName: "minus") }.disabled(selected < 0)
+                        Button { addSub() } label: { Image(systemName: "plus") }.iconControl(L("Añadir"))
+                        Button { removeSub() } label: { Image(systemName: "minus") }.iconControl(L("Quitar")).disabled(selected < 0)
+                        Spacer(minLength: 0)
                         Button("Duplicar") { duplicateSub() }.disabled(selected < 0)
                     }
-                    .buttonStyle(.borderless).padding(8)
+                    .controlSize(.small).padding(8)
                 }
                 .frame(width: 220)
                 .glassPanel(padding: 0).padding(liquidGlass ? 8 : 0)
@@ -508,7 +511,7 @@ struct EnvironmentEditor: View {
             Divider()
             HStack {
                 Spacer()
-                Button("Listo", action: onClose).keyboardShortcut(.defaultAction)
+                Button("Listo", action: onClose).primaryAction()
             }
             .padding(10)
         }
@@ -617,7 +620,7 @@ struct CookieEditor: View {
                 TableColumn("Valor") { c in Text(c.value).font(MonoFont.ui()).lineLimit(1).textSelection(.enabled) }
                 TableColumn("Caduca") { c in Text(c.expiryDate.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? L("Sesión")) }
                 TableColumn("") { c in
-                    Button { remove(c) } label: { Image(systemName: "trash") }.buttonStyle(.borderless)
+                    Button { remove(c) } label: { Image(systemName: "trash") }.controlSize(.small).iconControl(L("Eliminar"))
                 }
                 .width(30)
             }
@@ -642,7 +645,7 @@ struct CookieEditor: View {
                 }
                 .disabled(cookies.isEmpty)
                 Spacer()
-                Button("Listo", action: onClose).keyboardShortcut(.defaultAction)
+                Button("Listo", action: onClose).primaryAction()
             }
         }
         .padding(16)
@@ -858,7 +861,7 @@ struct TabLayoutPicker: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    /// A window in miniature: sidebar on the left, the tabs drawn in the accent colour where they will sit.
+    /// A window in miniature: sidebar on the left, the tabs drawn darker where they will sit.
     fileprivate struct WindowSketch: View {
         let verticalTabs: Bool
 
@@ -878,7 +881,7 @@ struct TabLayoutPicker: View {
                 if verticalTabs {
                     VStack(spacing: 4) {
                         ForEach(0..<3, id: \.self) { i in
-                            RoundedRectangle(cornerRadius: 3).fill(Color.brand.opacity(i == 0 ? 1 : 0.45)).frame(height: 9)
+                            RoundedRectangle(cornerRadius: 3).fill(Color.paletteTint.opacity(i == 0 ? 1 : 0.4)).frame(height: 9)
                         }
                         Spacer(minLength: 0)
                     }
@@ -889,7 +892,7 @@ struct TabLayoutPicker: View {
                     if !verticalTabs {
                         HStack(spacing: 4) {
                             ForEach(0..<3, id: \.self) { i in
-                                Capsule().fill(Color.brand.opacity(i == 0 ? 1 : 0.45)).frame(width: 26, height: 9)
+                                Capsule().fill(Color.paletteTint.opacity(i == 0 ? 1 : 0.4)).frame(width: 26, height: 9)
                             }
                         }
                     }
@@ -1155,7 +1158,7 @@ struct SecretKeyRow: View {
                     .onSubmit(save)
                     Button("Generar otra") { draft = SecretKey.generate() }
                     Button("Cancelar") { editing = false; error = nil }
-                    Button("Guardar", action: save).keyboardShortcut(.defaultAction).disabled(draft == current)
+                    Button("Guardar", action: save).primaryAction().disabled(draft == current)
                 }
                 Text(error ?? SecretKey.problem(draft) ?? L("Al guardar, los secretos de este Mac se vuelven a cifrar con la clave nueva, y se abren los que otro Mac haya cifrado con ella."))
                     .font(.caption).foregroundStyle(error != nil || SecretKey.problem(draft) != nil ? Color.red : Color.secondary)
@@ -1207,7 +1210,7 @@ struct AppearanceSettings: View {
                             Text("Español").tag(AppLanguage.es)
                             Text("Català").tag(AppLanguage.ca)
                             Text("English").tag(AppLanguage.en)
-                        }
+                        }.valuePopUp()
                     }
                 }
             }
@@ -1215,7 +1218,7 @@ struct AppearanceSettings: View {
                 ThemePicker()
             }
             SettingCard(title: L("Liquid Glass")) {
-                SettingRow(title: L("Paneles de cristal"), detail: L("Dibuja la barra lateral, las bandas de la petición y de la respuesta y la columna de pestañas como paneles de cristal flotantes, con botones de cristal.")) {
+                SettingRow(title: L("Paneles de cristal"), detail: L("Dibuja la barra lateral, las bandas de la petición y de la respuesta y la columna de pestañas como paneles de cristal flotantes, con botones translúcidos.")) {
                     Toggle("", isOn: model.settingBinding(\.liquidGlass)).toggleStyle(.switch).labelsHidden()
                 }
             }
@@ -1225,11 +1228,9 @@ struct AppearanceSettings: View {
             SettingCard(title: L("Barra lateral")) {
                 SettingRow(title: L("Densidad"),
                            detail: L("Lo juntas que la barra lateral muestra las colecciones, carpetas y peticiones. Amplia sigue el tamaño de la barra lateral del sistema; Media usa sus filas pequeñas; Compacta es la que muestra más. También en Visualización › Densidad de la barra lateral.")) {
-                    Picker("", selection: Binding(get: { SidebarDensity(setting: model.settings.sidebarDensity) },
-                                                  set: { model.settingBinding(\.sidebarDensity).wrappedValue = $0.rawValue })) {
-                        ForEach(SidebarDensity.allCases, id: \.self) { Text(verbatim: $0.title).tag($0) }
-                    }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    SegmentedPicker(selection: Binding(get: { SidebarDensity(setting: model.settings.sidebarDensity) },
+                                                       set: { model.settingBinding(\.sidebarDensity).wrappedValue = $0.rawValue }),
+                                    options: SidebarDensity.allCases.map { ($0, $0.title) })
                 }
                 SettingRow(title: L("Barra lateral translúcida"), detail: L("Deja ver el escritorio, difuminado, detrás de la barra lateral. Solo con la ventana activa.")) {
                     Toggle("", isOn: model.settingBinding(\.translucentSidebar)).toggleStyle(.switch).labelsHidden()

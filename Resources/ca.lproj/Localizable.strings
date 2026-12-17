@@ -893,7 +893,7 @@
 "Opciones" = "Opcions";
 "Liquid Glass" = "Liquid Glass";
 "Paneles de cristal" = "Panells de vidre";
-"Dibuja la barra lateral, las bandas de la petición y de la respuesta y la columna de pestañas como paneles de cristal flotantes, con botones de cristal." = "Dibuixa la barra lateral, les bandes de la petició i de la resposta i la columna de pestanyes com a panells de vidre flotants, amb botons de vidre.";
+"Dibuja la barra lateral, las bandas de la petición y de la respuesta y la columna de pestañas como paneles de cristal flotantes, con botones translúcidos." = "Dibuixa la barra lateral, les bandes de la petició i de la resposta i la columna de pestanyes com a panells de vidre flotants, amb botons translúcids.";
 "Aplicar a la petición" = "Aplica a la petició";
 "Disposición de las pestañas" = "Disposició de les pestanyes";
 "Pestañas en horizontal" = "Pestanyes en horitzontal";
@@ -926,3 +926,4 @@
 "Segundos" = "Segons";
 "Milisegundos" = "Mil·lisegons";
 "El valor no tiene zona horaria: se lee como UTC." = "El valor no té zona horària: es llegeix com a UTC.";
+"Más acciones" = "Més accions";

@@ -193,31 +193,6 @@ struct SystemFace: Equatable, Sendable {
     }
 }
 
-extension NSColor {
-    private static func isDark(_ a: NSAppearance) -> Bool {
-        a.bestMatch(from: [.darkAqua, .vibrantDark, .accessibilityHighContrastDarkAqua, .accessibilityHighContrastVibrantDark]) != nil
-    }
-    private static func hex(_ v: UInt32) -> NSColor {
-        NSColor(srgbRed: CGFloat((v >> 16) & 0xFF) / 255, green: CGFloat((v >> 8) & 0xFF) / 255, blue: CGFloat(v & 0xFF) / 255, alpha: 1)
-    }
-    /// Trial switch (`VOLA_SYSTEM_ACCENT=1` in the environment): Vola's own accent becomes the system's
-    /// (`controlAccentColor`) everywhere the code uses `brand` / `brandText`, including the windows' tint. The default is
-    /// unchanged. The asset catalog's AccentColor (Info.plist `NSAccentColorName`, build-app.sh), which macOS gives the
-    /// native controls while the system accent is Multicolour, cannot be switched from here: a build without that key
-    /// is needed for that part.
-    static let usesSystemAccent = ProcessInfo.processInfo.environment["VOLA_SYSTEM_ACCENT"] == "1"
-    /// Vola's accent for filled shapes (buttons, selection, switches): the blue of the icon.
-    /// #296B9E on light backgrounds (5.7:1 against white), #317FA5 in dark mode.
-    static let brand: NSColor = usesSystemAccent ? .controlAccentColor : NSColor(name: nil) { isDark($0) ? hex(0x317FA5) : hex(0x296B9E) }
-    /// The accent as text or a thin glyph (pills, check marks, badges): lighter in dark mode, where #317FA5 is too dim to read.
-    static let brandText: NSColor = usesSystemAccent ? .controlAccentColor : NSColor(name: nil) { isDark($0) ? hex(0x5AA7CC) : hex(0x296B9E) }
-}
-
-extension Color {
-    static let brand = Color(nsColor: .brand)
-    static let brandText = Color(nsColor: .brandText)
-}
-
 // MARK: - Chrome surface
 
 /// The chrome surface: the bands of controls around the content (the request editor's header block, the response's
@@ -227,9 +202,8 @@ extension Color {
 /// the window has only the content under it, so it would show nothing through, and it goes flat in a background window
 /// and with Reduce Transparency; one colour is the same in all of them. Applied with `chromeSurface()`.
 ///
-/// Push buttons and pop-ups on it are drawn as light keys (`SurfaceKeyButtonStyle`): the system's grey push button
-/// would sink into the grey. Everything else keeps its own look, and the same controls elsewhere (the content, sheets,
-/// popovers, Settings) keep the system's.
+/// Push buttons and pop-ups on it are drawn as light keys (`SecondaryButtonStyle`, `SurfaceKeyButtonStyle`): the grey fill
+/// they have elsewhere (the content, sheets, popovers, Settings) would sink into the grey.
 enum ChromeSurface {
     /// Light: a cool grey 1.09:1 from the content's white. Dark: a step lighter than the content, #1E1E1E
     /// (`controlBackgroundColor`, under the request editor and the response): 1.10:1. Not lighter: coloured text on the
@@ -279,28 +253,30 @@ extension EnvironmentValues {
     @Entry var liquidGlass: Bool = false
 }
 
-/// `chromeSurface()`: the flat chrome surface with its keys, or with Liquid Glass on a floating glass panel whose
-/// buttons are the system's glass ones.
+/// `chromeSurface()`: the flat chrome surface with its keys, or with Liquid Glass on a floating glass panel a few points
+/// inside the band's own frame, with translucent keys. The panel is drawn behind the band, so the band keeps its size
+/// and nothing in it moves.
 private struct ChromeSurfaceModifier: ViewModifier {
     @Environment(\.liquidGlass) private var glass
     func body(content: Content) -> some View {
         if glass {
-            content.buttonStyle(SurfaceKeyButtonStyle(glass: true))
-                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14))
-                .padding(.horizontal, 8).padding(.vertical, 6)
+            content.environment(\.onGlass, true)
+                .background {
+                    Color.clear.glassEffect(.regular, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .padding(.horizontal, 6).padding(.vertical, 3)
+                }
         } else {
-            content.buttonStyle(SurfaceKeyButtonStyle())
-                .environment(\.onChromeSurface, true)
+            content.environment(\.onChromeSurface, true)
                 .background(Color.chromeSurface, ignoresSafeAreaEdges: [])
         }
     }
 }
 
-/// `glassSheet()`: with Liquid Glass on, the push buttons of a sheet are glass ones.
+/// `glassSheet()`: with Liquid Glass on, the push buttons of a sheet are translucent keys.
 private struct GlassSheetModifier: ViewModifier {
     @Environment(\.liquidGlass) private var glass
     func body(content: Content) -> some View {
-        if glass { content.buttonStyle(SurfaceKeyButtonStyle(glass: true)) } else { content }
+        content.environment(\.onGlass, glass)
     }
 }
 
@@ -331,11 +307,21 @@ extension View {
         modifier(ChromeSurfaceModifier())
     }
 
+    /// The hairline where a band meets the content (a `Divider`): none between glass panels.
+    func bandDivider() -> some View { modifier(BandDividerModifier()) }
+
     /// A `Menu` on the chrome surface drawn as a key with the menu's indicator (a `Menu` given a button style draws no
     /// indicator of its own). Elsewhere the menu is left as it is.
     func surfaceMenu(_ indicator: SurfaceKeyButtonStyle.Indicator = .pullDown) -> some View {
         modifier(SurfaceMenuModifier(indicator: indicator))
     }
+}
+
+/// `bandDivider()`: the hairline between a band and the content, not drawn where the bands are glass panels, which float
+/// clear of the content and need no line.
+private struct BandDividerModifier: ViewModifier {
+    @Environment(\.liquidGlass) private var glass
+    func body(content: Content) -> some View { content.opacity(glass ? 0 : 1) }
 }
 
 private struct SurfaceMenuModifier: ViewModifier {
@@ -353,15 +339,14 @@ private struct SurfaceMenuModifier: ViewModifier {
     }
 }
 
-/// A push button on the chrome surface, drawn as a light key (`ChromeSurface`). Set by `chromeSurface()` for the
-/// buttons inside it; a `Menu` takes it too (`surfaceMenu`), and `SurfacePicker` draws its pop-up with it. No hover
-/// state and no focus ring of its own (macOS draws its ring when keyboard navigation is on).
+/// A pop-up or a pull-down menu on the chrome surface, drawn as a light key (`ChromeSurface`), as the push buttons are
+/// there (`SecondaryButtonStyle`), with its arrows: a `Menu` takes it (`surfaceMenu`), and `SurfacePicker` draws its
+/// pop-up with it. No focus ring of its own (macOS draws its ring when keyboard navigation is on).
 struct SurfaceKeyButtonStyle: ButtonStyle {
     /// The arrows of a pop-up (a value to pick) or the chevron of a pull-down menu, after the label.
     enum Indicator { case none, popUp, pullDown }
     var indicator: Indicator = .none
-    /// On a glass panel (Liquid Glass on): a quiet translucent key with the text's own colour. The system's glass
-    /// button takes the accent colour there, as text or as fill, and reads badly on the dark glass.
+    /// On a glass panel (Liquid Glass on): a quiet translucent key with the text's own colour (`GlassKey`).
     var glass = false
 
     func makeBody(configuration: Configuration) -> some View { SurfaceKeyBody(configuration: configuration, indicator: indicator, glass: glass) }
@@ -373,17 +358,18 @@ private struct SurfaceKeyBody: View {
     var glass = false
     @Environment(\.isEnabled) private var enabled
     @Environment(\.controlSize) private var controlSize
+    @State private var hovering = false
 
     var body: some View {
         let small = controlSize == .small || controlSize == .mini
         let pressed = enabled && configuration.isPressed
         let destructive = configuration.role == .destructive
-        let fill: Color = glass ? Color.primary.opacity(!enabled ? 0.04 : (pressed ? 0.18 : 0.10))
+        let fill: Color = glass ? Color.primary.opacity(GlassKey(enabled: enabled, pressed: pressed, hover: hovering).opacity)
                                 : Color(nsColor: ChromeSurface.keyFill(enabled: enabled, pressed: pressed, hovering: false))
         let text: Color = glass ? (destructive ? Color.red : Color.primary).opacity(enabled ? 1 : 0.4)
                                 : Color(nsColor: ChromeSurface.keyTextColor(enabled: enabled, destructive: destructive))
         let edge: Color = glass ? Color.primary.opacity(0.10) : Color(nsColor: ChromeSurface.keyEdge)
-        let shape = RoundedRectangle(cornerRadius: small ? 6 : 7, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: small ? 5 : 7, style: .continuous)
         return HStack(spacing: 4) {
             // Never narrower than its label, as the system's push button: in a pane too narrow for the bar the
             // label must not shrink away and leave an empty key.
@@ -408,6 +394,7 @@ private struct SurfaceKeyBody: View {
                 .shadow(color: .black.opacity(enabled && !pressed && !glass ? 0.08 : 0), radius: 0.5, y: 0.5)
         }
         .contentShape(shape)
+        .onHover { hovering = $0 }
     }
 }
 
@@ -442,7 +429,7 @@ struct SurfacePicker<Value: Hashable, Options: View, KeyLabel: View>: View {
             .menuStyle(.button).menuIndicator(.hidden)
             .buttonStyle(SurfaceKeyButtonStyle(indicator: .popUp, glass: true))
         } else {
-            Picker("", selection: $selection) { options() }
+            Picker("", selection: $selection) { options() }.valuePopUp()
                 .labelsHidden()
         }
     }

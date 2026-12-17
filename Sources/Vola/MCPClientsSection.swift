@@ -219,7 +219,7 @@ private struct MCPOthersRow: View {
                    detail: L("Cursor, VS Code, Claude Desktop, Gemini CLI o cualquier otro cliente MCP: añade la dirección y el token a su propia configuración.")) {
             Button("Configuración manual…") { shown = true }
                 .disabled(!serverOn)
-                .popover(isPresented: $shown, arrowEdge: .bottom) { popover }
+                .appPopover(isPresented: $shown, arrowEdge: .bottom) { popover }
         }
     }
 

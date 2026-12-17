@@ -70,7 +70,7 @@ struct BCModuleHeader: View {
                     .help("Vuelve a pedir las empresas y las rutas de API con la autenticación del módulo")
             }
         }
-        .sheet(isPresented: $assistant) {
+        .appSheet(isPresented: $assistant) {
             BCAssistant(folderID: folderID) { assistant = false }.environment(model)
         }
         // Settings typed or a company picked: found out again once the typing stops (the companies of another
@@ -107,7 +107,7 @@ struct BCModuleHeader: View {
                     if let id = m.companyId, !id.isEmpty, !companies.contains(where: { $0.id == id }) {
                         Text(m.companyName ?? id).tag(id)
                     }
-                }
+                }.valuePopUp()
                 .labelsHidden().fixedSize()
                 Button("A mano") { manualCompany = true }.help("Escribe el id y el nombre de la empresa")
                 Spacer(minLength: 0)
@@ -258,12 +258,12 @@ struct BCAssistant: View {
                 Spacer()
                 Picker("", selection: $family) {
                     ForEach(families, id: \.self) { f in Text(f.label).tag(f) }
-                }
+                }.valuePopUp()
                 .labelsHidden().frame(maxWidth: 320)
                 // An extension's API that `apiRoutes` does not list: asked for rarely, so kept out of the way.
                 Button { showAdvanced.toggle() } label: { Image(systemName: "ellipsis.circle") }
-                    .buttonStyle(.borderless).help("Avanzado").accessibilityLabel(Text("Avanzado"))
-                    .popover(isPresented: $showAdvanced, arrowEdge: .bottom) {
+                    .iconControl(L("Avanzado"))
+                    .appPopover(isPresented: $showAdvanced, arrowEdge: .bottom) {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Añadir la API de una extensión").font(.headline)
                             HStack(spacing: 6) {
@@ -287,7 +287,7 @@ struct BCAssistant: View {
                 Text("Crea una petición en la carpeta desde la que se abrió, con las variables del módulo.").font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("Cancelar") { done() }.keyboardShortcut(.cancelAction)
-                Button(replacing == nil ? L("Crear petición") : L("Aplicar a la petición")) { create() }.keyboardShortcut(.defaultAction).disabled(target == nil && importName == nil)
+                Button(replacing == nil ? L("Crear petición") : L("Aplicar a la petición")) { create() }.primaryAction().disabled(target == nil && importName == nil)
             }
         }
         .padding(18)
@@ -315,11 +315,13 @@ struct BCAssistant: View {
                 let q = search.trimmingCharacters(in: .whitespaces).lowercased()
                 let shown = targets.filter { q.isEmpty || $0.name.lowercased().contains(q) }.sorted { BCSort.before($0.name, $1.name) }
                 ForEach(shown, id: \.name) { t in
-                    Label(t.name, systemImage: "tablecells").tag("set:" + t.name)
+                    Label { Text(verbatim: t.name) } icon: { Image(systemName: "tablecells").foregroundStyle(Color.paletteIcon) }
+                        .neutralRow(selected: targetID == "set:" + t.name, inset: 4).tag("set:" + t.name)
                 }
                 let acts = imports.filter { q.isEmpty || $0.name.lowercased().contains(q) }.sorted { BCSort.before($0.name, $1.name) }
                 ForEach(acts, id: \.name) { a in
-                    Label(a.name, systemImage: "bolt").tag("import:" + a.name)
+                    Label { Text(verbatim: a.name) } icon: { Image(systemName: "bolt").foregroundStyle(Color.paletteIcon) }
+                        .neutralRow(selected: targetID == "import:" + a.name, inset: 4).tag("import:" + a.name)
                 }
             }
             .listStyle(.bordered)
@@ -335,10 +337,8 @@ struct BCAssistant: View {
             if ops.isEmpty {
                 Text("Elige un conjunto de entidades o una acción de la izquierda.").foregroundStyle(.secondary)
             } else {
-                Picker("", selection: Binding(get: { ops.contains(operation) ? operation : ops[0] }, set: { (o: BusinessCentral.Operation) in operation = o })) {
-                    ForEach(ops, id: \.self) { o in Text(o.label).tag(o) }
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                SegmentedPicker(selection: Binding(get: { ops.contains(operation) ? operation : ops[0] }, set: { (o: BusinessCentral.Operation) in operation = o }),
+                                options: ops.map { ($0, $0.label) })
                 ScrollView { options(spec.operation).frame(maxWidth: .infinity, alignment: .leading) }
                     .frame(maxHeight: .infinity)
                 TextField(L("Nombre (opcional)"), text: $name).textFieldStyle(.roundedBorder)
@@ -366,7 +366,7 @@ struct BCAssistant: View {
                 BCSection(L("Acción")) {
                     Picker("", selection: Binding(get: { spec.action?.qualifiedName ?? "" }, set: { (v: String) in actionName = v })) {
                         ForEach(boundActions, id: \.qualifiedName) { a in Text(a.name).tag(a.qualifiedName) }
-                    }
+                    }.valuePopUp()
                     .labelsHidden().frame(maxWidth: 360)
                 }
             }
@@ -631,7 +631,7 @@ struct BCExpandPicker: View {
                 }
             }
             .padding(.leading, 10)
-            .overlay(alignment: .leading) { Rectangle().fill(Color.accentColor.opacity(0.5)).frame(width: 2) }
+            .overlay(alignment: .leading) { Rectangle().fill(Color.paletteTint.opacity(0.5)).frame(width: 2) }
         }
     }
 }

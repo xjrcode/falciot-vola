@@ -57,7 +57,7 @@ struct ModuleURLBox: View {
                     .lineLimit(1)
                     .font(.caption)
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(LinkButtonStyle())
             .help("Abrir el módulo, donde se cambia la URL")
         }
         .padding(.horizontal, 7)

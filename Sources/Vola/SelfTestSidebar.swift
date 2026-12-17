@@ -145,6 +145,16 @@ enum SelfTestSidebar {
             check(c >= y && y > k, "densidad: Amplia (\(c)) ≥ Media (\(y)) > Compacta (\(k))")
         }
 
+        // The selected row's band is the app's grey one: the list draws none of its own, also with the row focused (a
+        // focused list's rows are emphasised: accent band, white text).
+        let band: (Bool, Bool)? = await MainActor.run {
+            guard let t = sidebarTable(), let i = t.selectedRowIndexes.first, let row = t.rowView(atRow: i, makeIfNecessary: true) else { return nil }
+            row.isEmphasized = true
+            return (t.selectionHighlightStyle == .none, row.interiorBackgroundStyle == .normal)
+        }
+        check(band.map { $0.0 && $0.1 } ?? false,
+              "sidebar: the selected row is drawn by the app, with its own colours also when focused (\(String(describing: band)))")
+
         // Folding goes through the model only: closing Administración takes exactly its one row away.
         await MainActor.run { model.setExpanded(ids.sub, false) }
         let folded = await settled()

@@ -89,7 +89,7 @@ struct RequestEditor: View {
                         if GraphQL.isGraphQL(req.wrappedValue), !isQuick { model.makeGraphQLOperation(requestID) }
                     }
                     .frame(width: 100)
-                    .sheet(isPresented: Binding(get: { bcAssistantModule != nil }, set: { if !$0 { bcAssistantModule = nil } })) {
+                    .appSheet(isPresented: Binding(get: { bcAssistantModule != nil }, set: { if !$0 { bcAssistantModule = nil } })) {
                         if let m = bcAssistantModule {
                             BCAssistant(folderID: m, replacing: requestID) { bcAssistantModule = nil }.environment(model)
                         }
@@ -107,7 +107,7 @@ struct RequestEditor: View {
                         Button("Cancelar") { model.cancel(requestID) }
                     } else {
                         Button { model.send(requestID) } label: { Text("Enviar").frame(minWidth: 50) }
-                            .prominentGlassButton()
+                            .primaryButton()
                             .help("Enviar (⌘↩)")
                     }
                     Menu {
@@ -126,29 +126,21 @@ struct RequestEditor: View {
                             Button("Eliminar…", role: .destructive) { model.deleteAsking(requestID) }
                         }
                     } label: { Image(systemName: "ellipsis") }
-                    .menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).fixedSize()
+                    .iconMenu(L("Más acciones"))
                 }
                 // The URL that will actually be sent, under the URL field (aligned with it: method picker 100 + spacing 6).
                 ResolvedURLLabel(preview: preview, hidden: preview.requestID != requestID || req.wrappedValue.url.trimmingCharacters(in: .whitespaces).isEmpty)
                     .padding(.leading, 106)
                     .padding(.top, -4)
-                // A segmented picker cannot shrink below its labels: in a narrow pane it widened the whole editor
-                // (the Send button went out of sight). When it does not fit it scrolls sideways instead.
-                let tabs = Picker("", selection: $view.requestTab) {
-                    ForEach(RequestTab.allCases.filter { !(isQuick && $0 == .docs) }) { t in Text(label(t, req.wrappedValue)).tag(t) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                ViewThatFits(in: .horizontal) {
-                    tabs
-                    ScrollView(.horizontal, showsIndicators: false) { tabs.fixedSize() }
-                }
+                // In a narrow pane it scrolls sideways: as wide as its labels it pushed the Send button out of sight.
+                ScrollingSegments(selection: $view.requestTab, options: RequestTab.allCases.filter { !(isQuick && $0 == .docs) }
+                    .map { ($0, label($0, req.wrappedValue)) })
             }
             .padding([.horizontal, .top], 12)
             .padding(.bottom, 8)
             // The header block (name, URL row, resolved URL, section tabs) is chrome: the grey surface, keys on it.
             .chromeSurface()
-            Divider()
+            Divider().bandDivider()
             Group {
                 switch view.requestTab {
                 case .params: ParamsTab(req: req)
@@ -313,7 +305,7 @@ struct BodyTab: View {
                 Picker("Tipo", selection: Binding(get: { bodyTypes.contains { $0.mime == mime } ? mime : "__other" }, set: { setType($0) })) {
                     ForEach(bodyTypes) { t in Text(L(t.label)).tag(t.mime) }
                     if !bodyTypes.contains(where: { $0.mime == mime }) { Text(mime).tag("__other") }
-                }
+                }.valuePopUp()
                 .frame(maxWidth: 260)
                 Spacer()
             }
@@ -436,13 +428,13 @@ struct RequestSettingsTab: View {
                 Text("Según ajustes generales").tag("global")
                 Text("Sí").tag("on")
                 Text("No").tag("off")
-            }
+            }.valuePopUp()
             .frame(maxWidth: 360)
             Picker("Validar certificados SSL", selection: s.validateSSL) {
                 Text("Según ajustes generales").tag("global")
                 Text("Sí").tag("on")
                 Text("No").tag("off")
-            }
+            }.valuePopUp()
             .frame(maxWidth: 360)
             // Empty: the general setting. A negative number is no number.
             TextField("Tiempo de espera (ms)", value: Binding(get: { s.wrappedValue.timeoutMs }, set: { v in s.wrappedValue.timeoutMs = v.flatMap { $0 >= 0 ? $0 : nil } }),
@@ -469,7 +461,7 @@ struct AuthEditor: View {
             Picker("Tipo", selection: Binding(get: { kind }, set: { setType($0) })) {
                 ForEach(AuthKind.allCases.filter { allowInherit || $0 != .inherit }) { k in Text(L(k.label)).tag(k.rawValue) }
                 if AuthKind(rawValue: kind) == nil { Text("\(kind) (no disponible)").tag(kind) }
-            }
+            }.valuePopUp()
             .frame(maxWidth: 320)
             if type != nil && type != "none" {
                 Toggle("Activada", isOn: Binding(get: { auth?["disabled"]?.bool != true }, set: { auth?["disabled"] = $0 ? nil : .bool(true) }))
@@ -490,7 +482,7 @@ struct AuthEditor: View {
                     field("Clave", "key"); secure("Valor", "value")
                     Picker("Añadir a", selection: Binding(get: { auth?["addTo"]?.string ?? "header" }, set: { auth?["addTo"] = .string($0) })) {
                         Text("Cabecera").tag("header"); Text("Parámetros de consulta").tag("queryParams"); Text("Cookie").tag("cookie")
-                    }
+                    }.valuePopUp()
                 case "digest", "ntlm":
                     field("Usuario", "username"); secure("Contraseña", "password")
                 case "oauth2":
@@ -500,7 +492,7 @@ struct AuthEditor: View {
                         Text("Refresh token").tag("refresh_token")
                         Text("Authorization code (pegar token)").tag("authorization_code")
                         Text("Implícito (pegar token)").tag("implicit")
-                    }
+                    }.valuePopUp()
                     field("URL del token", "accessTokenUrl")
                     field("Client ID", "clientId"); secure("Client secret", "clientSecret")
                     if auth?["grantType"]?.string == "password" { field("Usuario", "username"); secure("Contraseña", "password") }
@@ -611,15 +603,11 @@ struct FolderEditor: View {
             // A Business Central module: its settings and what it found out (BusinessCentral.swift).
             if isModule || isBC {
                 if isBC { BCModuleHeader(folderID: folderID, folder: f) } else { ModuleHeader(folderID: folderID, folder: f) }
-                Picker("", selection: $view.folderTab) {
-                    Text("Autenticación").tag(2); Text("Cabeceras").tag(1); Text("Parámetros").tag(4); Text("Variables del módulo").tag(0); Text("Notas").tag(3)
-                }
-                .pickerStyle(.segmented).labelsHidden()
+                ScrollingSegments(selection: $view.folderTab, options: [(2, L("Autenticación")), (1, L("Cabeceras")), (4, L("Parámetros")),
+                                                                        (0, L("Variables del módulo")), (3, L("Notas"))])
             } else {
-                Picker("", selection: $view.folderTab) {
-                    Text("Variables de carpeta").tag(0); Text("Cabeceras").tag(1); Text("Parámetros").tag(4); Text("Autenticación").tag(2); Text("Notas").tag(3)
-                }
-                .pickerStyle(.segmented).labelsHidden()
+                ScrollingSegments(selection: $view.folderTab, options: [(0, L("Variables de carpeta")), (1, L("Cabeceras")), (4, L("Parámetros")),
+                                                                        (2, L("Autenticación")), (3, L("Notas"))])
             }
             Divider()
             switch view.folderTab {
@@ -697,10 +685,7 @@ struct CollectionEditor: View {
                 // Imported from a URL: the address it follows (SourceSync.swift).
                 if let address = d.file.source?.url { CollectionSourceRow(collectionID: collectionID, address: address) }
             }
-            Picker("", selection: $view.collectionTab) {
-                Text("Cabeceras comunes").tag(0); Text("Autenticación común").tag(1); Text("Notas").tag(2)
-            }
-            .pickerStyle(.segmented).labelsHidden()
+            ScrollingSegments(selection: $view.collectionTab, options: [(0, L("Cabeceras comunes")), (1, L("Autenticación común")), (2, L("Notas"))])
             Divider()
             switch view.collectionTab {
             case 0: KeyValueEditor(pairs: nonOptional(c.headers), namePlaceholder: L("Cabecera"), multilineValues: true, bulkSlot: "headers")

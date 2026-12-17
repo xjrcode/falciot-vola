@@ -36,9 +36,9 @@ shoot() {
   mkdir -p $R/home $R/cap; : > $R/out.txt
   local args=(--profile $R/profile --ui-demo $demo --window-size 1480x865 "$@" --appearance $look -AppleLanguages '(en)' -ApplePersistenceIgnoreState YES)
   if [ $active = 1 ]; then
-    open -n -W -a $B --stdout $R/out.txt --stderr $R/err.txt --env CFFIXED_USER_HOME=$R/home --env VOLA_SYSTEM_ACCENT=0 --args $args --active YES &
+    open -n -W -a $B --stdout $R/out.txt --stderr $R/err.txt --env CFFIXED_USER_HOME=$R/home --args $args --active YES &
   else
-    VOLA_SYSTEM_ACCENT=0 CFFIXED_USER_HOME=$R/home $B/Contents/MacOS/Vola $args > $R/out.txt 2> $R/err.txt &
+    CFFIXED_USER_HOME=$R/home $B/Contents/MacOS/Vola $args > $R/out.txt 2> $R/err.txt &
   fi
   local pid=$!
   for i in $(seq 1 80); do grep -q UIDEMO $R/out.txt 2> /dev/null && break; sleep 0.5; done

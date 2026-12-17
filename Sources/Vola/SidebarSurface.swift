@@ -143,7 +143,7 @@ struct SidebarSearchField: View {
     @Binding var text: String
     @FocusState private var focused: Bool
     /// The placeholder and the magnifier, at least 4.5:1 on the field.
-    private static let prompt = CodeTheme.dynamic(0x5C5C61, 0xB8B8BD)
+    private static let prompt = Palette.searchPrompt
 
     var body: some View {
         let prompt = Color(nsColor: Self.prompt)

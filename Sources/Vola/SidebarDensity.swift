@@ -101,10 +101,6 @@ enum SidebarDensity: String, CaseIterable, Sendable {
         }
     }
     var iconGap: CGFloat { 6 }
-    /// The rows' symbols (the collection's box, folders) in a window that is not active, in the sidebar list: the
-    /// accent colour as the system's sidebar label dimmed it (measured on its pictures, background window: light
-    /// #D2D1D1, dark #676765). See `sidebarRowIcon`.
-    static let inactiveIcon = CodeTheme.dynamic(0xD2D1D1, 0x676765)
     /// The level drawn flush with the row's leading inset: Compact the header row (with its empty chevron slot), the
     /// others the collection's rows (the header row has no chevron slot there).
     var firstLevel: Int { plain ? 0 : 1 }
@@ -386,23 +382,6 @@ struct MethodRowIcon: View {
 }
 
 extension View {
-    /// The colour of a row's symbol (the collection's box, a folder) as the system's sidebar label gave it before the
-    /// rows had their own label style: in the sidebar list (Comfortable, Cosy) the accent colour, dimmed in a window
-    /// that is not active (`SidebarDensity.inactiveIcon`), and the row's text colour on a selected row drawn in the
-    /// accent colour; in Compact's plain list the text's colour (left as it is).
-    func sidebarRowIcon() -> some View { modifier(SidebarRowIcon()) }
-}
-
-private struct SidebarRowIcon: ViewModifier {
-    @Environment(\.sidebarDensity) private var density
-    @Environment(\.appearsActive) private var active
-    @Environment(\.backgroundProminence) private var prominence
-
-    func body(content: Content) -> some View {
-        if density.plain || prominence == .increased {
-            content
-        } else {
-            content.foregroundStyle(active ? AnyShapeStyle(.tint) : AnyShapeStyle(Color(nsColor: SidebarDensity.inactiveIcon)))
-        }
-    }
+    /// The colour of a row's symbol (the collection's box, a folder): the neutral `Palette.icon`.
+    func sidebarRowIcon() -> some View { foregroundStyle(Color.paletteIcon) }
 }

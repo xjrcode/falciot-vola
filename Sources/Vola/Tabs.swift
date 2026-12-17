@@ -145,6 +145,7 @@ struct TabChip: View {
     @Environment(AppModel.self) var model
     let tab: Selection
     let vertical: Bool
+    @State private var hovering = false
 
     var body: some View {
         let active = model.selection == tab
@@ -155,15 +156,17 @@ struct TabChip: View {
             Text(model.tabTitle(tab))
                 .italic(preview)
                 .lineLimit(1)
-                .font(.callout)
+                .font(.callout.weight(active ? .medium : .regular))
+                .foregroundStyle(Color.paletteText)
                 .frame(maxWidth: vertical ? .infinity : 170, alignment: .leading)
-            Button { model.closeTab(tab) } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)) }
+            Button { model.closeTab(tab) } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).foregroundStyle(Color.paletteIcon) }
                 .buttonStyle(.borderless)
-                .opacity(active ? 0.9 : 0.45)
-                .help("Cerrar pestaña")
+                .opacity(active || hovering ? 1 : 0.6)
+                .iconControl(L("Cerrar pestaña"))
         }
         .padding(.horizontal, vertical ? 8 : 10).padding(.vertical, 5)
-        .modifier(TabBackground(active: active, vertical: vertical))
+        .modifier(TabBackground(active: active, hovering: hovering, vertical: vertical))
+        .onHover { hovering = $0 }
         // Only receives middle-clicks (through a local event monitor); never takes left or right clicks.
         .background(MiddleClickCatcher { model.closeTab(tab) })
         .contentShape(vertical ? AnyShape(RoundedRectangle(cornerRadius: 6)) : AnyShape(Capsule()))
@@ -187,13 +190,13 @@ struct TabChip: View {
     private var icon: some View {
         switch tab {
         case .quick: Image(systemName: "bolt.fill").foregroundStyle(.orange).font(.caption)
-        case .collection: Image(systemName: "shippingbox").font(.caption).foregroundStyle(.secondary)
+        case .collection: Image(systemName: "shippingbox").font(.caption).foregroundStyle(model.selection == tab ? Color.paletteText : Color.paletteIcon)
         case .item(let id):
             if let r = model.request(id) {
                 let method = GraphQL.displayMethod(r)
                 Text(shortMethod(method)).font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundStyle(methodColor(method))
             } else {
-                Image(systemName: "folder").font(.caption).foregroundStyle(.secondary)
+                Image(systemName: "folder").font(.caption).foregroundStyle(model.selection == tab ? Color.paletteText : Color.paletteIcon)
             }
         }
     }
@@ -201,15 +204,16 @@ struct TabChip: View {
 
 private struct TabBackground: ViewModifier {
     let active: Bool
+    let hovering: Bool
     let vertical: Bool
 
     func body(content: Content) -> some View {
         if vertical {
             content
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(active ? Color.brand.opacity(0.18) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+                .background(active ? Color.paletteSelection : hovering ? Color.paletteHoverTab : Color.clear, in: RoundedRectangle(cornerRadius: 6))
         } else {
-            content.tabChip(active: active)
+            content.tabChip(active: active, hovering: hovering)
         }
     }
 }

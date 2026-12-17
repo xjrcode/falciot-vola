@@ -44,7 +44,7 @@ struct SidebarList: View {
         }
         .buttonStyle(.borderless)
         .help("Entorno activo de «\(d.file.displayName)»")
-        .popover(isPresented: $showEnvironments, arrowEdge: .top) {
+        .appPopover(isPresented: $showEnvironments, arrowEdge: .top) {
             EnvironmentPicker(doc: d, close: { showEnvironments = false }, manage: {
                 showEnvironments = false; sheet = .environments(d.id)
             })
@@ -120,6 +120,7 @@ struct SidebarList: View {
             }
             .sidebarIndent(level: 1, fixedHeight: false)
             .sidebarDensityRow()
+            .neutralRow(selected: selection.contains(.item(h.id)))
             .tag(Selection.item(h.id))
         }
     }
@@ -173,6 +174,7 @@ struct SidebarList: View {
                 Label { Text(d.file.displayName) } icon: { SidebarSymbolIcon(.collection).sidebarRowIcon() }
                     .sidebarIndent(level: 1)
                     .sidebarDensityRow()
+                    .neutralRow(selected: selection.contains(.collection(d.id)))
                     .tag(Selection.collection(d.id))
                 // The app's own outline: every folder and request is a plain row of the list at its level, with the
                 // app's chevron; what is open lives in the model (`expandedFolders`). No DisclosureGroup, OutlineGroup,
@@ -183,6 +185,7 @@ struct SidebarList: View {
                             SidebarDisclosureState(open: open, toggle: { model.setExpanded(r.id, !open) })
                         })
                         .sidebarDensityRow()
+                        .neutralRow(selected: selection.contains(.item(r.id)))
                         .tag(Selection.item(r.id))
                 }
             }
@@ -298,8 +301,11 @@ struct SidebarList: View {
             // A popover with a search field instead of a menu: with many collections a menu is a long scroll.
             Button { showCollections = true } label: {
                 HStack(spacing: 4) {
-                    Label(model.currentDoc?.file.displayName ?? L("Sin colecciones"), systemImage: "shippingbox").lineLimit(1)
-                    Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+                    Label { Text(model.currentDoc?.file.displayName ?? L("Sin colecciones")).foregroundStyle(Color.paletteText) } icon: {
+                        Image(systemName: "shippingbox").foregroundStyle(Color.paletteIcon)
+                    }
+                    .lineLimit(1)
+                    Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Color.paletteIcon)
                 }
                 .contentShape(Rectangle())
             }
@@ -339,7 +345,7 @@ struct SidebarList: View {
                     sheet = .bulkEdit(rows)
                 }
             }
-            .popover(isPresented: $showCollections, arrowEdge: .bottom) {
+            .appPopover(isPresented: $showCollections, arrowEdge: .bottom) {
                 CollectionPicker(close: { showCollections = false }) { action in
                     showCollections = false
                     guard let d = model.currentDoc else { if action == .new { sheet = .newCollection }; return }
@@ -369,7 +375,8 @@ struct SidebarList: View {
                 Button("Exportar colecciones…") { sheet = .export }
             } label: { Image(systemName: "plus") }
             .menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).fixedSize()
-            .help("Nuevo, importar y exportar")
+            .tint(Color.sidebarGlyph)
+            .iconControl(L("Nuevo, importar y exportar"))
             .disabled(model.readOnly)
         }
         .padding(.horizontal, 12).padding(.vertical, density.barPadding)

@@ -5,7 +5,7 @@ import AppKit
 /// - as colours: the surface apart from the content; text, push buttons and pop-ups drawn as keys (text at least 4.5:1
 ///   at rest and pressed, the fill a step apart from the surface and the hairline edge apart from both, the same under
 ///   the pointer and darker pressed, disabled a slot of the surface's colour with fainter text); the coloured texts
-///   that sit on it (methods, the accent, the response's warning) and the secondary captions keeping at least 90% of
+///   that sit on it (methods, variables, the response's warning) and the secondary captions keeping at least 90% of
 ///   their contrast on the content; the bare glyphs at least 3:1;
 /// - as drawn, off screen: a view under `chromeSurface()` told it is on the surface and one elsewhere not; a push button
 ///   and a `SurfacePicker` on the surface drawn as keys, disabled as a slot, and the same controls elsewhere left to the
@@ -105,7 +105,7 @@ enum SelfTestChromeSurface {
                   "chrome surface \(label): a disabled key's text \(f(ratio(dim, slot))):1, clearly fainter than enabled (\(f(ratio(ktext, key))):1)")
 
             // Texts with a colour of their own that sit on the surface keep at least 90% of their contrast on the content.
-            var coloured: [(String, NSColor)] = [("secondary caption", .secondaryLabelColor), ("accent text", .brandText),
+            var coloured: [(String, NSColor)] = [("secondary caption", .secondaryLabelColor), ("variable", ValueColors.variable),
                                                  ("warning orange", .systemOrange)]
             for m in httpMethods + ["GQL", "GQLM", "GQLS"] { coloured.append((m, NSColor(methodColor(m)))) }
             var lowest = CGFloat.infinity, bad: [String] = []
@@ -115,9 +115,9 @@ enum SelfTestChromeSurface {
                 if on < 0.9 * off { bad.append("\(what) \(f(on)) vs \(f(off))") }
                 info.append("INFO chrome surface \(label): \(what) \(f(on)):1 on it, \(f(off)):1 on the content")
             }
-            check(bad.isEmpty, "chrome surface \(label): captions, method names, the accent and the warning keep at least 90% of their contrast on the content (lowest \(Int((lowest * 100).rounded()))%; \(bad))")
+            check(bad.isEmpty, "chrome surface \(label): captions, method names, variables and the warning keep at least 90% of their contrast on the content (lowest \(Int((lowest * 100).rounded()))%; \(bad))")
             // Bare glyphs (the request's … menu, the resolved URL's copy button, the history, the filter's icon).
-            let glyphs: [(String, NSColor)] = [("accent", .brandText), ("secondary", .secondaryLabelColor)]
+            let glyphs: [(String, NSColor)] = [("sidebar", Palette.sidebarGlyph), ("secondary", .secondaryLabelColor), ("icon button", SecondaryButtonStyle.glyph)]
             for (what, c) in glyphs {
                 let r = ratio(resolved(c, name, over: surface), surface)
                 check(r >= 3, "chrome surface \(label): a bare \(what) glyph \(f(r)):1")
@@ -157,7 +157,7 @@ enum SelfTestChromeSurface {
             let key = block(ChromeSurface.key), surface = block(ChromeSurface.surface)
             // An empty label, so the middle of the control is its fill.
             func button(_ enabled: Bool) -> some View {
-                HStack { Button {} label: { Color.clear.frame(width: 120, height: 14) }.disabled(!enabled); Spacer() }.padding(8)
+                HStack { Button {} label: { Color.clear.frame(width: 120, height: 14) }.disabled(!enabled); Spacer() }.padding(8).buttonStyle(SecondaryButtonStyle())   // as `appChrome()` sets it
             }
             func picker() -> some View {
                 HStack {
@@ -244,9 +244,9 @@ enum SelfTestChromeSurface {
             func walk(_ v: NSView) -> [T] { ((v as? T).map { [$0] } ?? []) + v.subviews.flatMap(walk) }
             return walk(root)
         }
-        let segments = all(NSSegmentedControl.self)
+        let segments = all(SegmentAnchorView.self)
         let fields = all(NSTextField.self)
-        guard let request = segments.first(where: { $0.segmentCount == 6 }), let response = segments.first(where: { $0.segmentCount == 4 }),
+        guard let request = segments.first(where: { $0.count == 6 && $0.index == 0 }), let response = segments.first(where: { $0.count == 4 && $0.index == 0 }),
               let filter = fields.first(where: { ($0.placeholderString ?? $0.placeholderAttributedString?.string ?? "").contains("XPath") }),
               let body = all(FoldingTextView.self).first?.enclosingScrollView,
               let rep = root.bitmapImageRepForCachingDisplay(in: root.bounds) else {

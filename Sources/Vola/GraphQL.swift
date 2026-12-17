@@ -617,11 +617,8 @@ struct GraphQLEditor: View {
     }
 
     private var modePicker: some View {
-        Picker("", selection: Binding(get: { view.graphQLRaw }, set: { view.setGraphQLRaw($0) })) {
-            Text("Consulta y variables").tag(false)
-            Text("RAW").tag(true)
-        }
-        .pickerStyle(.segmented).labelsHidden().fixedSize()
+        SegmentedPicker(selection: Binding(get: { view.graphQLRaw }, set: { view.setGraphQLRaw($0) }),
+                        options: [(false, L("Consulta y variables")), (true, "RAW")])
     }
 
     @ViewBuilder
@@ -692,7 +689,7 @@ struct GraphQLEditor: View {
                 try? await Task.sleep(for: .milliseconds(200))
             }
         }
-        .sheet(isPresented: $assistant) {
+        .appSheet(isPresented: $assistant) {
             if let key, let schema = model.gqlSchemas.schema(key) {
                 GQLAssistant(schema: schema, current: GQLLang.parse(parsed?["query"]?.string ?? "", variables: parsed?["variables"], schema: schema)) { out in
                     assistant = false
@@ -769,11 +766,8 @@ struct GQLAssistant: View {
                 Text("Asistente GraphQL").font(.headline)
                 Spacer()
                 if schema.operations.count > 1 {
-                    Picker("", selection: Binding(get: { sel.operation }, set: { sel = GQLSelection(operation: $0) })) {
-                        Text("Consulta").tag("query")
-                        Text("Mutación").tag("mutation")
-                    }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    SegmentedPicker(selection: Binding(get: { sel.operation }, set: { sel = GQLSelection(operation: $0) }),
+                                    options: [("query", L("Consulta")), ("mutation", L("Mutación"))])
                 }
             }
             HSplitView {
@@ -789,11 +783,7 @@ struct GQLAssistant: View {
                 .frame(minWidth: 340)
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Picker("", selection: $separate) {
-                            Text("Variables aparte").tag(true)
-                            Text("Todo en la consulta").tag(false)
-                        }
-                        .pickerStyle(.segmented).labelsHidden().fixedSize()
+                        SegmentedPicker(selection: $separate, options: [(true, L("Variables aparte")), (false, L("Todo en la consulta"))])
                         TextField("Nombre (opcional)", text: $name).textFieldStyle(.roundedBorder)
                     }
                     Text(separate ? L("Los argumentos se declaran como $variables y sus valores van en «variables».")
@@ -817,7 +807,7 @@ struct GQLAssistant: View {
                 Text("Sustituye la consulta y las variables de la petición.").font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("Cancelar") { done(nil) }.keyboardShortcut(.cancelAction)
-                Button("Usar consulta") { done(out) }.keyboardShortcut(.defaultAction).disabled(out.query.isEmpty)
+                Button("Usar consulta") { done(out) }.primaryAction().disabled(out.query.isEmpty)
             }
         }
         .padding(18)

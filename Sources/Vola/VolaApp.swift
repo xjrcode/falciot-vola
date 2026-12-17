@@ -410,7 +410,7 @@ struct VolaApp: App {
                 .environment(\.liquidGlass, model.settings.liquidGlass)
                 .frame(minWidth: 960, minHeight: 560)
                 .id(monoFamily + "|" + monoFace + "|" + String(monoSize))   // code font changed: rebuild the views that cached it
-                .tint(Color.brand)
+                .appChrome()
         }
         .defaultSize(width: 1280, height: 800)
         // No title bar or toolbar of the system's: the content draws the top band itself (tabs, request name).
@@ -419,7 +419,7 @@ struct VolaApp: App {
         .commands { VolaCommands(model: model) }
 
         Settings {
-            SettingsView(onClose: nil).environment(model).tint(Color.brand)
+            SettingsView(onClose: nil).environment(model).appChrome()
         }
     }
 }

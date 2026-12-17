@@ -57,22 +57,12 @@ codesign --remove-signature "$APP/Contents/MacOS/Vola"
 xcrun strip -S "$APP/Contents/MacOS/Vola"
 # The bundle's AppIcon.icns and Assets.car are written by actool below, from Resources/AppIcon.icon.
 for l in Resources/*.lproj; do mkdir -p "$APP/Contents/Resources/$(basename "$l")"; cp "$l"/* "$APP/Contents/Resources/$(basename "$l")/"; done
-# Accent colour for the native controls (checkboxes, selection, focus ring): an asset catalog with one colour.
-# macOS applies it only while the system accent is "Multicolour"; Vola's own drawing uses the same colour directly.
-ASSETS="$PWD/.build/accent/Assets.xcassets"
-mkdir -p "$ASSETS/AccentColor.colorset"
-echo '{"info":{"author":"xcode","version":1}}' > "$ASSETS/Contents.json"
-cat > "$ASSETS/AccentColor.colorset/Contents.json" <<JSON
-{"info":{"author":"xcode","version":1},"colors":[
- {"idiom":"universal","color":{"color-space":"srgb","components":{"red":"0x29","green":"0x6B","blue":"0x9E","alpha":"1.000"}}},
- {"idiom":"universal","appearances":[{"appearance":"luminosity","value":"dark"}],
-  "color":{"color-space":"srgb","components":{"red":"0x31","green":"0x7F","blue":"0xA5","alpha":"1.000"}}}]}
-JSON
 # Resources/AppIcon.icon is the Icon Composer file, drawn by hand and the icon's only source: macOS 26 draws it with
 # Liquid Glass and its dark and tinted variants. actool also writes the bundle's AppIcon.icns from it (CFBundleIconFile).
-xcrun actool "$ASSETS" "$PWD/Resources/AppIcon.icon" --app-icon AppIcon --compile "$APP/Contents/Resources" --platform macosx --minimum-deployment-target 26.0 \
-  --accent-color AccentColor --output-partial-info-plist "$PWD/.build/accent/partial.plist" > .build/accent/actool.log 2>&1 || {
-  echo "build-app.sh: actool failed compiling the accent colour and the icon; see .build/accent/actool.log" >&2; exit 1; }
+mkdir -p .build/icon
+xcrun actool "$PWD/Resources/AppIcon.icon" --app-icon AppIcon --compile "$APP/Contents/Resources" --platform macosx --minimum-deployment-target 26.0 \
+  --output-partial-info-plist "$PWD/.build/icon/partial.plist" > .build/icon/actool.log 2>&1 || {
+  echo "build-app.sh: actool failed compiling the icon; see .build/icon/actool.log" >&2; exit 1; }
 # CFBundleVersion is VERSION, not BUILD: Sparkle compares it with the appcast's sparkle:version, so a rebuild of the
 # same version is never offered (MECHANICS.md, "Updates"). The build number is VolaBuildNumber.
 # SUShowReleaseNotes is left out: Sparkle's update window then shows the release notes the appcast item carries
@@ -94,7 +84,6 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <key>CFBundleDevelopmentRegion</key><string>es</string>
 <key>CFBundleLocalizations</key><array><string>es</string><string>ca</string><string>en</string></array>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
-<key>NSAccentColorName</key><string>AccentColor</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSPrincipalClass</key><string>NSApplication</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>

@@ -220,14 +220,12 @@ enum SelfTestTabs {
             return walk(root)
         }
         /// The request editor's section picker (six segments: Params … Notes) and the response's (four).
-        @MainActor func picker(segments: Int) -> NSSegmentedControl? { all(NSSegmentedControl.self).first { $0.segmentCount == segments } }
+        @MainActor func picker(segments: Int) -> [SegmentAnchorView] { all(SegmentAnchorView.self).filter { $0.count == segments } }
         @MainActor func selected() -> (request: Int?, response: Int?) {
-            (picker(segments: 6)?.selectedSegment, picker(segments: 4)?.selectedSegment)
+            (picker(segments: 6).first { $0.selected }?.index, picker(segments: 4).first { $0.selected }?.index)
         }
         @MainActor func pick(_ segments: Int, _ index: Int) {
-            guard let p = picker(segments: segments) else { return }
-            p.selectedSegment = index
-            if let action = p.action { NSApp.sendAction(action, to: p.target, from: p) }
+            picker(segments: segments).first { $0.index == index }?.choose()
         }
         func settle(_ ms: UInt64 = 400) async { try? await Task.sleep(nanoseconds: ms * 1_000_000) }
         func show(_ id: String) async { await MainActor.run { model.openPermanent(.item(id)) }; await settle() }

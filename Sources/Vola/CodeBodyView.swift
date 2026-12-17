@@ -28,14 +28,14 @@ enum CodeTheme {
         return NSColor(name: nil) { ap in ap.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? d : l }
     }
 
-    // Close to Xcode's default light / dark themes.
-    static let key = dynamic(0x0F68A0, 0x5DB8DB)
-    static let string = dynamic(0xC41A16, 0xFC6A5D)
-    static let number = dynamic(0x1C00CF, 0xD0BF69)
-    static let keyword = dynamic(0x9B2393, 0xFC5FA3)
-    static let attribute = dynamic(0x815F03, 0xBF8555)
-    static let comment = dynamic(0x5D6C79, 0x7F8C98)
-    static let meta = dynamic(0x643820, 0xFD8F3F)
+    // The colours of values (`ValueColors`), the same as in Falciot Niu.
+    static let key = ValueColors.key
+    static let string = ValueColors.string
+    static let number = ValueColors.number
+    static let keyword = ValueColors.bool
+    static let attribute = ValueColors.date
+    static let comment = ValueColors.null
+    static let meta = ValueColors.objectId
     static let foldFill = dynamic(0xE4E4E8, 0x3A3A40)
 
     static func color(_ k: CodeTokenKind) -> NSColor {
@@ -732,7 +732,7 @@ final class LineNumberRuler: NSRulerView, NSLayoutManagerDelegate {
             path.line(to: NSPoint(x: center.x, y: center.y + s * 0.8))
         }
         path.close()
-        (collapsed ? NSColor.brandText : NSColor.secondaryLabelColor).setFill()
+        (collapsed ? NSColor.labelColor : NSColor.secondaryLabelColor).setFill()
         path.fill()
     }
 

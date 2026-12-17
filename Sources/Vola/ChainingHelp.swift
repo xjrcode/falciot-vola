@@ -15,7 +15,7 @@ enum ChainingHelp {
         let p = NSPopover()
         p.behavior = .transient
         p.animates = false
-        p.contentViewController = NSHostingController(rootView: ChainingHelpView())
+        p.contentViewController = NSHostingController(rootView: ChainingHelpView().appChrome())
         // `firstRect` is in screen coordinates; the popover wants the view's.
         let length = (textView.string as NSString).length
         let screen = textView.firstRect(forCharacterRange: NSRange(location: min(location, length), length: 0), actualRange: nil)

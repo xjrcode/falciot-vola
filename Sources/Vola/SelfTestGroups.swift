@@ -238,15 +238,15 @@ enum SelfTestGroups {
                        blue: t.blueComponent * alpha + b.blueComponent * (1 - alpha), alpha: 1)
     }
     /// Each colour as its appearance resolves it: its text on its own fill over a range of backgrounds (light: white to
-    /// #DCDCDC; dark: #1E1E1E to #383838; and each under the picker's selected-row tint, the accent at 12 %), and on the
+    /// #DCDCDC; dark: #1E1E1E to #383838; and the picker's selected row, `Palette.selection`), and on the
     /// background alone.
     static func colourContrast() -> (light: CGFloat, dark: CGFloat, bad: [String]) {
         var bad: [String] = []
         func lowest(_ appearance: NSAppearance.Name, _ greys: [UInt32]) -> CGFloat {
             var low = CGFloat.infinity
             NSAppearance(named: appearance)?.performAsCurrentDrawingAppearance {
-                let accent = NSColor.brand
-                let backgrounds = greys.map(rgb) + greys.map { over(accent, 0.12, rgb($0)) }
+                let selection = Palette.selection.usingColorSpace(.sRGB) ?? .gray
+                let backgrounds = greys.map(rgb) + [selection]
                 for (i, c) in CollectionGroup.palette.enumerated() {
                     guard let text = c.usingColorSpace(.sRGB) else { bad.append("\(i) unresolved"); continue }
                     for bg in backgrounds {

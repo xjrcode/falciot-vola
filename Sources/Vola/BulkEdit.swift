@@ -354,7 +354,7 @@ struct BulkEditSheet: View {
                 Spacer()
                 Button("Cancelar") { done() }.keyboardShortcut(.cancelAction)
                 Button(count == 1 ? L("Aplicar a 1 petición") : String(format: L("Aplicar a %d peticiones"), count)) { apply() }
-                    .keyboardShortcut(.defaultAction)
+                    .primaryAction()
                     .disabled(edit.isEmpty || incomplete || count == 0)
             }
         }
@@ -414,7 +414,7 @@ struct BulkEditSheet: View {
             Spacer(minLength: 8)
             Picker("", selection: change.value) {
                 ForEach(choices.indices, id: \.self) { i in Text(choices[i].0).tag(choices[i].1) }
-            }
+            }.valuePopUp()
             .labelsHidden().fixedSize()
             .disabled(!change.wrappedValue.on)
         }
