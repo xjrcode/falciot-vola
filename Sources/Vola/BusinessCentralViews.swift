@@ -139,7 +139,7 @@ struct BCStatus: View {
 
     var body: some View {
         let s = store.state(stateKey)
-        let busy = store.loading.contains(stateKey + "|companies") || store.loading.contains(stateKey + "|routes")
+        let busy = store.loading.contains(stateKey + "|companies") || store.loading.contains(stateKey + "|routes|" + companyID)
         HStack(spacing: 8) {
             if busy { ProgressView().controlSize(.small) }
             if let e = s.companiesError {

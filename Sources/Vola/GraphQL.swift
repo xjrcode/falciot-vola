@@ -553,10 +553,11 @@ extension AppModel {
             let body = res.body
             let parsed = await Task.detached { () -> (GQLSchema?, String?) in
                 guard let j = try? OrderedJSON.parse(String(decoding: body, as: UTF8.self)) else { return (nil, nil) }
-                if let s = GQLSchema(json: j) { return (s, nil) }
+                if (200..<300).contains(res.statusCode), let s = GQLSchema(json: j) { return (s, nil) }
                 if case .array(let errs)? = j["errors"] { return (nil, errs.first?["message"]?.string) }
                 return (nil, nil)
             }.value
+            guard still(), !Task.isCancelled else { return }
             if let s = parsed.0 { gqlSchemas.store(key, response: body, schema: s) }
             else {
                 gqlSchemas.errors[key] = parsed.1 ?? String(format: L("El servidor no devolvió un esquema GraphQL (HTTP %d). Puede que la introspección esté desactivada."), res.statusCode)

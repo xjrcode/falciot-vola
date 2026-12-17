@@ -248,6 +248,11 @@
 "Texto extra después del JSON (posición %d)" = "Extra text after the JSON (position %d)";
 "Texto sin cerrar" = "Unterminated string";
 "Tiempo de espera (ms, 0 = sin límite)" = "Timeout (ms, 0 = no limit)";
+"Esta petición ya se está enviando." = "This request is already being sent.";
+"Es posible que el servidor haya aplicado la operación. Comprueba el resultado antes de repetirla." = "The server may have applied the operation. Check the result before trying again.";
+"OAuth 2.0: la respuesta no contiene un token válido (HTTP %d)." = "OAuth 2.0: the response contains no valid token (HTTP %d).";
+"La paginación de Business Central devolvió un enlace no válido, repetido o de otro servidor." = "Business Central returned an invalid, repeated or cross-origin page link.";
+"Se alcanzó el límite de páginas de Business Central." = "The Business Central page limit was reached.";
 "Tiempo de espera agotado (%d ms)" = "Timed out (%d ms)";
 "Tipo" = "Type";
 "Tipo de concesión" = "Grant type";

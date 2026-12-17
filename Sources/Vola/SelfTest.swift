@@ -1050,6 +1050,7 @@ enum SelfTest {
 
         // The security review: file gate, file names from ids, MCP redaction and origin, Digest/NTLM origin, jq
         // environment, XML entities, cookies, imports over an existing id (SelfTestSecurity.swift).
+        for result in await SelfTestAPI.run(echo: offline ? nil : baseURL) { check(result.ok, result.what) }
         let security = await SelfTestSecurity.run(folder: folder)
         for line in security.info { if line.hasPrefix("SKIP ") { skip(String(line.dropFirst(5))) } else { print(line) } }
         for r in security.results { check(r.ok, r.what) }

@@ -1,15 +1,26 @@
 # Local echo server for the self-test (tools/selftest.sh). Standard library only.
 # Answers 200 with the request line and the body (never the headers) and sets a `sid` cookie.
+# /__vola_lost_reply/<case> counts a write and disconnects. GET the same path with /count to verify.
 # Listens on 127.0.0.1 only, on a free port the system picks; writes that port to the file given as first argument.
 # Stops by itself when the process whose id is the second argument is gone, and after ten minutes in any case.
 # Usage: echo_server.py <port file> <watched pid>
 import http.server, os, sys, threading, time
 
 class Handler(http.server.BaseHTTPRequestHandler):
+    writes = {}
+    lock = threading.Lock()
     def _answer(self):
         n = int(self.headers.get('Content-Length') or 0)
         body = self.rfile.read(n) if n else b''
-        out = (self.requestline + "\n").encode() + body
+        if self.path.startswith("/__vola_lost_reply/"):
+            with self.lock:
+                if self.command != "GET":
+                    self.writes[self.path] = self.writes.get(self.path, 0) + 1
+                    self.close_connection = True  # Applied, then disconnected before the response.
+                    return
+                out = str(self.writes.get(self.path.rsplit("/", 1)[0], 0)).encode()
+        else:
+            out = (self.requestline + "\n").encode() + body
         self.send_response(200)
         self.send_header('Content-Type', 'text/plain')
         self.send_header('Set-Cookie', 'sid=abc; Path=/')

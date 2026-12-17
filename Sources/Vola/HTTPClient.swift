@@ -47,6 +47,19 @@ struct PreparedRequest: Sendable {
     /// Lower-cased names of headers that carry a credential (authentication, cookies). They are not forwarded
     /// when a redirect leads to another host: URLSession itself only drops `Authorization`.
     var credentialHeaders: Set<String> = []
+    var graphQL = false
+
+    /// A GraphQL query and a mutation can both use POST. Inspect the rendered operation
+    /// only on a failed transfer, when the caller needs to know whether a retry is safe.
+    var mayWrite: Bool {
+        if graphQL, let body = urlRequest.httpBody {
+            let operation = GraphQL.queryAndName(String(decoding: body, as: UTF8.self))
+            if let kind = GraphQL.operationKind(query: operation.query, operationName: operation.name) {
+                return kind == .mutation
+            }
+        }
+        return !["GET", "HEAD", "OPTIONS", "TRACE", "QUERY"].contains(urlRequest.httpMethod ?? "GET")
+    }
 
     /// Scheme, host and port: the only server Digest or NTLM credentials are given to.
     struct Origin: Equatable, Sendable {
@@ -228,6 +241,7 @@ struct RequestBuilder: Sendable {
         var credentialHeaders: Set<String> = ["authorization", "proxy-authorization", "cookie"]
         var timeline: [String] = []
         let rs = request.settings ?? RequestSettings()
+        let timeout = settings.timeoutMs > 0 ? Double(settings.timeoutMs) / 1000 : 60 * 60 * 24
         let validate: Bool
         switch rs.validateSSL { case "on": validate = true; case "off": validate = false; default: validate = settings.validateSSL }
 
@@ -287,7 +301,7 @@ struct RequestBuilder: Sendable {
             case "oauth2":
                 var rendered = auth
                 for kv in auth.objectPairs { if case .string(let s) = kv.value { rendered[kv.key] = .string(try await r.render(s)) } }
-                let (token, notes) = try await oauth.token(for: rendered, requestID: request.id, validateSSL: validate)
+                let (token, notes) = try await oauth.token(for: rendered, requestID: request.id, validateSSL: validate, timeout: timeout)
                 timeline += notes
                 if let token = token, !token.isEmpty {
                     let prefix = rendered["tokenPrefix"]?.string ?? ""
@@ -306,7 +320,7 @@ struct RequestBuilder: Sendable {
 
         var ur = URLRequest(url: finalURL)
         ur.httpMethod = request.method.uppercased()
-        ur.timeoutInterval = settings.timeoutMs > 0 ? Double(settings.timeoutMs) / 1000 : 60 * 60 * 24
+        ur.timeoutInterval = timeout
         ur.httpShouldHandleCookies = false
         ur.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
 
@@ -352,9 +366,11 @@ struct RequestBuilder: Sendable {
                 }
                 d.append(Data("--\(multipartBoundary)--\r\n".utf8))
                 bodyData = d
-                autoContentType = "multipart/form-data; boundary=\(multipartBoundary)"
-                if let i = headers.firstIndex(where: { $0.name.lowercased() == "content-type" }), !headers[i].value.contains("boundary=") {
-                    headers[i].value = "multipart/form-data; boundary=\(multipartBoundary)"
+                // A stored or inherited boundary cannot describe the body we just generated.
+                let contentType = "multipart/form-data; boundary=\(multipartBoundary)"
+                autoContentType = contentType
+                if let i = headers.firstIndex(where: { $0.name.lowercased() == "content-type" }) {
+                    headers[i].value = contentType
                 }
             case "application/octet-stream":
                 if let path = body?.fileName, !path.isEmpty {
@@ -420,7 +436,7 @@ struct RequestBuilder: Sendable {
 
         return PreparedRequest(urlRequest: ur, credential: credential, followRedirects: follow, maxRedirects: settings.maxRedirects,
                                validateSSL: validate, storeCookies: rs.cookies.store, timeline: timeline, bodyPreview: bodyPreview,
-                               credentialHeaders: credentialHeaders)
+                               credentialHeaders: credentialHeaders, graphQL: GraphQL.isGraphQL(request))
     }
 
     /// encodeURIComponent equivalent.
@@ -646,6 +662,7 @@ enum HTTPClient {
         let start = Date()
         var newCookies: [Cookie] = []
         do {
+            if Task.isCancelled { throw URLError(.cancelled) }
             let (data, response) = try await withTaskCancellationHandler {
                 try await withCheckedThrowingContinuation { (cont: CheckedContinuation<(Data, URLResponse), Error>) in
                     let task = session.dataTask(with: p.urlRequest) { d, r, e in
@@ -654,10 +671,11 @@ enum HTTPClient {
                         else { cont.resume(throwing: URLError(.badServerResponse)) }
                     }
                     onTask(task)
-                    task.resume()
+                    if Task.isCancelled { task.cancel() } else { task.resume() }
                 }
             } onCancel: {
-                session.invalidateAndCancel()
+                // Invalidation can otherwise race dataTask creation when a send is already cancelled.
+                session.getAllTasks { tasks in tasks.forEach { $0.cancel() } }
             }
             res.elapsedMs = Date().timeIntervalSince(start) * 1000
             let seen = await collected(delegate, session)
@@ -695,6 +713,14 @@ enum HTTPClient {
             if ns.code == NSURLErrorCancelled { res.error = seen.redirectError ?? L("Petición cancelada") }
             else if ns.code == NSURLErrorTimedOut { res.error = String(format: L("Tiempo de espera agotado (%d ms)"), Int(p.urlRequest.timeoutInterval * 1000)) }
             else { res.error = error.localizedDescription }
+            // A closed connection cannot tell us whether the server committed a submitted operation.
+            // Use the actual transfer metrics so a DNS or connect failure stays a plain error.
+            if seen.redirectError == nil, p.mayWrite, seen.metrics?.transactionMetrics.contains(where: {
+                $0.countOfRequestHeaderBytesSent > 0 || $0.countOfRequestBodyBytesSent > 0
+            }) == true {
+                res.error = L("Es posible que el servidor haya aplicado la operación. Comprueba el resultado antes de repetirla.")
+                    + " " + (res.error ?? "")
+            }
             tl.append(String(format: L("* Error: %@"), res.error ?? ""))
         }
         res.timeline = tl
@@ -755,7 +781,7 @@ final class OAuth2Client: @unchecked Sendable {
         cache[requestID] = entry
     }
 
-    func token(for auth: JSONValue, requestID: String, validateSSL: Bool) async throws -> (String?, [String]) {
+    func token(for auth: JSONValue, requestID: String, validateSSL: Bool, timeout: TimeInterval) async throws -> (String?, [String]) {
         var notes: [String] = []
         let requestID = Self.cacheKey(requestID, auth)
         let cached = cached(requestID)
@@ -791,7 +817,7 @@ final class OAuth2Client: @unchecked Sendable {
         if let s = auth["scope"]?.string, !s.isEmpty { form.append(("scope", s)) }
         if let a = auth["audience"]?.string, !a.isEmpty { form.append(("audience", a)) }
         if let r = auth["resource"]?.string, !r.isEmpty { form.append(("resource", r)) }
-        var req = URLRequest(url: u)
+        var req = URLRequest(url: u, timeoutInterval: timeout)
         req.httpMethod = "POST"
         req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         req.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -809,11 +835,13 @@ final class OAuth2Client: @unchecked Sendable {
                                        credentialHeaders: ["authorization"])
         let (resp, _) = await HTTPClient.send(prepared, requestID: requestID + "-oauth") { _ in }
         if let e = resp.error { throw RenderError(message: "OAuth 2.0: \(e)") }
-        guard let json = try? OrderedJSON.parse(resp.bodyText), let token = json["access_token"]?.string else {
-            throw RenderError(message: String(format: L("OAuth 2.0: respuesta sin access_token (HTTP %d): %@"), resp.statusCode, String(resp.bodyText.prefix(300))))
+        // A failed exchange must never populate the cache or allow the operation to proceed.
+        guard (200..<300).contains(resp.statusCode), let json = try? OrderedJSON.parse(resp.bodyText),
+              case .string(let token)? = json["access_token"], !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw RenderError(message: String(format: L("OAuth 2.0: la respuesta no contiene un token válido (HTTP %d)."), resp.statusCode))
         }
         let expires = json["expires_in"].flatMap { $0.string }.flatMap { Double($0) }.map { Date().addingTimeInterval($0 - 5) }
-        store(requestID, (token, json["refresh_token"]?.string, expires))
+        store(requestID, (token, json["refresh_token"]?.string ?? cached?.refresh, expires))
         notes.append(L("* OAuth 2.0: token recibido") + (expires.map { String(format: L(", caduca %@"), $0.formatted(date: .omitted, time: .standard)) } ?? ""))
         return (token, notes)
     }

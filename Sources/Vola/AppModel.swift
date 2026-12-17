@@ -1241,7 +1241,13 @@ final class AppModel: ResponseProvider {
 
     /// Sends like the Send button and returns the response once it is in (MCP `send_request`).
     func sendAndWait(_ requestID: String) async -> StoredResponse {
-        sending.insert(requestID)
+        // Match Send even when two MCP calls arrive while the first is suspended.
+        guard sending.insert(requestID).inserted else {
+            var busy = StoredResponse(requestID: requestID)
+            busy.method = request(requestID)?.method ?? ""
+            busy.error = L("Esta petición ya se está enviando.")
+            return busy
+        }
         let res = await perform(requestID, origin: .mcp)
         record(res)
         if Self.isQuick(requestID), !readOnly { keepQuickHistory(res) }

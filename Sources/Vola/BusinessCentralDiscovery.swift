@@ -12,6 +12,8 @@ struct BCFetch: Sendable {
     var status = 0
     var body = Data()
     var error: String?
+    var url: URL?
+    var rows: [JSONValue]?
 }
 
 @MainActor
@@ -87,15 +89,52 @@ extension AppModel {
     /// not asked about (it fails the call).
     func bcFetch(_ moduleID: String, path: String, accept: String = "application/json") async -> BCFetch {
         guard var b = bcBuilder(moduleID, path: path, accept: accept) else { return BCFetch(error: L("El módulo ya no existe.")) }
-        bcStore.calls += 1
-        if let fetch = bcStore.fetcher {
-            do { return await fetch(try await b.resolvedURL()) } catch { return BCFetch(error: error.localizedDescription) }
-        }
         b.fileGate = fileGate(.user)
         do {
-            let p = try await b.build(oauth: oauth)
-            let (res, _) = await HTTPClient.send(p, requestID: moduleID + "#bc") { _ in }
-            return BCFetch(status: res.statusCode, body: res.body, error: res.error)
+            // Build once. Continuations are opaque server URLs, never user templates.
+            let first: URL
+            let load: @MainActor (URL) async -> BCFetch
+            if let fetch = bcStore.fetcher {
+                first = try await b.resolvedURL()
+                load = fetch
+            } else {
+                let prepared = try await b.build(oauth: oauth)
+                guard let url = prepared.urlRequest.url else { throw URLError(.badURL) }
+                first = url
+                load = { target in
+                    var request = prepared
+                    request.urlRequest.url = target
+                    if target != first { request.followRedirects = false }
+                    let (res, _) = await HTTPClient.send(request, requestID: moduleID + "#bc") { _ in }
+                    return BCFetch(status: res.statusCode, body: res.body, error: res.error, url: URL(string: res.url))
+                }
+            }
+            var url = first
+            var seen = Set<URL>()
+            var rows: [JSONValue] = []
+            while true {
+                try Task.checkCancellation()
+                seen.insert(url)
+                bcStore.calls += 1
+                var page = await load(url)
+                guard accept == "application/json", page.error == nil, (200..<300).contains(page.status),
+                      let json = try? OrderedJSON.parse(String(decoding: page.body, as: UTF8.self)),
+                      case .array(let values)? = json["value"] else { return page }
+                rows += values
+                guard let link = json["@odata.nextLink"], link != .null else {
+                    page.rows = rows
+                    return page
+                }
+                guard seen.count < 100 else { return BCFetch(error: L("Se alcanzó el límite de páginas de Business Central.")) }
+                guard case .string(let text) = link, !text.isEmpty,
+                      let next = URL(string: text, relativeTo: page.url ?? url)?.absoluteURL,
+                      next.user == nil, next.password == nil, next.fragment == nil,
+                      let origin = PreparedRequest.Origin(first), PreparedRequest.Origin(next) == origin,
+                      !seen.contains(next) else {
+                    return BCFetch(error: L("La paginación de Business Central devolvió un enlace no válido, repetido o de otro servidor."))
+                }
+                url = next
+            }
         } catch {
             return BCFetch(error: error.localizedDescription)
         }
@@ -116,12 +155,6 @@ extension AppModel {
         return message.map { base + " " + $0 } ?? base
     }
 
-    /// `value[]` of an OData answer, or nil.
-    nonisolated static func bcValues(_ body: Data) -> [JSONValue]? {
-        guard let j = try? OrderedJSON.parse(String(decoding: body, as: UTF8.self)), case .array(let list)? = j["value"] else { return nil }
-        return list
-    }
-
     /// The companies of the environment (`GET {root}/api/v2.0/companies`).
     func loadBusinessCentralCompanies(_ moduleID: String) async {
         guard let key = bcStateKey(moduleID), !bcStore.loading.contains(key + "|companies") else { return }
@@ -129,7 +162,7 @@ extension AppModel {
         defer { bcStore.loading.remove(key + "|companies") }
         let f = await bcFetch(moduleID, path: "api/v2.0/companies")
         if let problem = Self.bcProblem(f) { bcStore.update(key) { $0.companiesError = problem }; return }
-        guard let list = Self.bcValues(f.body) else { bcStore.update(key) { $0.companiesError = L("La respuesta no es la lista de empresas esperada.") }; return }
+        guard let list = f.rows else { bcStore.update(key) { $0.companiesError = L("La respuesta no es la lista de empresas esperada.") }; return }
         let companies = list.compactMap { v -> BCStore.Company? in
             guard let id = v["id"]?.string else { return nil }
             let name = v["name"]?.string ?? ""
@@ -142,13 +175,15 @@ extension AppModel {
     /// (`GET {root}/api/microsoft/runtime/beta/companies({id})/apiRoutes`).
     func loadBusinessCentralRoutes(_ moduleID: String) async {
         guard let key = bcStateKey(moduleID), let company = folder(moduleID)?.module?.companyId, !company.isEmpty,
-              !bcStore.loading.contains(key + "|routes") else { return }
-        bcStore.loading.insert(key + "|routes")
-        defer { bcStore.loading.remove(key + "|routes") }
+              !bcStore.loading.contains(key + "|routes|" + company) else { return }
+        let loading = key + "|routes|" + company
+        bcStore.loading.insert(loading)
+        defer { bcStore.loading.remove(loading) }
         let path = "api/microsoft/runtime/beta/" + BusinessCentral.companySegment(.standard("v2.0")) + "/apiRoutes"
         let f = await bcFetch(moduleID, path: path)
+        guard folder(moduleID)?.module?.companyId == company, bcStateKey(moduleID) == key else { return }
         if let problem = Self.bcProblem(f) { bcStore.update(key) { $0.routesError = problem; $0.routesCompany = company }; return }
-        guard let list = Self.bcValues(f.body) else { bcStore.update(key) { $0.routesError = L("La respuesta no es la lista de rutas esperada."); $0.routesCompany = company }; return }
+        guard let list = f.rows else { bcStore.update(key) { $0.routesError = L("La respuesta no es la lista de rutas esperada."); $0.routesCompany = company }; return }
         var routes: [String] = []
         for v in list { if let r = BusinessCentral.route(v), !routes.contains(r) { routes.append(r) } }
         bcStore.update(key) { $0.routes = routes; $0.routesAt = Date(); $0.routesError = nil; $0.routesCompany = company }
