@@ -542,7 +542,7 @@ final class FoldingTextView: NSTextView {
             guard row.length > 0, row.length <= 4096 else { continue }
             let dates = DateHint.values(in: text.substring(with: row) as NSString, language: doc.language)
             guard (1...2).contains(dates.count) else { continue }
-            let note = dates.map { DateHint.ago($0.ms) }.joined(separator: " · ")
+            let note = dates.map { DateHint.ago($0) }.joined(separator: " · ")
             let last = lm.glyphIndexForCharacter(at: NSMaxRange(row) - 1)
             let end = lm.boundingRect(forGlyphRange: NSRange(location: last, length: 1), in: tc)
             let x = end.maxX + o.x + 14

@@ -17,6 +17,8 @@ enum DateHint {
         let ms: Int64
         /// The text said its zone. Without one (a date alone, say) it is read as UTC.
         let zoned: Bool
+        /// The text is a day with no time.
+        let dayOnly: Bool
     }
 
     static func parse(_ text: String) -> Moment? {
@@ -81,7 +83,7 @@ enum DateHint {
         let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
         let days = era * 146_097 + doe - 719_468
         let seconds = Int64(days) * 86_400 + Int64(h * 3600 + mi * 60 + s) - Int64(offset * 60)
-        return Moment(ms: seconds * 1000 + Int64(milli), zoned: zoned)
+        return Moment(ms: seconds * 1000 + Int64(milli), zoned: zoned, dayOnly: u.count == 10)
     }
 
     /// The date at `index` of a text of any length (a line of JSON, XML, plain text), with its place in it. Only a date
@@ -129,6 +131,17 @@ enum DateHint {
     /// "3 years ago", "in 2 days": in the app's language.
     static func ago(_ ms: Int64, now: Date = Date()) -> String {
         relative.localizedString(for: Date(timeIntervalSince1970: Double(ms) / 1000), relativeTo: now)
+    }
+
+    /// The same for a date of a text. A day with no time is counted in days from today's date on this Mac ("today",
+    /// "yesterday"), not in hours from its midnight.
+    static func ago(_ m: Moment, now: Date = Date(), zone: TimeZone = .current) -> String {
+        guard m.dayOnly else { return ago(m.ms, now: now) }
+        let day = 86_400.0
+        let today = ((now.timeIntervalSince1970 + Double(zone.secondsFromGMT(for: now))) / day).rounded(.down)
+        let days = Int((Double(m.ms) / 1000 / day).rounded(.down) - today)
+        if days == 0 { return relative.localizedString(from: DateComponents(day: 0)) }
+        return ago(m.ms, now: Date(timeIntervalSince1970: today * day))
     }
 
     /// The moment written every way: in UTC and in `zone` (with its name) as the Mac's own settings write a date and

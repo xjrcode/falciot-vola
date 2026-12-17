@@ -179,7 +179,7 @@ private struct DateHintCard: View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 7) {
                 Image(systemName: "clock.arrow.circlepath").foregroundStyle(.secondary).frame(width: 18)
-                Text(verbatim: DateHint.ago(moment.ms)).font(.system(size: 12.5, weight: .semibold))
+                Text(verbatim: DateHint.ago(moment)).font(.system(size: 12.5, weight: .semibold))
             }
             .padding(.horizontal, 8).padding(.top, 3).padding(.bottom, 5)
             Divider().padding(.horizontal, 6).padding(.bottom, 3)

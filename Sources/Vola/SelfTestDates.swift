@@ -9,13 +9,20 @@ enum SelfTestDates {
         var results: [Result] = []
         func check(_ ok: Bool, _ what: String) { results.append(Result(ok: ok, what: what)) }
         let at = { (t: String) in DateHint.parse(t) }
-        check(at("2023-11-14T22:13:20Z") == .init(ms: 1_700_000_000_000, zoned: true)
-              && at("2023-11-14 22:13:20.5") == .init(ms: 1_700_000_000_500, zoned: false)
-              && at("2023-11-15T00:13:20.123+02:00") == .init(ms: 1_700_000_000_123, zoned: true)
-              && at("2023-11-14T17:13:20.1234567-05:00") == .init(ms: 1_700_000_000_123, zoned: true)
-              && at("1970-01-01") == .init(ms: 0, zoned: false) && at("0001-01-01T00:00:00Z") != nil
+        check(at("2023-11-14T22:13:20Z") == .init(ms: 1_700_000_000_000, zoned: true, dayOnly: false)
+              && at("2023-11-14 22:13:20.5") == .init(ms: 1_700_000_000_500, zoned: false, dayOnly: false)
+              && at("2023-11-15T00:13:20.123+02:00") == .init(ms: 1_700_000_000_123, zoned: true, dayOnly: false)
+              && at("2023-11-14T17:13:20.1234567-05:00") == .init(ms: 1_700_000_000_123, zoned: true, dayOnly: false)
+              && at("1970-01-01") == .init(ms: 0, zoned: false, dayOnly: true) && at("0001-01-01T00:00:00Z") != nil
               && at("2023-02-29") == nil && at("2023-13-01") == nil && at("2023-11-14T25:00:00Z") == nil && at("12345678901") == nil,
               "dates: a text that is a date is read, with its zone or as UTC; another is not")
+        // 23:30 UTC on 17 December is already the 18th in Madrid.
+        let night = Date(timeIntervalSince1970: 1_797_550_200), madrid = TimeZone(identifier: "Europe/Madrid")!
+        let days = ["2026-12-17", "2026-12-18", "2026-12-19"].compactMap(at).map { DateHint.ago($0, now: night, zone: madrid) }
+        let f = RelativeDateTimeFormatter()
+        f.locale = Locale(identifier: Bundle.main.preferredLocalizations.first ?? "es"); f.unitsStyle = .full; f.dateTimeStyle = .named
+        check(days == [-1, 0, 1].map { f.localizedString(from: DateComponents(day: $0)) },
+              "dates: a day with no time is counted in days, from today on this Mac (\(days.joined(separator: ", ")))")
         let l = DateHint.lines(1_700_000_000_500, zone: TimeZone(identifier: "Europe/Madrid")!, locale: Locale(identifier: "es_ES"))
         check(l.utc.contains("22:13:20") && l.local.contains("23:13:20") && l.zone == "Europe/Madrid" && l.seconds == "1700000000" && l.milliseconds == "1700000000500",
               "dates: the card says the moment in UTC, in the Mac's zone and as a timestamp")
