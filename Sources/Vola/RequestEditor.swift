@@ -167,6 +167,7 @@ struct RequestEditor: View {
         // detail column's default (#272726) was too close to the chrome surface of the header block above it.
         .background(Color(nsColor: .controlBackgroundColor))
         .environment(\.templateVariables, preview.requestID == requestID ? preview.variables : nil)
+        .environment(\.templateSubmit, { model.send(requestID) })
         .task {
             // Website pictures (`--ui-demo open:graphql…`): a GraphQL request shows its query, not its parameters.
             if UIDemoOpen.target?.hasPrefix("graphql") == true, GraphQL.isGraphQL(req.wrappedValue) { view.requestTab = .body }

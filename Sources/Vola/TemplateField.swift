@@ -49,6 +49,10 @@ private struct TemplateCompletionVariablesKey: EnvironmentKey {
     static let defaultValue: TemplateVariables? = nil
 }
 
+private struct TemplateSubmitKey: EnvironmentKey {
+    static let defaultValue: (@MainActor @Sendable () -> Void)? = nil
+}
+
 extension EnvironmentValues {
     /// nil = unknown (e.g. folder or collection editors): pills are drawn in the neutral colour, never as warnings.
     var templateVariables: TemplateVariables? {
@@ -60,6 +64,12 @@ extension EnvironmentValues {
     var templateCompletionVariables: TemplateVariables? {
         get { self[TemplateCompletionVariablesKey.self] }
         set { self[TemplateCompletionVariablesKey.self] = newValue }
+    }
+    /// What Return does in the fields of this part of the window when a field has no action of its own (a request's
+    /// fields send it). nil: nothing to do.
+    var templateSubmit: (@MainActor @Sendable () -> Void)? {
+        get { self[TemplateSubmitKey.self] }
+        set { self[TemplateSubmitKey.self] = newValue }
     }
 }
 
@@ -685,7 +695,10 @@ struct TemplateFieldRepresentable: NSViewRepresentable {
             switch sel {
             case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertLineBreak(_:)),
                  #selector(NSResponder.insertParagraphSeparator(_:)), #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)):
-                if parent.multiline && parent.newlines {
+                // Return alone does the field's action (a request's fields send it). A line break in a value that takes
+                // them is Option+Return, Control+Return or Shift+Return; and plain Return where there is nothing to do.
+                let plain = sel == #selector(NSResponder.insertNewline(_:)) && NSApp.currentEvent?.modifierFlags.contains(.shift) != true
+                if parent.multiline && parent.newlines && !(plain && parent.onSubmit != nil) {
                     // A new line that keeps the indentation of the current one.
                     let ns = tv.string as NSString
                     let line = ns.substring(with: ns.lineRange(for: NSRange(location: tv.selectedRange().location, length: 0)))
@@ -753,6 +766,7 @@ struct TemplateField: View {
     var words: TemplateWords? = nil
     @Environment(\.templateVariables) private var variables
     @Environment(\.templateCompletionVariables) private var completionVariables
+    @Environment(\.templateSubmit) private var submit
     @Environment(\.onChromeSurface) private var onSurface
     @State private var focused = false
     @State private var height: CGFloat = TemplateField.height
@@ -790,7 +804,7 @@ struct TemplateField: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
         TemplateFieldRepresentable(text: $text, placeholder: placeholder, variables: variables, completionVariables: completionVariables,
-                                   secret: secret, revealed: revealed, multiline: multiline, newlines: newlines, words: words, onSubmit: onSubmit,
+                                   secret: secret, revealed: revealed, multiline: multiline, newlines: newlines, words: words, onSubmit: onSubmit ?? submit,
                                    onFocusChange: { focused = $0 }, onHeightChange: { if height != $0 { height = $0 } })
             .frame(height: multiline ? height : TemplateField.height)
             .frame(maxWidth: .infinity)

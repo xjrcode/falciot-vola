@@ -176,6 +176,7 @@ struct BCAssistant: View {
 
     @State private var family: BusinessCentral.Family = .standard("v2.0")
     @State private var manualRoute = ""
+    @State private var showAdvanced = false
     @State private var addedRoutes: [String] = []
     @State private var metadata: CSDL?
     @State private var metaKey: String?
@@ -259,6 +260,20 @@ struct BCAssistant: View {
                     ForEach(families, id: \.self) { f in Text(f.label).tag(f) }
                 }
                 .labelsHidden().frame(maxWidth: 320)
+                // An extension's API that `apiRoutes` does not list: asked for rarely, so kept out of the way.
+                Button { showAdvanced.toggle() } label: { Image(systemName: "ellipsis.circle") }
+                    .buttonStyle(.borderless).help("Avanzado").accessibilityLabel(Text("Avanzado"))
+                    .popover(isPresented: $showAdvanced, arrowEdge: .bottom) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Añadir la API de una extensión").font(.headline)
+                            HStack(spacing: 6) {
+                                TextField(L("Ruta de una extensión: editor/grupo/versión"), text: $manualRoute).textFieldStyle(.roundedBorder)
+                                    .frame(width: 300).onSubmit { if manualRoute.split(separator: "/").count == 3 { addRoute(); showAdvanced = false } }
+                                Button("Añadir") { addRoute(); showAdvanced = false }.disabled(manualRoute.split(separator: "/").count != 3)
+                            }
+                        }
+                        .padding(14)
+                    }
             }
             // Two plain columns with sizes of their own: a split view laid the list out with no height once the
             // $metadata arrived after the sheet was shown.
@@ -284,10 +299,6 @@ struct BCAssistant: View {
     @ViewBuilder
     private func leftColumn(_ key: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                TextField(L("Ruta de una extensión: editor/grupo/versión"), text: $manualRoute).textFieldStyle(.roundedBorder)
-                Button("Añadir") { addRoute() }.disabled(manualRoute.split(separator: "/").count != 3)
-            }
             HStack(spacing: 6) {
                 if model.bcStore.loading.contains(key) { ProgressView().controlSize(.small) }
                 if let e = model.bcStore.metadataErrors[key], metadata == nil {

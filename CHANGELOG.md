@@ -6,6 +6,8 @@ What changed in each version of Vola. The section of the version being built is 
 
 - Business Central: the values of `$filter`, `$orderby`, `$select` and `$expand` now suggest the fields of the entity the request addresses, taken from its `$metadata`. The list opens while you type and on Control+Space, follows relations (`paymentTerm/…`), and in `$filter` also offers the operators and functions.
 - The assistant's `$filter` and `$orderby` fields (and the `$filter` of an expanded relation) suggest the same fields.
+- Return now sends the request from any of its fields, also from a parameter or header value. A line break in those values is Option+Return (or Shift+Return, Control+Return).
+- Business Central assistant: the field to add an extension's route moved to an "Advanced" button beside the API picker, so the first field on the left is the filter.
 
 ## 1.6.4
 

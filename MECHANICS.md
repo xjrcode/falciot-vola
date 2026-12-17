@@ -166,7 +166,7 @@ describes Vola's own behaviour.
 - Export: body as received, formatted body, HTTP debug (timeline + body), HAR 1.2 with one entry (`httpVersion` as `HTTP/2`, binary bodies base64). The save panel keeps the extension (`.har` included) when the name is retyped. "Copy" copies what is shown, filter applied.
 
 ## Multi-line values (Vola 1.2.0)
-- Query parameter values and header values (request, folder, collection) are wrapping text blocks that grow up to 12 lines, then scroll. Return inserts a line break and keeps the indentation of the current line.
+- Query parameter values and header values (request, folder, collection) are wrapping text blocks that grow up to 12 lines, then scroll. In a request, Return sends it (`templateSubmit` in the environment, like the URL field); a line break is Option+Return, Shift+Return or Control+Return and keeps the indentation of the current line. In a folder's or a collection's headers there is nothing to send, so Return itself inserts the line break.
 - Context menu: "Format Value" breaks every `( … )` group that contains a `;` onto indented lines (OData `$expand` / `$select`); "Compact to One Line" undoes it. Quoted text and `{{ }}` / `{% %}` are left alone.
 - On send, and in the resolved URL, each line break is removed together with the spaces and tabs around it (`QueryFormat.compact`); spaces inside a line are kept. The stored value keeps its line breaks; the export to Insomnia writes a compacted copy (`CollectionFile.compactedValues`), because Insomnia does not strip them. The collection file in the data folder is not compacted.
 
