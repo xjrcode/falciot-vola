@@ -326,6 +326,9 @@ final class TemplateCompletionController: NSObject, NSTableViewDataSource, NSTab
     /// Language of the edited text, asked on a manual opening outside template delimiters: what can be written at
     /// the caret (text, caret in UTF-16). nil or no items: the template list is shown as usual.
     var wordProvider: ((String, Int) -> (range: NSRange, items: [TemplateCompletionItem])?)?
+    /// Why the language offers nothing right now (its data is still loading, or failed): shown when the list is asked
+    /// for, in place of the variables.
+    var wordStatus: (() -> String?)?
     /// The language's list also opens by itself while a word is typed, and goes when nothing matches or the word is
     /// already one of its choices (so Return and Tab keep their own meaning once a name is complete).
     var wordsWhileTyping = false
@@ -505,6 +508,9 @@ final class TemplateCompletionController: NSObject, NSTableViewDataSource, NSTab
         guard allowWord else { return nil }
         if let found = wordProvider?(tv.string, caret), !found.items.isEmpty {
             return Context(range: found.range, query: ns.substring(with: found.range), opener: nil, pool: found.items)
+        }
+        if let note = wordStatus?() {
+            return Context(range: NSRange(location: caret, length: 0), query: "", opener: nil, pool: [], hint: note, keepOpenWhenEmpty: true)
         }
         // A plain word before the caret (letters, digits, `_ . $ -`).
         var i = caret

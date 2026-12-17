@@ -904,3 +904,6 @@
 "Relaciones" = "Related entities";
 "Operadores y funciones" = "Operators and functions";
 "Añadir la API de una extensión" = "Add an extension's API";
+"Leyendo los campos ($metadata)…" = "Reading the fields ($metadata)…";
+"No se han podido leer los campos ($metadata): %@" = "The fields could not be read ($metadata): %@";
+"El $metadata de %@ no describe lo que indica la URL." = "The $metadata of %@ does not describe what the URL addresses.";

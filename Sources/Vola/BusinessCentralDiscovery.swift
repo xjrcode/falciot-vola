@@ -58,7 +58,13 @@ final class BCStore {
     /// The same documents by module and family (`AppModel.bcFamilyKey`): what a request's fields are offered from,
     /// found without resolving a URL.
     private(set) var familyMetadata: [String: CSDL] = [:]
-    func setFamilyMetadata(_ key: String, _ c: CSDL) { if familyMetadata[key] != c { familyMetadata[key] = c } }
+    func setFamilyMetadata(_ key: String, _ c: CSDL) {
+        if familyMetadata[key] != c { familyMetadata[key] = c }
+        familyErrors[key] = nil
+    }
+    /// Why a family's document could not be read, and the ones being asked for from a request's fields.
+    @ObservationIgnored var familyErrors: [String: String] = [:]
+    @ObservationIgnored var familyLoading: Set<String> = []
 }
 
 extension AppModel {
@@ -220,7 +226,11 @@ extension AppModel {
         let f = await bcFetch(moduleID, path: family.path + "/$metadata", accept: "application/xml")
         // Given up (another family was chosen, the window closed): not an error of this family's.
         if Task.isCancelled { return nil }
-        if let problem = Self.bcProblem(f) { bcStore.metadataErrors[key] = problem; return nil }
+        if let problem = Self.bcProblem(f) {
+            bcStore.metadataErrors[key] = problem
+            if let familyKey { bcStore.familyErrors[familyKey] = problem }
+            return nil
+        }
         let body = f.body
         let parsed = await Task.detached { CSDL.parse(body) }.value
         guard let parsed else { bcStore.metadataErrors[key] = L("La respuesta no es un documento $metadata (CSDL)."); return nil }

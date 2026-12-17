@@ -504,12 +504,27 @@ enum SelfTestBusinessCentral {
         let beta = m.odataTarget(requestID: "req_bclist001", url: "{{ _.bc_root }}/api/beta/companies({{ _.bc_company_id }})/customers")
         check(target?.family == .standard("v2.0") && target?.segments == ["companies", "customers"] && offered.contains("number") && offered.contains("eq")
               && m.odataWords(target, parameter: "$top") == nil && m.odataWords(target, parameter: " $Select ") != nil
-              && m.odataWords(beta, parameter: "$filter") == nil && m.odataTarget(requestID: "req_health001", url: listURL) == nil
+              && m.odataStatus(target!) == nil && beta != nil && m.odataStatus(beta!) == L("Leyendo los campos ($metadata)…")
+              && m.odataTarget(requestID: "req_health001", url: listURL) == nil
               && m.odataTarget(requestID: "req_bclist001", url: "https://shop.example.com/health") == nil,
               "business central completion: a module's request offers the fields of what its URL addresses once the family's $metadata is in memory; another family, another parameter or a request outside the module, nothing")
         let before = m.bcStore.calls
         if let target { await m.loadODataMetadata(target) }
         check(m.bcStore.calls == before, "business central completion: metadata already in memory is not asked for again")
+        // A field drawn before the metadata arrived offers it once it is there; a family that cannot be read says so.
+        let late = AppModel(readOnly: false)
+        late.settings.dataFolder = data.path
+        late.docs = [CollectionDoc(file: collection(), url: data.appendingPathComponent("late.yaml"))]
+        late.bcStore.fetcher = m.bcStore.fetcher
+        let lateTarget = late.odataTarget(requestID: "req_bclist001", url: listURL)
+        let early = late.odataWords(lateTarget, parameter: "$filter")
+        let nothingYet = early?.find("num", 3) == nil
+        if let lateTarget { await late.loadODataMetadata(lateTarget) }
+        let then = early?.find("num", 3)?.items.map(\.label) ?? []
+        if let beta { await m.loadODataMetadata(beta) }
+        let betaStatus = beta.flatMap { m.odataStatus($0) } ?? ""
+        check(nothingYet && then.contains("number") && early?.status?() == nil && betaStatus.hasPrefix("No se han podido leer los campos") && betaStatus.contains("404"),
+              "business central completion: a field drawn before the $metadata arrived offers the fields once it is there; a family that cannot be read says why (\(betaStatus))")
         let failed = await m.loadBusinessCentralMetadata("fld_bcmodule01", .webServices)
         let mkey = await m.bcMetadataKey("fld_bcmodule01", .webServices) ?? ""
         let problem = m.bcStore.metadataErrors[mkey] ?? ""

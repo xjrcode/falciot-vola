@@ -11,6 +11,9 @@ struct TemplateWords {
     /// The list opens by itself while a word is typed (and goes when nothing matches), not only when asked for.
     var whileTyping = true
     var find: (String, Int) -> (range: NSRange, items: [TemplateCompletionItem])?
+    /// Why `find` has nothing to offer when the list is asked for (still loading, an error): shown in place of the
+    /// choices. nil: nothing to say, the usual list is shown.
+    var status: (() -> String?)? = nil
 }
 
 enum ODataCompletion {
@@ -171,17 +174,45 @@ extension AppModel {
         return ODataTarget(moduleID: m.id, family: r.family, segments: r.segments, key: key)
     }
 
-    /// The suggestions for the value of the query parameter `name` of that request; nil while its `$metadata` is not
-    /// in memory, when the URL addresses nothing the metadata knows, and for any other parameter.
+    /// The suggestions for the value of the query parameter `name` of that request (nil for any other parameter).
+    /// What is in memory is looked at when the list is asked for, not when the field is drawn: metadata that arrives
+    /// later is used at the next key, and while there is none the list says why.
     func odataWords(_ target: ODataTarget?, parameter name: String) -> TemplateWords? {
-        guard let target, ODataCompletion.isOption(name), let csdl = bcStore.familyMetadata[target.key],
-              let type = ODataCompletion.entityType(target.segments, in: csdl) else { return nil }
-        return ODataCompletion.words(option: name, type: type, csdl: csdl)
+        guard let target, ODataCompletion.isOption(name) else { return nil }
+        return TemplateWords(find: { [weak self] text, caret in
+            MainActor.assumeIsolated {
+                guard let self else { return nil }
+                guard let csdl = self.bcStore.familyMetadata[target.key] else { self.wantODataMetadata(target); return nil }
+                guard let type = ODataCompletion.entityType(target.segments, in: csdl) else { return nil }
+                return ODataCompletion.suggestions(option: name, text: text, caret: caret, type: type, csdl: csdl)
+            }
+        }, status: { [weak self] in
+            MainActor.assumeIsolated { self?.odataStatus(target) }
+        })
+    }
+
+    /// Why the request's fields are not offered: nil when they are.
+    func odataStatus(_ target: ODataTarget) -> String? {
+        if let csdl = bcStore.familyMetadata[target.key] {
+            if ODataCompletion.entityType(target.segments, in: csdl) != nil { return nil }
+            return String(format: L("El $metadata de %@ no describe lo que indica la URL."), target.family.path)
+        }
+        if let e = bcStore.familyErrors[target.key] { return String(format: L("No se han podido leer los campos ($metadata): %@"), e) }
+        if readOnly { return nil }
+        return L("Leyendo los campos ($metadata)…")
+    }
+
+    /// Asks for the metadata in the background, unless it is being asked for or failed already.
+    private func wantODataMetadata(_ target: ODataTarget) {
+        guard !readOnly, !bcStore.familyLoading.contains(target.key), bcStore.familyErrors[target.key] == nil else { return }
+        Task { await loadODataMetadata(target) }
     }
 
     /// Asks for the `$metadata` the request's suggestions need, once. Never in a read-only model.
     func loadODataMetadata(_ target: ODataTarget) async {
-        guard !readOnly, bcStore.familyMetadata[target.key] == nil else { return }
+        guard !readOnly, bcStore.familyMetadata[target.key] == nil, !bcStore.familyLoading.contains(target.key) else { return }
+        bcStore.familyLoading.insert(target.key)
+        defer { bcStore.familyLoading.remove(target.key) }
         await loadBusinessCentralMetadata(target.moduleID, target.family)
     }
 }

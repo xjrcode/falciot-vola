@@ -117,8 +117,9 @@ class PillTextView: NSTextView {
     }
 
     /// Adds language suggestions (see `TemplateCompletionController.wordProvider`) to an editor with template completion.
-    func setWordCompletion(_ provider: ((String, Int) -> (range: NSRange, items: [TemplateCompletionItem])?)?) {
+    func setWordCompletion(_ provider: ((String, Int) -> (range: NSRange, items: [TemplateCompletionItem])?)?, status: (() -> String?)? = nil) {
         completion?.wordProvider = provider
+        completion?.wordStatus = status
     }
 
     override func keyDown(with event: NSEvent) {
@@ -625,7 +626,7 @@ struct TemplateFieldRepresentable: NSViewRepresentable {
         v.newlines = newlines
         v.multiline = multiline
         tv.enableTemplateCompletion { [weak c] in c?.variables ?? c?.parent.completionVariables }
-        tv.setWordCompletion { [weak c] text, caret in c?.parent.words?.find(text, caret) }
+        tv.setWordCompletion({ [weak c] text, caret in c?.parent.words?.find(text, caret) }, status: { [weak c] in c?.parent.words?.status?() })
         tv.completion?.wordsWhileTyping = words?.whileTyping ?? false
         c.refresh(tv, variables: variables)
         return v
