@@ -14,6 +14,9 @@ struct TemplateCompletionItem {
     enum Kind { case variable, tag, plain, plainVariable, link }
     /// What happens after inserting: reopen the list at the caret, or jump into the next quoted argument first.
     enum Next { case none, reopen, advance }
+    /// What a language's item is, for its own badge in the list (the colours are the ones the field paints it with).
+    enum Mark { case field, path, word, function, date }
+    var mark: Mark? = nil
     var kind: Kind
     var label: String            // what the list shows and what the filter matches
     var detail: String           // value (masked when secret) or the tag text
@@ -348,24 +351,24 @@ enum TemplateCompletionCatalog {
                     let step = isIdentifier(kv.key) ? "." + kv.key : ".[\"" + kv.key + "\"]"
                     let hidden = secret || looksSecret(kv.key)
                     if seen.insert(step).inserted {
-                        fields.append(TemplateCompletionItem(kind: .link, label: step, detail: shown(kv.value, secret: hidden), body: step, group: fieldsGroup))
+                        fields.append(TemplateCompletionItem(mark: .field, kind: .link, label: step, detail: shown(kv.value, secret: hidden), body: step, group: fieldsGroup))
                     }
                     let full = path + step
                     if !path.isEmpty {
-                        paths.append(TemplateCompletionItem(kind: .link, label: full, detail: shown(kv.value, secret: hidden), body: full, group: pathsGroup))
+                        paths.append(TemplateCompletionItem(mark: .path, kind: .link, label: full, detail: shown(kv.value, secret: hidden), body: full, group: pathsGroup))
                     }
                     add(full, kv.value, secret: hidden, depth: depth + 1)
                 }
             case .array(let a):
                 let each = (path.isEmpty ? "." : path) + "[]"
-                paths.append(TemplateCompletionItem(kind: .link, label: each, detail: "[ \(a.count) ]", body: each, group: pathsGroup))
+                paths.append(TemplateCompletionItem(mark: .path, kind: .link, label: each, detail: "[ \(a.count) ]", body: each, group: pathsGroup))
                 if let first = a.first { add(each, first, secret: secret, depth: depth + 1) }
             default: break
             }
         }
         add("", root, secret: false, depth: 0)
         let functions = jqFunctions.map { f in
-            TemplateCompletionItem(kind: .link, label: f, detail: jqPlain.contains(f) ? "" : f + "(…)",
+            TemplateCompletionItem(mark: .function, kind: .link, label: f, detail: jqPlain.contains(f) ? "" : f + "(…)",
                                    body: jqPlain.contains(f) ? f : f + "(\(TemplateCompletionItem.selStart))", group: functionsGroup)
         }
         return fields + paths + functions
@@ -385,7 +388,7 @@ enum TemplateCompletionCatalog {
             case .null: shown = "null"
             default: shown = secret ? "••••••" : (v.string ?? "")
             }
-            if path != "$" { out.append(TemplateCompletionItem(kind: .link, label: path, detail: shown, body: path)) }
+            if path != "$" { out.append(TemplateCompletionItem(mark: .path, kind: .link, label: path, detail: shown, body: path)) }
             guard depth < 6 else { return }
             switch v {
             case .object(let o):
@@ -508,6 +511,7 @@ final class TemplateCompletionController: NSObject, NSTableViewDataSource, NSTab
         var hint: String? = nil  // what that argument is, above its choices
         var keepOpenWhenEmpty = false   // the hint explains why there is nothing to choose (no stored response yet…)
         var isStatus = false     // only says why the language offers nothing yet (`wordStatus`)
+        var withTemplates = false   // a language's choices: asked for by hand, the variables and tags follow them
         var typed = false        // opened by typing a word (`wordsWhileTyping`): hides instead of saying nothing matches
     }
 
@@ -681,7 +685,7 @@ final class TemplateCompletionController: NSObject, NSTableViewDataSource, NSTab
         }
         guard allowWord else { return nil }
         if let found = wordProvider?(tv.string, caret), !found.items.isEmpty {
-            return Context(range: found.range, query: ns.substring(with: found.range), opener: nil, pool: found.items)
+            return Context(range: found.range, query: ns.substring(with: found.range), opener: nil, pool: found.items, withTemplates: true)
         }
         if let note = wordStatus?() {
             return Context(range: NSRange(location: caret, length: 0), query: "", opener: nil, pool: [], hint: note, keepOpenWhenEmpty: true, isStatus: true)
@@ -765,7 +769,8 @@ final class TemplateCompletionController: NSObject, NSTableViewDataSource, NSTab
         guard let ctx = context else { return }
         let pool: [TemplateCompletionItem]
         if let own = ctx.pool {
-            pool = own
+            // Typed, the list is the language's alone; asked for, what any field offers comes after it.
+            pool = own + (ctx.withTemplates && !ctx.typed ? TemplateCompletionCatalog.variableItems(variablesProvider()) + TemplateCompletionCatalog.tagItems : [])
         } else if ctx.opener == .tag {
             pool = TemplateCompletionCatalog.tagItems
         } else {
@@ -911,6 +916,8 @@ final class TemplateCompletionController: NSObject, NSTableViewDataSource, NSTab
         if origin.y < screen.minY { origin.y = line.maxY + 3 }                       // no room below: above the line
         origin.x = min(max(origin.x, screen.minX), screen.maxX - Self.width)
         panel.setFrame(NSRect(origin: origin, size: NSSize(width: Self.width, height: height)), display: true)
+        placedLine = line
+        followLine(3)
         if let footer = footer, let scroll = scroll {
             footer.isHidden = !helpFooter
             footer.frame = NSRect(x: 0, y: 0, width: Self.width, height: Self.footerHeight)
@@ -959,6 +966,23 @@ final class TemplateCompletionController: NSObject, NSTableViewDataSource, NSTab
     }
 
     @objc private func windowChanged() { close() }
+
+    /// The line the list was placed under. A field that grows by a line moves its text after the list is placed
+    /// (the field is resized later, by the layout around it), with no scroll to tell: looked at again a few times.
+    private var placedLine = NSRect.zero
+    private var following = 0
+
+    private func followLine(_ tries: Int) {
+        following += 1
+        let id = following
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, id == self.following, self.isVisible, !self.inserting, let tv = self.textView, let ctx = self.context else { return }
+                let line = tv.firstRect(forCharacterRange: NSRange(location: ctx.range.location, length: 0), actualRange: nil)
+                if line != self.placedLine { self.show() } else if tries > 1 { self.followLine(tries - 1) }
+            }
+        }
+    }
 
     /// Follow the caret when the text scrolls (the single-line field scrolls sideways while typing).
     @objc private func textScrolled() {
@@ -1067,6 +1091,11 @@ final class TemplateCompletionController: NSObject, NSTableViewDataSource, NSTab
         let it = items[i]
         let badge: (String, NSColor)
         switch it.kind {
+        case _ where it.mark == .field: badge = ("◆", CodeTheme.key)
+        case _ where it.mark == .path: badge = ("→", CodeTheme.key)
+        case _ where it.mark == .word: badge = ("=", CodeTheme.keyword)
+        case _ where it.mark == .function: badge = ("ƒ", CodeTheme.attribute)
+        case _ where it.mark == .date: badge = ("#", CodeTheme.number)
         case .variable: badge = ("𝑥", .brandText)
         case .tag: badge = (it.chaining ? "↩" : "ƒ", .systemPurple)
         case .plain: badge = ("◆", .systemTeal)

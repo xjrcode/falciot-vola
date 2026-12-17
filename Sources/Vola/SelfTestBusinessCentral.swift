@@ -602,6 +602,22 @@ enum SelfTestBusinessCentral {
               && services?.family == .webServices && services?.segments == ["Company", "Book_List"]
               && ODataCompletion.resource("https://shop.example.com/health") == nil && ODataCompletion.resource("{{ _.bc_root }}/api/acme") == nil,
               "business central completion: a URL gives its family and its segments without keys (a slash inside a key is not a segment)")
+        // Dates by name and operators by their plain words, on a type made here.
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(secondsFromGMT: 7200) ?? .current
+        let at = Date(timeIntervalSince1970: 1_773_135_000)        // 2026-03-10 09:30:00 UTC, 11:30 there
+        let doc = CSDL.EntityType(name: "doc", namespace: "Example", properties: [
+            CSDL.Property(name: "createdAt", type: "Edm.DateTimeOffset"), CSDL.Property(name: "dueDate", type: "Edm.Date"), CSDL.Property(name: "title", type: "Edm.String")])
+        func offered(_ text: String) -> [TemplateCompletionItem] {
+            guard let f = ODataCompletion.suggestions(option: "$filter", text: text, caret: (text as NSString).length, type: doc, csdl: api, now: at, calendar: cal, { $0 }) else { return [] }
+            return TemplateCompletionCatalog.filter(f.items, query: (text as NSString).substring(with: f.range))
+        }
+        let stamp = offered("createdAt ge tod"), day = offered("title eq 'a' and dueDate lt "), none = offered("title eq tod")
+        check(stamp.map { $0.label + "=" + $0.insertion.text } == ["today=2026-03-09T22:00:00Z"] && offered("createdAt le no").contains { $0.insertion.text == "2026-03-10T09:30:00Z" }
+              && day.filter { $0.mark == .date }.map { $0.label + "=" + $0.body } == ["today=2026-03-10", "yesterday=2026-03-09", "tomorrow=2026-03-11"] && none.isEmpty,
+              "business central completion: after a date field and its comparison, today, yesterday, tomorrow and now write the date (\(stamp.map(\.body)) \(day.map(\.label)))")
+        let equal = offered("title equal").map(\.label), greater = offered("title great").map(\.label)
+        check(equal.first == "eq" && greater == ["gt", "ge"] && offered("title e").first?.mark == .word && offered("ti").first?.mark == .field,
+              "business central completion: an operator is found by its plain words too; fields, operators and functions are told apart (\(equal) \(greater))")
         check(ODataCompletion.entityType(["companies", "customers"], in: api)?.name == "customer"
               && ODataCompletion.entityType(["customers", "salesOrders", "$count"], in: api)?.name == "salesOrder"
               && ODataCompletion.entityType(["Company", "Book_List"], in: web)?.name == "Book_List"
@@ -658,18 +674,20 @@ enum SelfTestBusinessCentral {
             seen.append(c.openLabels.isEmpty ? "closed" : "open")
             type("' and paymentTerm/")
             c.openManually()
-            seen.append(c.openLabels.joined(separator: "|"))
+            // Asked for: the language's choices first, then what any field offers (the tags).
+            seen.append(c.openLabels.prefix(2).joined(separator: "|") + (c.openLabels.contains("uuid") ? "|+tags" : ""))
             c.pick(label: "dueDays")
             seen.append(tv.string)
             type(" zz")
             seen.append(c.openLabels.isEmpty ? "closed" : "open")
             c.openManually()
-            seen.append(c.openLabels.isEmpty && c.isVisible == false ? "asked" : c.openLabels.joined(separator: "|"))
+            // No field is called that: asked for, the list still finds what any field offers (a faker here).
+            seen.append(c.openLabels.joined(separator: "|"))
             c.close()
             window.close()
             return seen
         }()
-        let expected = ["", "number", "number", "email|address|eq", "closed", "closed", "code|dueDays", "number eq 'nu' and paymentTerm/dueDays", "closed", "asked"]
+        let expected = ["", "number", "number", "email|address|eq", "closed", "closed", "code|dueDays|+tags", "number eq 'nu' and paymentTerm/dueDays", "closed", "faker · randomBsBuzz"]
         check(flow == expected, "business central completion: the list opens while a field is typed, hides when the word is complete or nothing matches, and follows a relation (\(flow))")
     }
 
@@ -768,7 +786,7 @@ enum SelfTestBusinessCentral {
         let en = SelfTest.localizationTable("en"), ca = SelfTest.localizationTable("ca")
         var keys: Set<String> = ["Nuevo módulo Business Central", "Nuevo módulo Business Central aquí", "Asistente Business Central…",
                                  "Recargar empresas y rutas", "Módulo Business Central", "Un módulo no puede ir dentro de otro módulo.",
-                                 "Campos", "Relaciones", "Operadores y funciones", "Rutas", "Funciones",
+                                 "Campos", "Relaciones", "Operadores y funciones", "Rutas", "Funciones", "Fechas",
                                  "Una carpeta con módulos no puede ir dentro de otro módulo.",
                                  "bc_root, bc_tenant, bc_environment, bc_company_id, bc_company_name y bc_company_key las escribe el módulo a partir de sus ajustes: cámbialas arriba."]
         let pattern = #"(?:\bL|Text|Button|Toggle|Label|TextField|Picker|DisclosureGroup|\.help)\("((?:[^"\\]|\\.)*)""#
