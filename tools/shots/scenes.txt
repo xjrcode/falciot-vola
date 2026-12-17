@@ -1,0 +1,12 @@
+# name (the picture's name in docs/img)  profile scene  --ui-demo scene  kind  extra arguments
+# kind: window (the whole window, sheet or popover included), bc (the assistant's sheet alone),
+#       envcrop (the right pane of the environments sheet; flat only, it looks the same with glass)
+hero hero open:none window
+collections collections open:collections window --window-past-left 120
+environments environments open:environments window
+graphql graphql open:graphql window
+graphql-assistant assistant open:graphql-assistant window
+tabs tabs open:none window
+quick quick open:none window
+business-central-assistant hero open:bc-assistant bc
+environment-variables envvars open:environments envcrop
