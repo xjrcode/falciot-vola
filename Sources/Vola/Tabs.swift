@@ -162,6 +162,13 @@ struct TabChip: View {
             if preview { Button("Mantener abierta") { model.promote(tab) } }
             Button("Cerrar pestaña") { model.closeTab(tab) }
             Button("Cerrar las demás") { model.closeOtherTabs(tab) }
+            Divider()
+            // The same setting as Settings › Appearance › Tabs, for whoever never opens Settings.
+            Picker("Disposición de las pestañas", selection: model.settingBinding(\.verticalTabs)) {
+                Text("Pestañas en horizontal").tag(false)
+                Text("Pestañas en vertical").tag(true)
+            }
+            .pickerStyle(.inline)
         }
     }
 

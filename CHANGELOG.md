@@ -2,6 +2,19 @@
 
 What changed in each version of Vola. The section of the version being built is published as the notes of its release.
 
+## 1.6.3
+
+- **While a request is being sent** the response pane shows how long it has been waiting and how much of the answer has arrived, so a slow server can be told from a large answer. The status, time and size of the previous answer are no longer left on screen meanwhile.
+- **A timeout per request.** The Settings tab of a request has its own Timeout (ms); empty, the general one applies. The token request of its OAuth 2.0 waits as long.
+- A tab's context menu offers horizontal or vertical tabs, without opening Settings.
+- When the connection is lost after a write has been sent (POST, PUT, PATCH, DELETE, a GraphQL mutation), the error says that the server may have applied it, so it is checked before sending it again.
+- A request already being sent is not sent a second time by an assistant through MCP.
+- OAuth 2.0: an answer that is an error, or has no usable token, is never kept as a token; the message gives the server's own error and no longer the body of the answer. A refresh token is kept when the renewal does not return a new one.
+- Multipart bodies always go with the boundary they were built with, even when a Content-Type header was written by hand or inherited.
+- Business Central: companies and routes are read to the last page when the server pages them, and routes that arrive after choosing another company are dropped.
+- GraphQL modules: an error answer is not taken for a schema.
+- Cancelling a request just as it starts no longer leaves it running.
+
 ## 1.6.2
 
 - OAuth 2.0: after changing the client, the secret, the scope or the token's URL, the next request asks for a new token instead of sending the one it had until it expired. This also holds for the discovery of a Business Central module and the schema of a GraphQL module.

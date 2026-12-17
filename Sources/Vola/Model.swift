@@ -360,8 +360,10 @@ struct RequestSettings: Codable, Equatable, Sendable {
     var followRedirects: String = "global"   // global | on | off
     var validateSSL: String = "global"       // global | on | off
     var cookies: CookieSettings = CookieSettings()
+    /// This request's own timeout in milliseconds (0: no limit); nil follows the general setting.
+    var timeoutMs: Int?
 
-    enum CodingKeys: String, CodingKey { case renderRequestBody, encodeUrl, followRedirects, validateSSL, cookies }
+    enum CodingKeys: String, CodingKey { case renderRequestBody, encodeUrl, followRedirects, validateSSL, cookies, timeoutMs }
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -371,8 +373,10 @@ struct RequestSettings: Codable, Equatable, Sendable {
         followRedirects = (try? c.decodeIfPresent(String.self, forKey: .followRedirects)) ?? "global"
         validateSSL = (try? c.decodeIfPresent(String.self, forKey: .validateSSL)) ?? "global"
         cookies = (try? c.decodeIfPresent(CookieSettings.self, forKey: .cookies)) ?? CookieSettings()
+        timeoutMs = ((try? c.decodeIfPresent(Int.self, forKey: .timeoutMs)) ?? nil).flatMap { $0 >= 0 ? $0 : nil }
     }
-    /// `validateSSL` is written only when it overrides the general setting, so files that never use it stay as they were.
+    /// `validateSSL` and `timeoutMs` are written only when they override the general setting, so files that never use
+    /// them stay as they were.
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(renderRequestBody, forKey: .renderRequestBody)
@@ -380,6 +384,7 @@ struct RequestSettings: Codable, Equatable, Sendable {
         try c.encode(followRedirects, forKey: .followRedirects)
         if validateSSL != "global" { try c.encode(validateSSL, forKey: .validateSSL) }
         try c.encode(cookies, forKey: .cookies)
+        if let t = timeoutMs, t >= 0 { try c.encode(t, forKey: .timeoutMs) }
     }
 }
 

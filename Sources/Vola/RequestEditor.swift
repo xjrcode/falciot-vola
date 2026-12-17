@@ -397,6 +397,11 @@ struct RequestSettingsTab: View {
                 Text("No").tag("off")
             }
             .frame(maxWidth: 360)
+            // Empty: the general setting. A negative number is no number.
+            TextField("Tiempo de espera (ms)", value: Binding(get: { s.wrappedValue.timeoutMs }, set: { v in s.wrappedValue.timeoutMs = v.flatMap { $0 >= 0 ? $0 : nil } }),
+                      format: .number.grouping(.never), prompt: Text("Según ajustes generales"))
+                .frame(maxWidth: 360)
+                .help("Milisegundos que esta petición espera la respuesta. 0 = sin límite. Vacío: el de los ajustes generales.")
             if req.scripts?.preRequest != nil || req.scripts?.afterResponse != nil {
                 Text("Esta petición tiene scripts de Insomnia. Se conservan en el archivo pero no se ejecutan aquí.")
                     .font(.caption).foregroundStyle(.orange)

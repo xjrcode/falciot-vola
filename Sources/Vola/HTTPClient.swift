@@ -241,7 +241,10 @@ struct RequestBuilder: Sendable {
         var credentialHeaders: Set<String> = ["authorization", "proxy-authorization", "cookie"]
         var timeline: [String] = []
         let rs = request.settings ?? RequestSettings()
-        let timeout = settings.timeoutMs > 0 ? Double(settings.timeoutMs) / 1000 : 60 * 60 * 24
+        // The request's own timeout, when it has one, instead of the general one (0: no limit, either way). The
+        // token request of its OAuth 2.0 waits as long.
+        let timeoutMs = rs.timeoutMs.flatMap { $0 >= 0 ? $0 : nil } ?? settings.timeoutMs
+        let timeout = timeoutMs > 0 ? Double(timeoutMs) / 1000 : 60 * 60 * 24
         let validate: Bool
         switch rs.validateSSL { case "on": validate = true; case "off": validate = false; default: validate = settings.validateSSL }
 
@@ -838,7 +841,13 @@ final class OAuth2Client: @unchecked Sendable {
         // A failed exchange must never populate the cache or allow the operation to proceed.
         guard (200..<300).contains(resp.statusCode), let json = try? OrderedJSON.parse(resp.bodyText),
               case .string(let token)? = json["access_token"], !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw RenderError(message: String(format: L("OAuth 2.0: la respuesta no contiene un token válido (HTTP %d)."), resp.statusCode))
+            // What the server says went wrong (RFC 6749 `error` and `error_description`), never the rest of the body,
+            // which on a malformed success could hold a token.
+            let said = (try? OrderedJSON.parse(resp.bodyText)).map { j in
+                [j["error"]?.string, j["error_description"]?.string].compactMap { $0 }.joined(separator: ": ")
+            } ?? ""
+            throw RenderError(message: String(format: L("OAuth 2.0: la respuesta no contiene un token válido (HTTP %d)."), resp.statusCode)
+                              + (said.isEmpty ? "" : " " + String(said.prefix(300))))
         }
         let expires = json["expires_in"].flatMap { $0.string }.flatMap { Double($0) }.map { Date().addingTimeInterval($0 - 5) }
         store(requestID, (token, json["refresh_token"]?.string ?? cached?.refresh, expires))
