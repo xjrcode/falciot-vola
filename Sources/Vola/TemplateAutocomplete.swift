@@ -314,6 +314,116 @@ enum TemplateCompletionCatalog {
         add("", root, secret: false, depth: 0)
         return out
     }
+
+    // MARK: response filter
+
+    private static let jqFunctions = ["select", "map", "keys", "length", "sort_by", "group_by", "unique_by", "to_entries", "from_entries",
+                                      "has", "contains", "test", "first", "last", "limit", "add", "min_by", "max_by", "tostring", "tonumber"]
+    private static let jqPlain: Set<String> = ["keys", "length", "to_entries", "from_entries", "first", "last", "add", "tostring", "tonumber"]
+
+    /// What a jq filter over this body can name: each field once as a step (`.name`, what follows a `|`), every path
+    /// from the root with arrays iterated (`.data[].name`), and the functions used most. Values that look like
+    /// credentials are never shown.
+    static func jqItems(_ root: JSONValue, _ tr: (String) -> String = L) -> [TemplateCompletionItem] {
+        let fieldsGroup = tr("Campos"), pathsGroup = tr("Rutas"), functionsGroup = tr("Funciones")
+        var fields: [TemplateCompletionItem] = [], paths: [TemplateCompletionItem] = [], seen = Set<String>()
+        func isIdentifier(_ k: String) -> Bool {
+            guard let f = k.unicodeScalars.first, f.isASCII, f.properties.isAlphabetic || f == "_" else { return false }
+            return k.unicodeScalars.allSatisfy { $0.isASCII && ($0.properties.isAlphabetic || ("0"..."9").contains($0) || $0 == "_") }
+        }
+        func shown(_ v: JSONValue, secret: Bool) -> String {
+            switch v {
+            case .object(let o): return "{ \(o.count) }"
+            case .array(let a): return "[ \(a.count) ]"
+            case .string(let s): return secret ? "••••••" : preview(s)
+            case .null: return "null"
+            default: return secret ? "••••••" : (v.string ?? "")
+            }
+        }
+        func add(_ path: String, _ v: JSONValue, secret: Bool, depth: Int) {
+            guard paths.count < 600, depth < 6 else { return }
+            switch v {
+            case .object(let o):
+                for kv in o where !kv.key.contains("\"") {
+                    let step = isIdentifier(kv.key) ? "." + kv.key : ".[\"" + kv.key + "\"]"
+                    let hidden = secret || looksSecret(kv.key)
+                    if seen.insert(step).inserted {
+                        fields.append(TemplateCompletionItem(kind: .link, label: step, detail: shown(kv.value, secret: hidden), body: step, group: fieldsGroup))
+                    }
+                    let full = path + step
+                    if !path.isEmpty {
+                        paths.append(TemplateCompletionItem(kind: .link, label: full, detail: shown(kv.value, secret: hidden), body: full, group: pathsGroup))
+                    }
+                    add(full, kv.value, secret: hidden, depth: depth + 1)
+                }
+            case .array(let a):
+                let each = (path.isEmpty ? "." : path) + "[]"
+                paths.append(TemplateCompletionItem(kind: .link, label: each, detail: "[ \(a.count) ]", body: each, group: pathsGroup))
+                if let first = a.first { add(each, first, secret: secret, depth: depth + 1) }
+            default: break
+            }
+        }
+        add("", root, secret: false, depth: 0)
+        let functions = jqFunctions.map { f in
+            TemplateCompletionItem(kind: .link, label: f, detail: jqPlain.contains(f) ? "" : f + "(…)",
+                                   body: jqPlain.contains(f) ? f : f + "(\(TemplateCompletionItem.selStart))", group: functionsGroup)
+        }
+        return fields + paths + functions
+    }
+
+    /// What the response filter can take at the caret: with a JSONPath (the text starts with `$`) its paths, replacing
+    /// the whole text; else the jq names for the token before the caret. nil inside a jq string.
+    static func filterSuggestions(text: String, caret: Int, jq: [TemplateCompletionItem], jsonPath: [TemplateCompletionItem])
+        -> (range: NSRange, items: [TemplateCompletionItem])? {
+        let ns = text as NSString
+        guard caret >= 0, caret <= ns.length else { return nil }
+        if text.trimmingCharacters(in: .whitespaces).hasPrefix("$") {
+            guard !jsonPath.isEmpty else { return nil }
+            var first = 0
+            while first < ns.length, ns.character(at: first) == 0x20 { first += 1 }
+            guard caret >= first else { return nil }
+            return (NSRange(location: first, length: caret - first), jsonPath)
+        }
+        var quotes = 0
+        for i in 0..<caret where ns.character(at: i) == 0x22 { quotes += 1 }
+        guard quotes % 2 == 0, !jq.isEmpty else { return nil }
+        var start = caret
+        while start > 0 {
+            let c = ns.character(at: start - 1)
+            let word = (c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A) || c == 0x5F
+            guard word || c == 0x2E || c == 0x5B || c == 0x5D else { break }
+            start -= 1
+        }
+        return (NSRange(location: start, length: caret - start), jq)
+    }
+}
+
+/// The names a response's filter can use, made once for each response (its body is read on the first key).
+@MainActor
+final class ResponseFilterWords {
+    private var id = ""
+    private var jq: [TemplateCompletionItem] = []
+    private var jsonPath: [TemplateCompletionItem] = []
+
+    func words(for response: StoredResponse) -> TemplateWords {
+        TemplateWords { [weak self] text, caret in
+            MainActor.assumeIsolated {
+                guard let self else { return nil }
+                if self.id != response.id {
+                    self.id = response.id
+                    let json = try? OrderedJSON.parse(response.bodyText)
+                    self.jq = json.map { TemplateCompletionCatalog.jqItems($0) } ?? []
+                    self.jsonPath = json.map { TemplateCompletionCatalog.pathItems($0, jq: false) } ?? []
+                }
+                return TemplateCompletionCatalog.filterSuggestions(text: text, caret: caret, jq: self.jq, jsonPath: self.jsonPath)
+            }
+        }
+    }
+}
+
+extension Notification.Name {
+    /// What a field's language can offer changed (its data arrived or failed): a list waiting on it looks again.
+    static let templateWordsChanged = Notification.Name("VolaTemplateWordsChanged")
 }
 
 // MARK: - Controller
@@ -342,6 +452,7 @@ final class TemplateCompletionController: NSObject, NSTableViewDataSource, NSTab
         var isArgument = false   // inside a quoted argument of `{% response %}`: the list hides when nothing matches
         var hint: String? = nil  // what that argument is, above its choices
         var keepOpenWhenEmpty = false   // the hint explains why there is nothing to choose (no stored response yet…)
+        var isStatus = false     // only says why the language offers nothing yet (`wordStatus`)
         var typed = false        // opened by typing a word (`wordsWhileTyping`): hides instead of saying nothing matches
     }
 
@@ -378,6 +489,7 @@ final class TemplateCompletionController: NSObject, NSTableViewDataSource, NSTab
         let nc = NotificationCenter.default
         nc.addObserver(self, selector: #selector(textChanged), name: NSText.didChangeNotification, object: textView)
         nc.addObserver(self, selector: #selector(selectionChanged), name: NSTextView.didChangeSelectionNotification, object: textView)
+        nc.addObserver(self, selector: #selector(wordsChanged), name: .templateWordsChanged, object: nil)
     }
 
     var isVisible: Bool { panel?.isVisible == true }
@@ -442,6 +554,13 @@ final class TemplateCompletionController: NSObject, NSTableViewDataSource, NSTab
     private func hidesTyped() -> Bool {
         guard let ctx = context, ctx.typed else { return false }
         return items.isEmpty || items.contains { $0.label == ctx.query }
+    }
+
+    /// The data a waiting list was told about arrived (or failed): the list shows the choices (or the reason) now.
+    @objc private func wordsChanged() {
+        guard context?.isStatus == true, let tv = textView, !tv.hasMarkedText() else { return }
+        close()
+        open(manual: true)
     }
 
     @objc private func selectionChanged() {
@@ -510,7 +629,7 @@ final class TemplateCompletionController: NSObject, NSTableViewDataSource, NSTab
             return Context(range: found.range, query: ns.substring(with: found.range), opener: nil, pool: found.items)
         }
         if let note = wordStatus?() {
-            return Context(range: NSRange(location: caret, length: 0), query: "", opener: nil, pool: [], hint: note, keepOpenWhenEmpty: true)
+            return Context(range: NSRange(location: caret, length: 0), query: "", opener: nil, pool: [], hint: note, keepOpenWhenEmpty: true, isStatus: true)
         }
         // A plain word before the caret (letters, digits, `_ . $ -`).
         var i = caret

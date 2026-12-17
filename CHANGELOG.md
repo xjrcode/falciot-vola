@@ -8,6 +8,8 @@ What changed in each version of Vola. The section of the version being built is 
 - The assistant's `$filter` and `$orderby` fields (and the `$filter` of an expanded relation) suggest the same fields.
 - Return now sends the request from any of its fields, also from a parameter or header value. A line break in those values is Option+Return (or Shift+Return, Control+Return).
 - Business Central assistant: the field to add an extension's route moved to an "Advanced" button beside the API picker, so the first field on the left is the filter.
+- The response filter suggests while you type: the fields and paths of the body shown, and jq's most used functions (JSONPath too, when the filter starts with `$`).
+- Fixed the focus ring of the first parameter or header, which was cut off at the top.
 
 ## 1.6.4
 

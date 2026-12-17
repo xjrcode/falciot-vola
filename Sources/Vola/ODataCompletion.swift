@@ -212,7 +212,10 @@ extension AppModel {
     func loadODataMetadata(_ target: ODataTarget) async {
         guard !readOnly, bcStore.familyMetadata[target.key] == nil, !bcStore.familyLoading.contains(target.key) else { return }
         bcStore.familyLoading.insert(target.key)
-        defer { bcStore.familyLoading.remove(target.key) }
+        defer {
+            bcStore.familyLoading.remove(target.key)
+            NotificationCenter.default.post(name: .templateWordsChanged, object: nil)
+        }
         await loadBusinessCentralMetadata(target.moduleID, target.family)
     }
 }

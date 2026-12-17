@@ -907,3 +907,5 @@
 "Leyendo los campos ($metadata)…" = "Llegint els camps ($metadata)…";
 "No se han podido leer los campos ($metadata): %@" = "No s'han pogut llegir els camps ($metadata): %@";
 "El $metadata de %@ no describe lo que indica la URL." = "El $metadata de %@ no descriu el que indica la URL.";
+"Rutas" = "Rutes";
+"Funciones" = "Funcions";

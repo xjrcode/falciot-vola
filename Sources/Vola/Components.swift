@@ -402,6 +402,7 @@ struct KeyValueEditor: View {
                 .frame(minHeight: 120)
                 Text("Una línea por elemento: «nombre: valor». Empieza con // para desactivar.").font(.caption).foregroundStyle(.secondary)
             } else {
+                // Room inside the scroll view for the focus ring of the fields at its edges, which it would cut.
                 ScrollView {
                     VStack(spacing: 4) {
                         ForEach($pairs) { $kv in
@@ -411,7 +412,9 @@ struct KeyValueEditor: View {
                             Text("Nada todavía").foregroundStyle(.tertiary).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
                         }
                     }
+                    .padding(4)
                 }
+                .padding(-4)
             }
         }
         // Back to a tab left in bulk mode: the text is made again from the pairs, which are what is stored.

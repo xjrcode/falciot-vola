@@ -162,6 +162,7 @@ enum SelfTestBusinessCentral {
         variableChecks(check)
         await assistantChecks(check)
         await completionChecks(check)
+        filterChecks(check)
         await fileChecks(dir, check)
         moveChecks(check)
         await discoveryChecks(dir, check)
@@ -669,12 +670,34 @@ enum SelfTestBusinessCentral {
         check(flow == expected, "business central completion: the list opens while a field is typed, hides when the word is complete or nothing matches, and follows a relation (\(flow))")
     }
 
+    /// The response filter's own names (jq and JSONPath), from an invented body.
+    static func filterChecks(_ check: (Bool, String) -> Void) {
+        let body = #"{"count": 2, "value": [{"id": 1, "name": "Ada", "api_token": "s3cret", "address": {"city": "Vic"}}, {"id": 2}], "odd key": true}"#
+        guard let json = try? OrderedJSON.parse(body) else { check(false, "filter completion: the body"); return }
+        let jq = TemplateCompletionCatalog.jqItems(json) { $0 }, path = TemplateCompletionCatalog.pathItems(json, jq: false)
+        let labels = jq.map(\.label)
+        check(labels.prefix(7) == [".count", ".value", ".id", ".name", ".api_token", ".address", ".city"] && labels.contains(".[\"odd key\"]")
+              && labels.contains(".value[]") && labels.contains(".value[].address.city") && labels.contains("select")
+              && jq.first { $0.label == ".api_token" }?.detail == "••••••" && jq.first { $0.label == "select" }?.insertion.text == "select()"
+              && jq.first { $0.label == "select" }?.insertion.selection == NSRange(location: 7, length: 0),
+              "filter completion: jq is offered each field as a step, the paths with arrays iterated and its functions; a credential's value is hidden")
+        func at(_ text: String) -> (range: NSRange, first: String?)? {
+            TemplateCompletionCatalog.filterSuggestions(text: text, caret: (text as NSString).length, jq: jq, jsonPath: path)
+                .map { ($0.range, TemplateCompletionCatalog.filter($0.items, query: (text as NSString).substring(with: $0.range)).first?.label) }
+        }
+        let step = at(".value[] | .na"), whole = at(".value[].add"), jsonPath = at("$.value[0].na"), call = at(".value[] | sel")
+        check(step?.range == NSRange(location: 11, length: 3) && step?.first == ".name" && whole?.range == NSRange(location: 0, length: 12)
+              && whole?.first == ".value[].address" && jsonPath?.range == NSRange(location: 0, length: 13) && jsonPath?.first == "$.value[0].name"
+              && call?.first == "select" && at(".value[] | select(.name == \"Ad") == nil,
+              "filter completion: the token before the caret is completed (a step after a pipe, a whole path, a function), a JSONPath as a whole, nothing inside a string")
+    }
+
     static func localizationChecks(_ check: (Bool, String) -> Void) {
         guard let root = SelfTest.sourceRoot else { check(false, "business central idiomas: the source tree"); return }
         let en = SelfTest.localizationTable("en"), ca = SelfTest.localizationTable("ca")
         var keys: Set<String> = ["Nuevo módulo Business Central", "Nuevo módulo Business Central aquí", "Asistente Business Central…",
                                  "Recargar empresas y rutas", "Módulo Business Central", "Un módulo no puede ir dentro de otro módulo.",
-                                 "Campos", "Relaciones", "Operadores y funciones",
+                                 "Campos", "Relaciones", "Operadores y funciones", "Rutas", "Funciones",
                                  "Una carpeta con módulos no puede ir dentro de otro módulo.",
                                  "bc_root, bc_tenant, bc_environment, bc_company_id, bc_company_name y bc_company_key las escribe el módulo a partir de sus ajustes: cámbialas arriba."]
         let pattern = #"(?:\bL|Text|Button|Toggle|Label|TextField|Picker|DisclosureGroup|\.help)\("((?:[^"\\]|\\.)*)""#

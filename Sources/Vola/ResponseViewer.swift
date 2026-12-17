@@ -26,6 +26,7 @@ struct ResponseViewer: View {
     @State private var doc: CodeDocument?
     /// Collapsed folds of the code view; kept here so they survive section switches and the buttons can drive them.
     @State private var folds = CodeFoldController()
+    @State private var filterWords = ResponseFilterWords()
 
     private var view: TabViewState { tabState ?? .detached }
     private var mode: PreviewMode { view.previewMode }
@@ -219,9 +220,13 @@ struct ResponseViewer: View {
                 if filterable {
                     HStack(spacing: 6) {
                         Image(systemName: "line.3.horizontal.decrease").foregroundStyle(.secondary)
-                        TextField(kind.filterHint ?? "", text: Binding(get: { view.filter }, set: { view.filter = $0; view.filterKind = kind }))
-                            .textFieldStyle(.roundedBorder)
-                            .font(MonoFont.ui())
+                        let text = Binding(get: { view.filter }, set: { view.filter = $0; view.filterKind = kind })
+                        if kind == .json {
+                            // The fields and paths of this body, and jq's functions, offered while the filter is typed.
+                            TemplateField(kind.filterHint ?? "", text: text).words(filterWords.words(for: r))
+                        } else {
+                            TextField(kind.filterHint ?? "", text: text).textFieldStyle(.roundedBorder).font(MonoFont.ui())
+                        }
                         if filterActive {
                             Button { view.filter = "" } label: { Image(systemName: "xmark.circle.fill") }
                                 .buttonStyle(.borderless).foregroundStyle(.secondary)
