@@ -2,6 +2,10 @@
 
 What changed in each version of Vola. The section of the version being built is published as the notes of its release.
 
+## 1.6.4
+
+- Faster with large collections and many open tabs: the tab strip and the request editor no longer search the whole collection for each tab every time something is drawn.
+
 ## 1.6.3
 
 - **While a request is being sent** the response pane shows how long it has been waiting and how much of the answer has arrived, so a slow server can be told from a large answer. The status, time and size of the previous answer are no longer left on screen meanwhile.
