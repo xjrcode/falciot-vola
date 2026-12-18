@@ -185,5 +185,5 @@ Vola is free and open source. If it is useful to you, you can buy me a coffee:
 
 ## Licence
 
-[Apache License 2.0](LICENSE). Vola.app includes Sparkle, under the MIT licence: see [NOTICE](NOTICE). Falciot Vola is an independent project, not affiliated with any of the products it
+[Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for the licences of Sparkle, Yams and LibYAML. Falciot Vola is an independent project, not affiliated with any of the products it
 imports from or exports to.
