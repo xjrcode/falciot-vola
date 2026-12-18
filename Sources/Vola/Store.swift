@@ -1,6 +1,7 @@
 import Foundation
 import Yams
 import CryptoKit
+import os
 
 /// App preferences. Kept outside the data folder: they are personal, not shared.
 struct AppSettings: Codable, Equatable, Sendable {
@@ -11,6 +12,14 @@ struct AppSettings: Codable, Equatable, Sendable {
     var validateSSL: Bool = true
     var sendUserAgent: Bool = true
     var maxHistoryResponses: Int = 20
+    /// The most the response history may take on disk, in MB, all requests together (0: no limit): past it the oldest
+    /// responses go first (`HistoryFiles.trim`).
+    var historyMaxMB: Int = 1024
+    /// Days a stored response is kept (nil, the default: no limit).
+    var historyMaxDays: Int?
+    /// Folder chosen for the response history (nil: `responses` in the support folder). The history goes in
+    /// `<folder>/Vola History`, so clearing it never touches anything else there.
+    var historyFolder: String?
     /// Active sub-environment per collection id ("" = base only). Not shared through git.
     var activeEnvironment: [String: String] = [:]
     var lastSelectedRequest: String?
@@ -57,6 +66,9 @@ struct AppSettings: Codable, Equatable, Sendable {
         validateSSL = (try? c.decodeIfPresent(Bool.self, forKey: .validateSSL)) ?? d.validateSSL
         sendUserAgent = (try? c.decodeIfPresent(Bool.self, forKey: .sendUserAgent)) ?? d.sendUserAgent
         maxHistoryResponses = (try? c.decodeIfPresent(Int.self, forKey: .maxHistoryResponses)) ?? d.maxHistoryResponses
+        historyMaxMB = (try? c.decodeIfPresent(Int.self, forKey: .historyMaxMB)) ?? d.historyMaxMB
+        historyMaxDays = (try? c.decodeIfPresent(Int.self, forKey: .historyMaxDays)).flatMap { $0 }
+        historyFolder = (try? c.decodeIfPresent(String.self, forKey: .historyFolder)).flatMap { $0 }
         activeEnvironment = (try? c.decodeIfPresent([String: String].self, forKey: .activeEnvironment)) ?? [:]
         lastSelectedRequest = try? c.decodeIfPresent(String.self, forKey: .lastSelectedRequest)
         expandedFolders = (try? c.decodeIfPresent([String].self, forKey: .expandedFolders)) ?? []
@@ -126,7 +138,14 @@ enum Paths {
     /// The stored response of a request, or nil for an id that could not name a file in `responsesDir`.
     static func responseFile(_ requestID: String) -> URL? { SafeFileName.url(requestID, suffix: ".json", in: responsesDir) }
     static var responsesDir: URL {
-        let u = support.appendingPathComponent("responses", isDirectory: true)
+        let u = HistoryFiles.folder.map { HistoryFiles.dir(in: $0) } ?? support.appendingPathComponent("responses", isDirectory: true)
+        try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+        return u
+    }
+    /// The body of a stored response (`HistoryFiles`), by the response's id.
+    static func responseBodyFile(_ responseID: String) -> URL? { SafeFileName.url(responseID, suffix: ".body", in: responseBodiesDir) }
+    static var responseBodiesDir: URL {
+        let u = responsesDir.appendingPathComponent("bodies", isDirectory: true)
         try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
         return u
     }
@@ -318,5 +337,148 @@ enum FolderStore {
         if (try? String(contentsOf: url, encoding: .utf8)) == text { return (text, false) }
         try text.write(to: url, atomically: true, encoding: .utf8)
         return (text, true)
+    }
+}
+
+/// The response history on disk, in `Paths.responsesDir`: for each request `<id>.json`, its responses newest first
+/// without their bodies, and each body whole in `bodies/<response id>.body`, written once. A file written before 1.6.6
+/// holds only the last response, its body inside (cut at 5 MB), and is still read. Run on the response store's queue
+/// (`AppModel.responseStore`) or off the main actor.
+enum HistoryFiles {
+    /// Where the history lives and how long it is kept, set from the settings (`configure`): read off the main actor.
+    private struct Config { var folder: URL?; var maxDays: Int? }
+    private static let config = OSAllocatedUnfairLock(initialState: Config())
+    static var folder: URL? { config.withLock { $0.folder } }
+    static func dir(in folder: URL) -> URL { folder.appendingPathComponent("Vola History", isDirectory: true) }
+    static func configure(folder: String?, maxDays: Int?) {
+        config.withLock { $0 = Config(folder: folder.map { URL(fileURLWithPath: $0, isDirectory: true) }, maxDays: maxDays) }
+    }
+    static func setMaxDays(_ days: Int?) { config.withLock { $0.maxDays = days } }
+    /// Responses older than this are not kept (nil: no limit).
+    static var cutoff: Date? {
+        config.withLock { $0.maxDays }.flatMap { $0 > 0 ? Date().addingTimeInterval(-Double($0) * 86_400) : nil }
+    }
+
+    /// Moves the history to `folder` (nil: the support folder) and uses it from then on. A file already there is kept.
+    static func move(to folder: String?) {
+        let fm = FileManager.default
+        let from = Paths.responsesDir, fromBodies = Paths.responseBodiesDir
+        config.withLock { $0.folder = folder.map { URL(fileURLWithPath: $0, isDirectory: true) } }
+        let to = Paths.responsesDir, toBodies = Paths.responseBodiesDir
+        guard from.standardizedFileURL.path != to.standardizedFileURL.path else { return }
+        for u in (try? fm.contentsOfDirectory(at: from, includingPropertiesForKeys: nil)) ?? [] where u.pathExtension == "json" {
+            let d = to.appendingPathComponent(u.lastPathComponent)
+            if !fm.fileExists(atPath: d.path) { try? fm.moveItem(at: u, to: d) }
+        }
+        for u in (try? fm.contentsOfDirectory(at: fromBodies, includingPropertiesForKeys: nil)) ?? [] where u.pathExtension == "body" {
+            let d = toBodies.appendingPathComponent(u.lastPathComponent)
+            if !fm.fileExists(atPath: d.path) { try? fm.moveItem(at: u, to: d) }
+        }
+    }
+
+    /// A request's stored responses, newest first, with their bodies. A response whose body is gone (taken by `trim`)
+    /// is left out.
+    static func read(_ requestID: String) -> [StoredResponse] {
+        guard let url = Paths.responseFile(requestID), let d = try? Data(contentsOf: url) else { return [] }
+        if let list = try? JSONDecoder().decode([StoredResponse].self, from: d) {
+            let cutoff = Self.cutoff
+            return list.compactMap { e in
+                if let cutoff, e.date < cutoff { return nil }
+                // An empty body has no file; a missing file of a response that received bytes was taken by `trim`.
+                guard e.body.isEmpty else { return e }
+                guard let f = Paths.responseBodyFile(e.id), let body = try? Data(contentsOf: f) else { return e.bytesRead > 0 ? nil : e }
+                var e = e
+                e.body = body
+                return e
+            }
+        }
+        return (try? JSONDecoder().decode(StoredResponse.self, from: d)).map { [$0] }?.filter { e in cutoff.map { e.date >= $0 } ?? true } ?? []
+    }
+
+    /// The ids of the responses a request's file lists (without reading their bodies).
+    private static func ids(_ url: URL) -> [String] {
+        guard let d = try? Data(contentsOf: url) else { return [] }
+        if let list = try? JSONDecoder().decode([StoredResponse].self, from: d) { return list.map(\.id) }
+        return []
+    }
+
+    /// Writes a request's history: the bodies not on disk yet, then the list; the bodies of responses it no longer
+    /// lists go, and the history is brought within `limit` bytes (0: no limit).
+    static func write(_ list: [StoredResponse], requestID: String, limit: Int) {
+        guard let url = Paths.responseFile(requestID) else { return }
+        let fm = FileManager.default
+        let before = ids(url)
+        var meta: [StoredResponse] = []
+        for e in list {
+            if !e.body.isEmpty, let f = Paths.responseBodyFile(e.id), !fm.fileExists(atPath: f.path) {
+                try? e.body.write(to: f, options: .atomic)
+            }
+            var m = e
+            m.body = Data()
+            meta.append(m)
+        }
+        if let d = try? JSONEncoder().encode(meta) { try? d.write(to: url, options: .atomic) }
+        let kept = Set(list.map(\.id))
+        for id in before where !kept.contains(id) {
+            if let f = Paths.responseBodyFile(id) { try? fm.removeItem(at: f) }
+        }
+        trim(limit)
+    }
+
+    /// A request's whole history.
+    static func remove(_ requestID: String) {
+        guard let url = Paths.responseFile(requestID) else { return }
+        for id in ids(url) {
+            if let f = Paths.responseBodyFile(id) { try? FileManager.default.removeItem(at: f) }
+        }
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    /// Every request's history: the lists and the bodies, nothing else that may be in the folder.
+    static func removeAll() {
+        let fm = FileManager.default
+        for u in (try? fm.contentsOfDirectory(at: Paths.responsesDir, includingPropertiesForKeys: nil)) ?? [] where u.pathExtension == "json" {
+            try? fm.removeItem(at: u)
+        }
+        for u in (try? fm.contentsOfDirectory(at: Paths.responseBodiesDir, includingPropertiesForKeys: nil)) ?? [] where u.pathExtension == "body" {
+            try? fm.removeItem(at: u)
+        }
+    }
+
+    /// Takes the oldest bodies until the history is within `limit` bytes (0: no limit). The newest body always stays,
+    /// however big. A request's list keeps naming a body taken here; `read` leaves that response out.
+    static func trim(_ limit: Int) {
+        let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
+        let all = ((try? FileManager.default.contentsOfDirectory(at: Paths.responseBodiesDir, includingPropertiesForKeys: keys)) ?? [])
+            .compactMap { u -> (url: URL, size: Int, date: Date)? in
+                guard let v = try? u.resourceValues(forKeys: Set(keys)) else { return nil }
+                return (u, v.fileSize ?? 0, v.contentModificationDate ?? .distantPast)
+            }
+            .sorted { $0.date < $1.date }
+        var files = all
+        if let cutoff {
+            for f in all where f.date < cutoff { try? FileManager.default.removeItem(at: f.url) }
+            files = all.filter { $0.date >= cutoff }
+        }
+        guard limit > 0 else { return }
+        var total = usage().bytes
+        for f in files.dropLast() where total > limit {
+            try? FileManager.default.removeItem(at: f.url)
+            total -= f.size
+        }
+    }
+
+    /// What the history takes on disk, and for how many requests.
+    static func usage() -> (bytes: Int, requests: Int) {
+        let fm = FileManager.default
+        var bytes = 0, requests = 0
+        if let e = fm.enumerator(at: Paths.responsesDir, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey]) {
+            for case let u as URL in e {
+                guard let v = try? u.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]), v.isRegularFile == true else { continue }
+                bytes += v.fileSize ?? 0
+                if u.pathExtension == "json", u.deletingLastPathComponent().lastPathComponent == "responses" { requests += 1 }
+            }
+        }
+        return (bytes, requests)
     }
 }

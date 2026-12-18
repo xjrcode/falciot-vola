@@ -81,7 +81,6 @@
 "Cookies" = "Cookies";
 "Cookies de la colección" = "Collection cookies";
 "Cookies…" = "Cookies…";
-"Copia lo que se ve (con el filtro aplicado)" = "Copies what is shown (with the filter applied)";
 "Copiar" = "Copy";
 "Copiar URL" = "Copy URL";
 "Copiar como cURL" = "Copy as cURL";
@@ -927,3 +926,27 @@
 "Milisegundos" = "Milliseconds";
 "El valor no tiene zona horaria: se lee como UTC." = "The value has no time zone: read as UTC.";
 "Más acciones" = "More actions";
+
+"Respuesta recortada: se muestran %@ de %@. Copiar copia la respuesta entera." = "Response truncated: showing %@ of %@. Copy copies the whole response.";
+"Copia lo que se ve (con el filtro aplicado); una respuesta recortada, entera" = "Copies what is shown (with the filter applied); a truncated response, whole";
+"Respuesta recortada: se muestran %@ de %@. El historial guarda solo %@: envía la petición otra vez para tenerla entera." = "Response truncated: showing %@ of %@. The history keeps only %@: send the request again to have all of it.";
+"El filtro lee la respuesta guardada, que se cortó en %@: envía la petición otra vez para filtrarla entera." = "The filter reads the saved response, which was cut at %@: send the request again to filter all of it.";
+"El filtro lee la respuesta entera (%@), no solo lo que se ve." = "The filter reads the whole response (%@), not only what is shown.";
+"Tamaño máximo del historial" = "History size limit";
+"En MB, entre todas las peticiones. Al pasarlo se borran primero las respuestas más antiguas. 0 = sin límite." = "In MB, all requests together. Past it the oldest responses go first. 0 = no limit.";
+"Espacio ocupado" = "Space used";
+"%@ en %d peticiones. Cada respuesta se guarda entera." = "%@ in %d requests. Each response is kept whole.";
+"Calculando…" = "Measuring…";
+"Mostrar en el Finder" = "Show in Finder";
+"Borrar todo el historial…" = "Clear All History…";
+"¿Borrar todo el historial?" = "Clear all history?";
+"Borrar todo el historial" = "Clear All History";
+"Se borran las respuestas guardadas de todas las peticiones. No se puede deshacer." = "The stored responses of every request are deleted. This cannot be undone.";
+"Respuestas" = "Responses";
+"Días que se guarda una respuesta" = "Days a response is kept";
+"Las respuestas más antiguas se borran. Vacío = sin límite." = "Older responses are deleted. Empty = no limit.";
+"Ubicación" = "Location";
+"Carpeta del historial" = "History folder";
+"Por defecto" = "Default";
+"El historial se guarda en una carpeta «Vola History» dentro de la que elijas, y se mueve allí." = "The history is kept in a “Vola History” folder inside the one you choose, and moved there.";
+"El historial se guarda en este Mac, fuera de la carpeta de datos: no se comparte con git." = "The history is kept on this Mac, outside the data folder: it is not shared through git.";

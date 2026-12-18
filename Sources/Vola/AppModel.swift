@@ -136,8 +136,8 @@ final class AppModel: ResponseProvider {
     @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var urlTasks: [String: URLSessionTask] = [:]
     @ObservationIgnored private var pendingSave: [String: DispatchWorkItem] = [:]
-    /// Last stored response per request as read from disk (nil = none). Not observed: reading it must not change what views watch.
-    @ObservationIgnored private var diskResponses: [String: StoredResponse?] = [:]
+    /// Each request's stored history as read from disk (`HistoryFiles`). Not observed: reading it must not change what views watch.
+    @ObservationIgnored private var diskResponses: [String: [StoredResponse]] = [:]
     /// Bumps when `preloadHistory` has read a stored response, so the views showing it look again.
     private(set) var diskLoads = 0
     /// Writes the stored responses and the collection files off the main actor, each in the order asked for
@@ -158,6 +158,7 @@ final class AppModel: ResponseProvider {
     init(readOnly: Bool) {
         self.readOnly = readOnly
         self.settings = SettingsStore.load()
+        HistoryFiles.configure(folder: settings.historyFolder, maxDays: settings.historyMaxDays)
         SecretStore.separate = settings.separateSecrets
         if !readOnly {
             SecretStore.config.withLock { $0.legacy = Paths.support.appendingPathComponent("secrets", isDirectory: true) }
@@ -406,8 +407,8 @@ final class AppModel: ResponseProvider {
         saveQuickDrafts()
         let rid = Self.quickRequestID(id)
         // Queued after any write of the same file, so a write still pending cannot bring it back.
-        if !readOnly, let f = Paths.responseFile(rid) { responseStore.submit(.remove(f)) }
-        diskResponses[rid] = .some(nil)
+        if !readOnly { responseStore.submit(.run { HistoryFiles.remove(rid) }) }
+        diskResponses[rid] = []
         responses[rid] = nil
         shownResponse[rid] = nil
     }
@@ -1330,11 +1331,11 @@ final class AppModel: ResponseProvider {
         if list.count > max(1, settings.maxHistoryResponses) { list = Array(list.prefix(settings.maxHistoryResponses)) }
         responses[res.requestID] = list
         if show { shownResponse[res.requestID] = res.id }
-        if !readOnly, res.error == nil, let file = Paths.responseFile(res.requestID) {
-            var copy = res
-            if copy.body.count > 5_000_000 { copy.body = copy.body.prefix(5_000_000) }
-            // Encoded and written by the response store, off the main actor, after any earlier write of this file.
-            responseStore.submit(.response(copy, file))
+        if !readOnly {
+            // The whole history, each body whole, written by the response store off the main actor, after any earlier
+            // write of this request's files.
+            let rid = res.requestID, kept = list, limit = max(0, settings.historyMaxMB) * 1_048_576
+            responseStore.submit(.run { HistoryFiles.write(kept, requestID: rid, limit: limit) })
         }
     }
 
@@ -1346,10 +1347,10 @@ final class AppModel: ResponseProvider {
     /// The history, read from disk here if it has not been yet. Not for a view's body: views use `loadedHistory`.
     func history(_ requestID: String) -> [StoredResponse] {
         if let r = responses[requestID] { return r }
-        if let known = diskResponses[requestID] { return known.map { [$0] } ?? [] }
-        let disk = Paths.responseFile(requestID).flatMap(Self.readStoredResponse)
-        diskResponses[requestID] = .some(disk)
-        return disk.map { [$0] } ?? []
+        if let known = diskResponses[requestID] { return known }
+        let disk = HistoryFiles.read(requestID)
+        diskResponses[requestID] = disk
+        return disk
     }
 
     func currentResponse(_ requestID: String) -> StoredResponse? {
@@ -1361,7 +1362,7 @@ final class AppModel: ResponseProvider {
     func loadedHistory(_ requestID: String) -> [StoredResponse]? {
         _ = diskLoads   // observed: a view asking for an unread history is drawn again once it has been read
         if let r = responses[requestID] { return r }
-        if let known = diskResponses[requestID] { return known.map { [$0] } ?? [] }
+        if let known = diskResponses[requestID] { return known }
         return nil
     }
 
@@ -1377,19 +1378,50 @@ final class AppModel: ResponseProvider {
     /// Reads the stored response of `requestID` off the main actor, once (a view's `.task`).
     func preloadHistory(_ requestID: String) async {
         guard responses[requestID] == nil, diskResponses[requestID] == nil else { return }
-        let url = Paths.responseFile(requestID)
-        let disk = await Task.detached(priority: .userInitiated) { url.flatMap(Self.readStoredResponse) }.value
+        let disk = await Task.detached(priority: .userInitiated) { HistoryFiles.read(requestID) }.value
         guard responses[requestID] == nil, diskResponses[requestID] == nil else { return }
-        diskResponses[requestID] = .some(disk)
+        diskResponses[requestID] = disk
         diskLoads += 1
     }
 
     func clearHistory(_ requestID: String) {
         responses[requestID] = []
-        diskResponses[requestID] = .some(nil)
+        diskResponses[requestID] = []
         shownResponse[requestID] = nil
-        // Queued after any write of the same file, so a write still pending cannot bring it back.
-        if let f = Paths.responseFile(requestID) { responseStore.submit(.remove(f)) }
+        // Queued after any write of the same files, so a write still pending cannot bring them back.
+        if !readOnly { responseStore.submit(.run { HistoryFiles.remove(requestID) }) }
+    }
+
+    /// Settings › Network › History: every request's history, in memory and on disk.
+    func clearAllHistory() {
+        responses = [:]
+        diskResponses = [:]
+        shownResponse = [:]
+        diskLoads += 1
+        if !readOnly { responseStore.submit(.run { HistoryFiles.removeAll() }) }
+    }
+
+    /// The history brought within the limit just set (Settings), after the writes already asked for.
+    func trimHistory() {
+        guard !readOnly else { return }
+        let limit = max(0, settings.historyMaxMB) * 1_048_576, days = settings.historyMaxDays
+        responseStore.submit(.run { HistoryFiles.setMaxDays(days); HistoryFiles.trim(limit) })
+    }
+
+    /// Settings › History › Location: the history moves to `folder` (nil: the default place), after the writes
+    /// already asked for; what this session has read stays in memory.
+    func moveHistory(to folder: String?) {
+        settings.historyFolder = folder
+        saveSettings()
+        diskResponses = [:]
+        guard !readOnly else { return }
+        responseStore.submit(.run { HistoryFiles.move(to: folder) })
+    }
+
+    /// What the history takes on disk, read after the writes already asked for.
+    func historyUsage() async -> (bytes: Int, requests: Int) {
+        await responseStore.drain()
+        return await Task.detached(priority: .userInitiated) { HistoryFiles.usage() }.value
     }
 
     // ResponseProvider

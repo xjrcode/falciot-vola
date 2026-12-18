@@ -126,7 +126,7 @@ struct ResponseViewer: View {
                 let hist = model.loadedHistory(requestID) ?? []
                 Menu {
                     ForEach(hist) { h in
-                        Button("\(h.statusCode == 0 ? L("Error") : String(h.statusCode)) · \(h.date.formatted(date: .omitted, time: .standard))\(h.environmentName.map { " · " + $0 } ?? "")") {
+                        Button("\(h.statusCode == 0 ? L("Error") : String(h.statusCode)) · \(h.date.formatted(date: .omitted, time: .standard)) · \(formatBytes(max(h.bytesRead, h.body.count)))\(h.environmentName.map { " · " + $0 } ?? "")") {
                             model.shownResponse[requestID] = h.id
                         }
                     }
@@ -202,6 +202,25 @@ struct ResponseViewer: View {
         let kind = r.kind
         let filterable = kind.filterHint != nil && mode != .raw
         VStack(spacing: 0) {
+            // A body too big to show is cut, and the cut text is not valid JSON: said first, where it is seen
+            // before anything is copied (the note at the end of the text is far below).
+            if r.body.count > BodyFormatter.displayLimit && !(filterable && filterActive) && !(mode == .visual && [.html, .image, .pdf, .binary].contains(kind)) {
+                HStack(spacing: 8) {
+                    Image(systemName: "scissors").foregroundStyle(.orange)
+                    // A response read back from the history may be cut too (`record` keeps its first 5 MB on disk).
+                    let total = formatBytes(max(r.bytesRead, r.body.count))
+                    Text(r.bytesRead > r.body.count
+                         ? String(format: L("Respuesta recortada: se muestran %@ de %@. El historial guarda solo %@: envía la petición otra vez para tenerla entera."),
+                                  formatBytes(BodyFormatter.displayLimit), total, formatBytes(r.body.count))
+                         : String(format: L("Respuesta recortada: se muestran %@ de %@. Copiar copia la respuesta entera."),
+                                  formatBytes(BodyFormatter.displayLimit), total))
+                        .font(.caption).lineLimit(2)
+                    Spacer(minLength: 8)
+                    Button("Guardar cuerpo tal cual…") { ResponseExport.saveBody(r) }.controlSize(.small)
+                }
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .modifier(CutBanner())
+            }
             Group {
                 if r.body.isEmpty {
                     Text(r.error ?? L("(sin cuerpo)")).foregroundStyle(.secondary)
@@ -235,6 +254,16 @@ struct ResponseViewer: View {
                         }
                     }
                     .padding(.horizontal, 12).padding(.top, 8)
+                    // A cut body: the filter reads all of it, which is not what is seen above; a copy from the history
+                    // has only its first 5 MB, which a filter cannot read as JSON.
+                    if r.body.count > BodyFormatter.displayLimit {
+                        Text(r.bytesRead > r.body.count
+                             ? String(format: L("El filtro lee la respuesta guardada, que se cortó en %@: envía la petición otra vez para filtrarla entera."), formatBytes(r.body.count))
+                             : String(format: L("El filtro lee la respuesta entera (%@), no solo lo que se ve."), formatBytes(r.body.count)))
+                            .font(.caption).foregroundStyle(r.bytesRead > r.body.count ? Color.orange : Color.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 10).padding(.top, 2)
+                    }
                     if kind == .json && ResponseFilter.jqPath == nil && filterActive && !filter.hasPrefix("$") {
                         Text("jq no está instalado: usa JSONPath ($…) o instala jq con Homebrew.")
                             .font(.caption).foregroundStyle(.orange).frame(maxWidth: .infinity, alignment: .leading)
@@ -261,7 +290,7 @@ struct ResponseViewer: View {
                             .iconControl(L("Expandir todo"))
                     }
                     Button("Copiar") { ResponseExport.copy(copyText(r)) }
-                        .help("Copia lo que se ve (con el filtro aplicado)")
+                        .help("Copia lo que se ve (con el filtro aplicado); una respuesta recortada, entera")
                     exportMenu(r)
                 }
                 .controlSize(.small)
@@ -353,6 +382,9 @@ struct ResponseViewer: View {
     }
 
     private func copyText(_ r: StoredResponse) -> String {
+        // What is shown of a body too big to show is cut (not valid JSON): the whole body instead. A filter's result
+        // is read from the whole body, so it is copied as shown.
+        if r.body.count > BodyFormatter.displayLimit && !filterActive { return r.decodedText() }
         if shownKey == renderKey(r), case .text(let t) = shown, !t.isEmpty { return t }
         return r.decodedText()
     }
@@ -681,6 +713,7 @@ struct SettingsView: View {
             Tab("General", systemImage: "gearshape", value: "general") { GeneralSettings() }
             Tab("Apariencia", systemImage: "paintbrush", value: "appearance") { AppearanceSettings() }
             Tab("Red", systemImage: "network", value: "network") { NetworkSettings() }
+            Tab("Historial", systemImage: "clock.arrow.circlepath", value: "history") { HistorySettings() }
             Tab("MCP", systemImage: "sparkles", value: "mcp") { MCPSettings(mcp: model.mcp) }
         }
         .frame(width: 680)
@@ -1387,12 +1420,78 @@ struct NetworkSettings: View {
                     Toggle("", isOn: model.settingBinding(\.sendUserAgent)).toggleStyle(.switch)
                 }
             }
-            SettingCard(title: L("Historial")) {
+        }
+    }
+}
+
+/// Settings › History: how many responses, where, how big and how old; the space used, and clearing it all.
+struct HistorySettings: View {
+    @Environment(AppModel.self) var model
+    /// What the history takes on disk (nil while it is being measured), and the question before clearing it all.
+    @State private var usage: (bytes: Int, requests: Int)?
+    @State private var confirmClear = false
+
+    private var days: Binding<Int?> {
+        Binding(get: { model.settings.historyMaxDays },
+                set: { model.settings.historyMaxDays = ($0 ?? 0) > 0 ? $0 : nil; model.saveSettings() })
+    }
+
+    var body: some View {
+        SettingsPage {
+            SettingCard(title: L("Respuestas")) {
                 SettingRow(title: L("Respuestas guardadas por petición"),
                            detail: L("Cuántas respuestas anteriores conserva el historial de cada petición.")) {
                     TextField("", value: model.settingBinding(\.maxHistoryResponses), format: .number.grouping(.never)).settingsField(width: 60)
                 }
+                SettingRow(title: L("Tamaño máximo del historial"),
+                           detail: L("En MB, entre todas las peticiones. Al pasarlo se borran primero las respuestas más antiguas. 0 = sin límite.")) {
+                    TextField("", value: model.settingBinding(\.historyMaxMB), format: .number.grouping(.never)).settingsField(width: 70)
+                }
+                SettingRow(title: L("Días que se guarda una respuesta"),
+                           detail: L("Las respuestas más antiguas se borran. Vacío = sin límite.")) {
+                    TextField("", value: days, format: .number.grouping(.never), prompt: Text(verbatim: "—")).settingsField(width: 60)
+                }
             }
+            SettingCard(title: L("Ubicación")) {
+                SettingRow(title: L("Carpeta del historial"), detail: Paths.responsesDir.path) {
+                    HStack(spacing: 8) {
+                        if model.settings.historyFolder != nil {
+                            Button(L("Por defecto")) { model.moveHistory(to: nil); Task { usage = await model.historyUsage() } }
+                        }
+                        Button("Cambiar…") {
+                            let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true
+                            p.message = L("El historial se guarda en una carpeta «Vola History» dentro de la que elijas, y se mueve allí.")
+                            if p.runModal() == .OK, let u = p.url {
+                                model.moveHistory(to: u.path)
+                                Task { usage = await model.historyUsage() }
+                            }
+                        }
+                    }
+                }
+                SettingRow(title: L("Espacio ocupado"),
+                           detail: usage.map { u in String(format: L("%@ en %d peticiones. Cada respuesta se guarda entera."), formatBytes(u.bytes), u.requests) }
+                               ?? L("Calculando…")) {
+                    HStack(spacing: 8) {
+                        Button(L("Mostrar en el Finder")) { NSWorkspace.shared.activateFileViewerSelecting([Paths.responsesDir]) }
+                        Button(L("Borrar todo el historial…"), role: .destructive) { confirmClear = true }
+                            .disabled(usage?.bytes == 0)
+                    }
+                }
+            }
+            Text(L("El historial se guarda en este Mac, fuera de la carpeta de datos: no se comparte con git."))
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
+        }
+        .task(id: "\(model.settings.historyMaxMB)|\(model.settings.historyMaxDays ?? 0)") {
+            model.trimHistory()
+            usage = await model.historyUsage()
+        }
+        .confirmationDialog(L("¿Borrar todo el historial?"), isPresented: $confirmClear) {
+            Button(L("Borrar todo el historial"), role: .destructive) {
+                model.clearAllHistory()
+                Task { usage = await model.historyUsage() }
+            }
+        } message: {
+            Text(L("Se borran las respuestas guardadas de todas las peticiones. No se puede deshacer."))
         }
     }
 }
@@ -1525,5 +1624,23 @@ private struct RawHeadersView: View {
             else { Color.clear }
         }
         .task(id: text) { built = (text, CodeDocument.make(text: text, language: .httpHeaders)) }
+    }
+}
+
+/// The band that says a response is cut: a pale orange strip over the body, or with Liquid Glass on a floating glass
+/// panel tinted orange, like the other bands (no line under it then).
+private struct CutBanner: ViewModifier {
+    @Environment(\.liquidGlass) private var glass
+    func body(content: Content) -> some View {
+        if glass {
+            content.environment(\.onGlass, true)
+                .glassEffect(.regular.tint(Color.orange.opacity(0.22)), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(.horizontal, 6).padding(.top, 4).padding(.bottom, 2)
+        } else {
+            VStack(spacing: 0) {
+                content.background(Color.orange.opacity(0.12))
+                Divider()
+            }
+        }
     }
 }

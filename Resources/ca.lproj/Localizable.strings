@@ -81,7 +81,6 @@
 "Cookies" = "Cookies";
 "Cookies de la colección" = "Cookies de la col·lecció";
 "Cookies…" = "Cookies…";
-"Copia lo que se ve (con el filtro aplicado)" = "Copia el que es veu (amb el filtre aplicat)";
 "Copiar" = "Copia";
 "Copiar URL" = "Copia l'URL";
 "Copiar como cURL" = "Copia com a cURL";
@@ -927,3 +926,27 @@
 "Milisegundos" = "Mil·lisegons";
 "El valor no tiene zona horaria: se lee como UTC." = "El valor no té zona horària: es llegeix com a UTC.";
 "Más acciones" = "Més accions";
+
+"Respuesta recortada: se muestran %@ de %@. Copiar copia la respuesta entera." = "Resposta retallada: es mostren %@ de %@. Copia copia la resposta sencera.";
+"Copia lo que se ve (con el filtro aplicado); una respuesta recortada, entera" = "Copia el que es veu (amb el filtre aplicat); una resposta retallada, sencera";
+"Respuesta recortada: se muestran %@ de %@. El historial guarda solo %@: envía la petición otra vez para tenerla entera." = "Resposta retallada: es mostren %@ de %@. L'historial només en desa %@: torna a enviar la petició per tenir-la sencera.";
+"El filtro lee la respuesta guardada, que se cortó en %@: envía la petición otra vez para filtrarla entera." = "El filtre llegeix la resposta desada, que es va tallar als %@: torna a enviar la petició per filtrar-la sencera.";
+"El filtro lee la respuesta entera (%@), no solo lo que se ve." = "El filtre llegeix la resposta sencera (%@), no només el que es veu.";
+"Tamaño máximo del historial" = "Mida màxima de l'historial";
+"En MB, entre todas las peticiones. Al pasarlo se borran primero las respuestas más antiguas. 0 = sin límite." = "En MB, entre totes les peticions. Quan se supera, s'esborren primer les respostes més antigues. 0 = sense límit.";
+"Espacio ocupado" = "Espai ocupat";
+"%@ en %d peticiones. Cada respuesta se guarda entera." = "%@ en %d peticions. Cada resposta es desa sencera.";
+"Calculando…" = "Calculant…";
+"Mostrar en el Finder" = "Mostra al Finder";
+"Borrar todo el historial…" = "Esborra tot l'historial…";
+"¿Borrar todo el historial?" = "Vols esborrar tot l'historial?";
+"Borrar todo el historial" = "Esborra tot l'historial";
+"Se borran las respuestas guardadas de todas las peticiones. No se puede deshacer." = "S'esborren les respostes desades de totes les peticions. No es pot desfer.";
+"Respuestas" = "Respostes";
+"Días que se guarda una respuesta" = "Dies que es desa una resposta";
+"Las respuestas más antiguas se borran. Vacío = sin límite." = "Les respostes més antigues s'esborren. Buit = sense límit.";
+"Ubicación" = "Ubicació";
+"Carpeta del historial" = "Carpeta de l'historial";
+"Por defecto" = "Per defecte";
+"El historial se guarda en una carpeta «Vola History» dentro de la que elijas, y se mueve allí." = "L'historial es desa en una carpeta «Vola History» dins la que triïs, i s'hi mou.";
+"El historial se guarda en este Mac, fuera de la carpeta de datos: no se comparte con git." = "L'historial es desa en aquest Mac, fora de la carpeta de dades: no es comparteix amb git.";

@@ -307,6 +307,9 @@ extension View {
         modifier(ChromeSurfaceModifier())
     }
 
+    /// With Liquid Glass on, the view cut at the glass panel `chromeSurface()` draws behind it (for what scrolls).
+    func glassClip() -> some View { modifier(GlassClipModifier()) }
+
     /// The hairline where a band meets the content (a `Divider`): none between glass panels.
     func bandDivider() -> some View { modifier(BandDividerModifier()) }
 
@@ -314,6 +317,19 @@ extension View {
     /// indicator of its own). Elsewhere the menu is left as it is.
     func surfaceMenu(_ indicator: SurfaceKeyButtonStyle.Indicator = .pullDown) -> some View {
         modifier(SurfaceMenuModifier(indicator: indicator))
+    }
+}
+
+/// `glassClip()`: with Liquid Glass on, what scrolls in a band is cut at the band's glass panel, which stands a few
+/// points inside the band's frame (`chromeSurface()`), so tabs scrolled to an end do not run past the panel's edges.
+private struct GlassClipModifier: ViewModifier {
+    @Environment(\.liquidGlass) private var glass
+    func body(content: Content) -> some View {
+        if glass {
+            content.mask { RoundedRectangle(cornerRadius: 12, style: .continuous).padding(.horizontal, 6).padding(.vertical, 3) }
+        } else {
+            content
+        }
     }
 }
 
