@@ -2,6 +2,12 @@
 
 What changed in each version of Vola. The section of the version being built is published as the notes of its release.
 
+## 1.6.6
+
+- **The whole response history is kept.** Every response of a request's history (20 by default) is kept on disk, each one whole, and comes back when Vola opens again (until now only the last one did, cut at 5 MB). A History page in Settings sets the most it may take (1 GB by default, the oldest responses going first; 0 = no limit), how many days a response is kept (no limit by default) and the folder it lives in, shows how much it takes now, and clears it all. The history menu shows each response's size.
+- A response too big to show whole says so at the top too, with a button to save it, and Copy copies the whole response instead of the cut text (which was not valid JSON). A response read back from the history, which keeps only its first 5 MB, says so, with the size that was received. Under the filter, a line says it reads the whole response, not only what is shown.
+- Liquid Glass: tabs scrolled to an end no longer run past the edges of the tab strip's panel, nor rows past the tab column's.
+
 ## 1.6.5
 
 - **A new look, shared with Falciot Niu.** Vola no longer has an accent colour: icons, selected rows, tabs and controls are grey, and colour is kept for what means something (methods, status, warnings, JSON and filters) and for each window's main button. Buttons, links and section selectors are the same in both apps, and read the same in a background window and whatever the accent colour of your Mac.

@@ -179,7 +179,7 @@ enum BodyFormatter {
 
     static func truncationNote(_ r: StoredResponse) -> String {
         r.body.count > displayLimit
-            ? String(format: L("\n\n… respuesta recortada (%@). Usa Guardar para verla entera."), formatBytes(r.body.count))
+            ? String(format: L("\n\n… respuesta recortada (%@). Usa Guardar para verla entera."), formatBytes(max(r.bytesRead, r.body.count)))
             : ""
     }
 }

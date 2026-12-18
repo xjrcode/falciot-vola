@@ -152,6 +152,7 @@ struct ContentView: View {
                                         // The room left for the traffic lights is top band (TitleBarDoubleClick).
                                         .overlay(alignment: .top) { TitleBarArea().frame(height: underChrome ? 44 : 0) }
                                         .frame(width: CGFloat(tabColumnWidth))
+                                        .glassClip()
                                         // The tab column is chrome, as the strip is: the grey surface.
                                         .chromeSurface()
                                     TabColumnDivider(width: $tabColumnWidth)
@@ -161,7 +162,7 @@ struct ContentView: View {
                         } else {
                             VStack(spacing: 0) {
                                 if hasTabs {
-                                    TabStrip().padding(.leading, underChrome ? 136 - detailMinX : 0).frame(height: 46).chromeSurface()
+                                    TabStrip().padding(.leading, underChrome ? 136 - detailMinX : 0).frame(height: 46).glassClip().chromeSurface()
                                     Divider().bandDivider()
                                 }
                                 // Backgrounds below reach up into the band; the strip must stay above them.
