@@ -185,5 +185,12 @@ Vola is free and open source. If it is useful to you, you can buy me a coffee:
 
 ## Licence
 
-[Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for the licences of Sparkle, Yams and LibYAML. Falciot Vola is an independent project, not affiliated with any of the products it
-imports from or exports to.
+[Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for the licences of Sparkle, Yams and LibYAML. Falciot Vola is an
+independent project, not affiliated with any of the mentioned on this page.
+
+Insomnia is a trademark of Kong Inc. Postman is a trademark of Postman, Inc. RapidAPI and Paw are trademarks of their
+respective owner. Hoppscotch is a trademark of its respective owner. GraphQL is a trademark of The GraphQL Foundation.
+OpenAPI is a trademark of The Linux Foundation. Swagger is a trademark of SmartBear Software, Inc. curl is a trademark
+of Daniel Stenberg. Claude is a trademark of Anthropic, PBC. Apple, Mac and macOS are trademarks of Apple Inc. GitHub
+is a trademark of GitHub, Inc. All other names are the property of their respective owners and are used only to
+describe compatibility.
