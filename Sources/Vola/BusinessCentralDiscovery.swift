@@ -1,3 +1,4 @@
+import FalciotBusinessCentral
 import Foundation
 
 // What a Business Central module finds out about its environment, in the background (BusinessCentral.swift): the
