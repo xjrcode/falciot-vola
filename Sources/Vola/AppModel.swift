@@ -134,7 +134,7 @@ final class AppModel: ResponseProvider {
 
     let readOnly: Bool
     let oauth = OAuth2Client()
-    @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored var tasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var urlTasks: [String: URLSessionTask] = [:]
     @ObservationIgnored private var pendingSave: [String: DispatchWorkItem] = [:]
     /// Each request's stored history as read from disk (`HistoryFiles`). Not observed: reading it must not change what views watch.
@@ -1295,14 +1295,24 @@ final class AppModel: ResponseProvider {
         tasks[requestID]?.cancel()
     }
 
-    private func perform(_ requestID: String, origin: SendOrigin = .user) async -> StoredResponse {
+    /// Builds and sends a request. With `target` (a page of a paged answer, `ODataPaging`) the request is built the
+    /// same way and sent to that URL instead, without following redirects; `target` must keep the request's origin.
+    func perform(_ requestID: String, origin: SendOrigin = .user, target: URL? = nil) async -> StoredResponse {
         guard var b = builder(for: requestID), let d = (Self.isQuick(requestID) ? ensureQuickDoc() : doc(containing: requestID)) else {
             var r = StoredResponse(requestID: requestID); r.error = L("Petición no encontrada"); return r
         }
         b.fileGate = fileGate(origin)
         b.origin = origin
         do {
-            let p = try await b.build(oauth: oauth)
+            var p = try await b.build(oauth: oauth)
+            if let target {
+                guard p.urlRequest.httpMethod == "GET", let o = PreparedRequest.Origin(target), p.origin == o else {
+                    throw RenderError(message: L("La página siguiente está en otro servidor o la petición no es GET: no se envía."))
+                }
+                p.urlRequest.url = target
+                p.followRedirects = false
+                p.timeline.append(String(format: L("* Página siguiente: %@"), target.absoluteString))
+            }
             let (res, cookies) = await HTTPClient.send(p, requestID: requestID) { [weak self] t in
                 Task { @MainActor in self?.urlTasks[requestID] = t }
             }
@@ -1326,7 +1336,7 @@ final class AppModel: ResponseProvider {
         }
     }
 
-    private func record(_ res: StoredResponse, show: Bool = true) {
+    func record(_ res: StoredResponse, show: Bool = true) {
         var list = history(res.requestID)
         list.insert(res, at: 0)
         if list.count > max(1, settings.maxHistoryResponses) { list = Array(list.prefix(settings.maxHistoryResponses)) }

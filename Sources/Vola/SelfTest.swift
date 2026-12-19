@@ -1121,6 +1121,9 @@ enum SelfTest {
         // The card of a date in a response's body (SelfTestDates.swift).
         for r in await SelfTestDates.run() { check(r.ok, r.what) }
 
+        // Following @odata.nextLink: the next page and every page in one answer (SelfTestODataPaging.swift).
+        for r in await SelfTestODataPaging.run() { check(r.ok, r.what) }
+
         // Updates: when the updater runs and what Sparkle compares; no network (SelfTestUpdates.swift).
         let updates = await SelfTestUpdates.run()
         for line in updates.info { print(line) }

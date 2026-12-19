@@ -136,15 +136,18 @@ extension AppModel {
                     page.rows = rows
                     return page
                 }
-                guard seen.count < 100 else { return BCFetch(error: L("Se alcanzó el límite de páginas de Business Central.")) }
-                guard case .string(let text) = link, !text.isEmpty,
-                      let next = URL(string: text, relativeTo: page.url ?? url)?.absoluteURL,
-                      next.user == nil, next.password == nil, next.fragment == nil,
-                      let origin = PreparedRequest.Origin(first), PreparedRequest.Origin(next) == origin,
-                      !seen.contains(next) else {
+                // The rules for following a next link are shared with Niu (falciot-core, `OData.nextPage`).
+                do {
+                    guard case .string(let text) = link,
+                          let next = try OData.nextPage(link: text, replyURL: page.url ?? url, first: first, seen: seen, maxPages: 100) else {
+                        throw OData.PagingError.invalidLink
+                    }
+                    url = next
+                } catch OData.PagingError.tooManyPages {
+                    return BCFetch(error: L("Se alcanzó el límite de páginas de Business Central."))
+                } catch {
                     return BCFetch(error: L("La paginación de Business Central devolvió un enlace no válido, repetido o de otro servidor."))
                 }
-                url = next
             }
         } catch {
             return BCFetch(error: error.localizedDescription)
