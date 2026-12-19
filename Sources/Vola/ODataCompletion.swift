@@ -107,16 +107,20 @@ enum ODataCompletion {
         guard let start = webFirst ? web : api else { return nil }
         // Slashes inside a key (`('a/b')`) or a template do not separate segments.
         var parts: [String] = [], current = "", depth = 0, braces = 0
+        var quoted = false
         for c in path[start.upperBound...] {
+            if c == "'", depth > 0, braces == 0 { quoted.toggle() }
+            if quoted { current.append(c); continue }
             switch c {
             case "(": depth += 1
-            case ")": depth = max(0, depth - 1)
+            case ")": guard depth > 0 else { return nil }; depth -= 1
             case "{": braces += 1
-            case "}": braces = max(0, braces - 1)
+            case "}": guard braces > 0 else { return nil }; braces -= 1
             default: break
             }
             if c == "/", depth == 0, braces == 0 { parts.append(current); current = "" } else { current.append(c) }
         }
+        guard depth == 0, braces == 0, !quoted else { return nil }
         parts.append(current)
         let names = parts.map { p in String(p.prefix(while: { $0 != "(" })).trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         if webFirst { return (.webServices, names) }
@@ -136,7 +140,7 @@ enum ODataCompletion {
             if s.hasPrefix("$") { break }       // `$count`, `$value`
             if let t = current, let nav = t.navigation.first(where: { $0.name == s }), let next = csdl.entityType(nav.type) {
                 current = next
-            } else if let set = csdl.entitySets.first(where: { $0.name == s }), let next = csdl.entityType(set.entityType) {
+            } else if let set = csdl.entitySet(s), let next = csdl.entityType(set.entityType) {
                 current = next
             } else {
                 return nil

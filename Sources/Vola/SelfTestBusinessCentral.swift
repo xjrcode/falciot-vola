@@ -304,12 +304,12 @@ enum SelfTestBusinessCentral {
         let listParams = (list.parameters ?? []).map { $0.name + "=" + $0.value }
         check(list.method == "GET" && list.url == "{{ _.bc_root }}/api/v2.0/companies({{ _.bc_company_id }})/customers"
               && listParams == ["$select=number,displayName", "$expand=paymentTerm", "$filter=displayName eq 'Bookshop'", "$orderby=number desc", "$top=50", "$schemaversion=1.0"]
-              && list.headers?.map(\.name) == ["Data-Access-Intent"] && list.body == nil && list.name == "Listar customers"
+              && list.headers?.map(\.name) == ["Data-Access-Intent"] && list.body == nil && list.name == String(format: L("Listar %@"), "customers")
               && list.authentication == .object([]),
               "business central assistant: List — GET, the query options as query parameters, the read-only header, inherits the module's auth (\(listParams))")
         s.operation = .get; s.keys = [("id", "Edm.Guid", companyID)]
         let get = BusinessCentral.request(s, metadata: api)
-        check(get.url.hasSuffix("/customers(" + companyID + ")") && (get.parameters ?? []).map(\.name) == ["$select", "$expand", "$schemaversion"] && get.name == "Obtener customer",
+        check(get.url.hasSuffix("/customers(" + companyID + ")") && (get.parameters ?? []).map(\.name) == ["$select", "$expand", "$schemaversion"] && get.name == String(format: L("Obtener %@"), "customer"),
               "business central assistant: Get one — the key in the URL, $select and $expand only")
         // An expand with options of its own: its fields, a filter, and what is expanded inside it.
         check(BCExpandOptions.text("salesOrders", select: [], filter: " ", nested: []) == "salesOrders"
@@ -528,7 +528,7 @@ enum SelfTestBusinessCentral {
         let then = early?.find("num", 3)?.items.map(\.label) ?? []
         if let beta { await m.loadODataMetadata(beta) }
         let betaStatus = beta.flatMap { m.odataStatus($0) } ?? ""
-        check(nothingYet && then.contains("number") && early?.status?() == nil && betaStatus.hasPrefix("No se han podido leer los campos") && betaStatus.contains("404"),
+        check(nothingYet && then.contains("number") && early?.status?() == nil && betaStatus.hasPrefix(String(format: L("No se han podido leer los campos ($metadata): %@"), "")) && betaStatus.contains("404"),
               "business central completion: a field drawn before the $metadata arrived offers the fields once it is there; a family that cannot be read says why (\(betaStatus))")
         let failed = await m.loadBusinessCentralMetadata("fld_bcmodule01", .webServices)
         let mkey = await m.bcMetadataKey("fld_bcmodule01", .webServices) ?? ""

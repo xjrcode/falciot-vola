@@ -69,7 +69,23 @@ final class Renderer {
     }
     static func deepMerge(_ a: JSONValue, _ b: JSONValue) -> JSONValue {
         guard case .object(let ao) = a, case .object(let bo) = b else { return b }
+        guard !bo.isEmpty else { return a }
         var res = ao
+        // Preserve the original order and first-key semantics. Tiny overlays are cheaper to scan.
+        if bo.count >= 16 {
+            var positions: [String: Int] = [:]
+            positions.reserveCapacity(ao.count + bo.count)
+            for i in ao.indices where positions[ao[i].key] == nil { positions[ao[i].key] = i }
+            for kv in bo {
+                if let i = positions[kv.key] {
+                    res[i].value = deepMerge(res[i].value, kv.value)
+                } else {
+                    positions[kv.key] = res.count
+                    res.append(kv)
+                }
+            }
+            return .object(res)
+        }
         for kv in bo {
             if let i = res.firstIndex(where: { $0.key == kv.key }) {
                 res[i].value = deepMerge(res[i].value, kv.value)
@@ -507,20 +523,47 @@ enum JSONPath {
             if p[i...].hasPrefix("..") {
                 i = p.index(i, offsetBy: 2)
                 let key = String(p[i...].prefix { $0 != "." && $0 != "[" })
+                guard !key.isEmpty else { return [] }
                 i = p.index(i, offsetBy: key.count)
                 current = current.flatMap { descend($0, key) }
             } else if p[i] == "." {
                 i = p.index(after: i)
                 let key = String(p[i...].prefix { $0 != "." && $0 != "[" })
+                guard !key.isEmpty else { return [] }
                 i = p.index(i, offsetBy: key.count)
                 current = current.flatMap { child($0, key) }
             } else if p[i] == "[" {
-                guard let close = p[i...].firstIndex(of: "]") else { break }
-                var inner = p[p.index(after: i)..<close].trimmingCharacters(in: .whitespaces)
-                if (inner.hasPrefix("'") || inner.hasPrefix("\"")) && inner.count >= 2 { inner = String(inner.dropFirst().dropLast()) }
-                current = current.flatMap { child($0, inner) }
-                i = p.index(after: close)
-            } else { i = p.index(after: i) }
+                i = p.index(after: i)
+                func skipSpaces() { while i < p.endIndex && p[i].isWhitespace { i = p.index(after: i) } }
+                skipSpaces()
+                guard i < p.endIndex else { return [] }
+                if p[i] == "'" || p[i] == "\"" {
+                    let quote = p[i]
+                    i = p.index(after: i)
+                    var key = ""
+                    while i < p.endIndex, p[i] != quote {
+                        if p[i] == "\\" {
+                            i = p.index(after: i)
+                            guard i < p.endIndex else { return [] }
+                            if p[i] != quote && p[i] != "\\" { key.append("\\") }
+                        }
+                        key.append(p[i])
+                        i = p.index(after: i)
+                    }
+                    guard i < p.endIndex else { return [] }
+                    i = p.index(after: i)
+                    skipSpaces()
+                    guard i < p.endIndex, p[i] == "]" else { return [] }
+                    current = current.compactMap { $0[key] }
+                } else {
+                    guard let end = p[i...].firstIndex(of: "]") else { return [] }
+                    let key = p[i..<end].trimmingCharacters(in: .whitespaces)
+                    guard !key.isEmpty else { return [] }
+                    current = current.flatMap { child($0, key) }
+                    i = end
+                }
+                i = p.index(after: i)
+            } else { return [] }
         }
         return current
     }

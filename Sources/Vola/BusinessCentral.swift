@@ -381,10 +381,35 @@ struct CSDL: Equatable, Sendable {
         var scoped: Bool
     }
 
+    // Built once after alias resolution. Keep the first overload and preserve declaration order.
+    private var byAction: [String: Int] = [:]
+    private var bindings: [String: [Action]] = [:]
+    private var apiTargets: [Target] = []
+    private var webTargets: [Target] = []
+    private var bySet: [String: Int] = [:]
+
+    fileprivate mutating func indexCatalog() {
+        for (i, action) in actions.enumerated() {
+            if byAction[action.qualifiedName] == nil { byAction[action.qualifiedName] = i }
+            if action.isBound, let arg = action.parameters.first {
+                bindings[CSDL.elementType(arg.type), default: []].append(action)
+            }
+        }
+        for (i, set) in entitySets.enumerated() where bySet[set.name] == nil { bySet[set.name] = i }
+        apiTargets = makeTargets(webServices: false)
+        webTargets = makeTargets(webServices: true)
+    }
+
+    func entitySet(_ name: String) -> EntitySet? { bySet[name].map { entitySets[$0] } }
+
     /// The targets of a family: the APIs' entity sets (all under the company but `companies` itself); in the web
     /// services, the containment navigation properties of the `Company` entity set's type (the published pages and
     /// queries), or, without one, the entity sets but `Company`.
     func targets(webServices: Bool) -> [Target] {
+        webServices ? webTargets : apiTargets
+    }
+
+    private func makeTargets(webServices: Bool) -> [Target] {
         if webServices, let company = entitySets.first(where: { $0.name == "Company" }), let t = entityType(company.entityType) {
             return t.navigation.filter(\.containsTarget).map { Target(name: $0.name, type: CSDL.elementType($0.type), scoped: true) }
         }
@@ -394,13 +419,13 @@ struct CSDL: Equatable, Sendable {
 
     /// Actions bound to an entity type (or to a collection of it).
     func boundActions(_ type: String) -> [Action] {
-        actions.filter { a in a.isBound && a.parameters.first.map { CSDL.elementType($0.type) == type } == true }
+        bindings[type] ?? []
     }
 
     /// Whether the action is bound to a collection (called without a key).
     static func bindsCollection(_ a: Action) -> Bool { a.parameters.first?.type.hasPrefix("Collection(") == true }
 
-    func action(_ qualified: String) -> Action? { actions.first { $0.qualifiedName == qualified } }
+    func action(_ qualified: String) -> Action? { byAction[qualified].map { actions[$0] } }
 
     /// A typed placeholder for a value of `type` in a JSON body.
     func placeholder(_ type: String) -> JSONValue {
@@ -458,7 +483,10 @@ private final class CSDLReader: NSObject, XMLParserDelegate {
     private var annotationTerm: String?
     private var text = ""
 
-    private static func local(_ name: String) -> String { name.split(separator: ":").last.map(String.init) ?? name }
+    private static func local(_ name: String) -> String {
+        guard let colon = name.lastIndex(of: ":") else { return name }
+        return String(name[name.index(after: colon)...])
+    }
 
     func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?,
                 attributes a: [String: String] = [:]) {
@@ -533,22 +561,47 @@ private final class CSDLReader: NSObject, XMLParserDelegate {
 
     /// `Alias.Name` → `Namespace.Name`, also inside `Collection(…)`.
     private func resolve(_ name: String) -> String {
-        if name.hasPrefix("Collection(") { return "Collection(" + resolve(CSDL.elementType(name)) + ")" }
-        guard let dot = name.lastIndex(of: ".") else { return name }
+        guard name.hasPrefix("Collection(") else { return resolveName(name) }
+        let element = CSDL.elementType(name)
+        if element != name { return "Collection(" + resolveName(element) + ")" }
+        return resolveName(name)
+    }
+
+    private func resolveName(_ name: String) -> String {
+        guard !aliases.isEmpty, let dot = name.lastIndex(of: ".") else { return name }
         let prefix = String(name[..<dot])
         guard let ns = aliases[prefix] else { return name }
         return ns + name[dot...]
     }
 
-    func result() -> CSDL {
+    // A collection holds one non-collection type. Never recurse on untrusted type expressions.
+    private func validType(_ name: String) -> Bool {
+        let element = CSDL.elementType(name)
+        return !element.isEmpty && !element.utf8.contains(where: { $0 == 40 || $0 == 41 })
+    }
+
+    func result() -> CSDL? {
         var c = CSDL()
         for var t in types {
+            guard !t.name.isEmpty, c.entityTypes[t.qualifiedName] == nil else { return nil }
+            var fields = Set<String>()
+            for p in t.properties {
+                guard !p.name.isEmpty, fields.insert(p.name).inserted, validType(p.type) else { return nil }
+            }
+            for n in t.navigation {
+                guard !n.name.isEmpty, fields.insert(n.name).inserted, validType(n.type) else { return nil }
+            }
             t.properties = t.properties.map { CSDL.Property(name: $0.name, type: resolve($0.type), computed: $0.computed) }
             t.navigation = t.navigation.map { CSDL.Navigation(name: $0.name, type: resolve($0.type), containsTarget: $0.containsTarget) }
             c.entityTypes[t.qualifiedName] = t
         }
         for (name, members) in enums { c.enumTypes[name] = members }
         c.complexTypes = Set(complex)
+        for action in actions {
+            guard !action.name.isEmpty, action.parameters.allSatisfy({ validType($0.type) }),
+                  action.returnType.map(validType) ?? true else { return nil }
+        }
+        guard sets.allSatisfy({ !$0.name.isEmpty && validType($0.entityType) }) else { return nil }
         c.actions = actions.map { a in
             var out = a
             out.parameters = a.parameters.map { CSDL.Parameter(name: $0.name, type: resolve($0.type)) }
@@ -557,6 +610,7 @@ private final class CSDLReader: NSObject, XMLParserDelegate {
         }
         c.entitySets = sets.map { CSDL.EntitySet(name: $0.name, entityType: resolve($0.entityType)) }
         c.actionImports = imports.map { CSDL.ActionImport(name: $0.name, action: resolve($0.action)) }
+        c.indexCatalog()
         return c
     }
 }

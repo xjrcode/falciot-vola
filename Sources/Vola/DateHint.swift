@@ -22,8 +22,9 @@ enum DateHint {
     }
 
     static func parse(_ text: String) -> Moment? {
+        guard text.utf8.count <= 40 else { return nil }
         let u = Array(text.utf8)
-        guard u.count >= 10, u.count <= 40, u[4] == 45, u[7] == 45 else { return nil }
+        guard u.count >= 10, u[4] == 45, u[7] == 45 else { return nil }
         func number(_ from: Int, _ count: Int) -> Int? {
             guard from + count <= u.count else { return nil }
             var n = 0
@@ -65,7 +66,10 @@ enum DateHint {
                     guard let oh = number(at + 1, 2), oh <= 15 else { return nil }
                     at += 3
                     var om = 0
-                    if at < u.count, u[at] == 58 { at += 1 }
+                    if at < u.count, u[at] == 58 {
+                        at += 1
+                        guard at < u.count else { return nil }
+                    }
                     if at < u.count {
                         guard let m = number(at, 2), m < 60 else { return nil }
                         om = m; at += 2
@@ -144,6 +148,9 @@ enum DateHint {
         return ago(m.ms, now: Date(timeIntervalSince1970: today * day))
     }
 
+    // The card runs on the main actor. Retain one pair, replacing it when regional settings change.
+    private static var formatters: (locale: Locale, zone: TimeZone, utc: DateFormatter, local: DateFormatter)?
+
     /// The moment written every way: in UTC and in `zone` (with its name) as the Mac's own settings write a date and
     /// its time (day, month and year in the region's order, the time to the second, 12 or 24 hours as set), and as a
     /// timestamp.
@@ -151,13 +158,21 @@ enum DateHint {
         -> (utc: String, zone: String, local: String, seconds: String, milliseconds: String) {
         // (`seconds`: the second a millisecond is in, also before 1970 and at the ends of Int64.)
         let d = Date(timeIntervalSince1970: Double(ms) / 1000)
-        let f = DateFormatter()
-        f.locale = locale
-        f.setLocalizedDateFormatFromTemplate("ddMMyyyyjjmmss")
-        f.timeZone = TimeZone(identifier: "UTC")
-        let utc = f.string(from: d)
-        f.timeZone = zone
-        let s = DateHint.seconds(ms)
-        return (utc, zone.identifier, f.string(from: d), String(s), String(ms))
+        let pair: (locale: Locale, zone: TimeZone, utc: DateFormatter, local: DateFormatter)
+        if let cached = formatters, cached.locale == locale, cached.zone == zone {
+            pair = cached
+        } else {
+            let utc = DateFormatter()
+            utc.locale = locale
+            utc.setLocalizedDateFormatFromTemplate("ddMMyyyyjjmmss")
+            utc.timeZone = TimeZone(identifier: "UTC")
+            let local = DateFormatter()
+            local.locale = locale
+            local.dateFormat = utc.dateFormat
+            local.timeZone = zone
+            pair = (locale, zone, utc, local)
+            formatters = pair
+        }
+        return (pair.utc.string(from: d), zone.identifier, pair.local.string(from: d), String(seconds(ms)), String(ms))
     }
 }
