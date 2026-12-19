@@ -590,15 +590,15 @@ enum SelfTest {
             }
             check(flow == ["tags",
                            "id={% response 'body', '', '', 'never', 60 %}", "POST Login|GET Me",
-                           "De qué petición: se usa su última respuesta guardada",
+                           L("De qué petición: se usa su última respuesta guardada"),
                            "id={% response 'body', 'req_login', '', 'never', 60 %}", "$.data|$.data.token|$.data.items",
                            "$.data.items|$.data.items[0]|$.data.items[0].id|$.data.items[0].on",
                            "id={% response 'body', 'req_login', '$.data.items[0].id', 'never', 60 %}", "cerrada",
                            "POST Login|GET Me",
                            "id={% response 'body', 'req_me', '$.data.items[0].id', 'never', 60 %}", "vacía",
-                           "Envía «GET Me» una vez para elegir un campo de su respuesta",
+                           String(format: L("Envía «%@» una vez para elegir un campo de su respuesta"), "GET Me"),
                            "menú", "Bearer {% response 'body', '', '', 'never', 60 %}", "POST Login|GET Me",
-                           "De qué petición: se usa su última respuesta guardada"],
+                           L("De qué petición: se usa su última respuesta guardada")],
                   "encadenar: flujo del autocompletado \(flow)")
         } catch { check(false, "encadenar: \(error)") }
 
