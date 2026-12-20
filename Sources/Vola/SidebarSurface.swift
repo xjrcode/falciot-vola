@@ -128,9 +128,8 @@ struct SidebarToggleItem: ToolbarContent {
             Button { columns = hidden ? .all : .detailOnly } label: {
                 Image(systemName: "sidebar.left")
             }
-            // The app's own bare glyph, as Falciot Niu's: a `.borderless` button in the title bar is given the system's
-            // glass circle in a key window, drawn past the top of the window (cut off there).
-            .buttonStyle(SecondaryButtonStyle())
+            // Let the toolbar size the symbol and draw its capsule on hover, as in Niu.
+            .buttonStyle(.automatic)
             .iconControl(L("Mostrar u ocultar la barra lateral"), help: L("Mostrar u ocultar la barra lateral") + " (⌃⌘S)")
             // In the sidebar, as far from the panel's right edge as from its top (12 pt).
             .padding(.trailing, hidden ? 0 : 4)
