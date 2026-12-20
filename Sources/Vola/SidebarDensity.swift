@@ -77,9 +77,12 @@ enum SidebarDensity: String, CaseIterable, Sendable {
     /// outline under it has nothing it could open or close by itself), indented by its level (`indentStep` a level),
     /// with its own chevron in a slot just before its icon (`chevronSlot` wide, empty for a row with nothing to fold,
     /// so the icons of a level line up). The header row is level 0, the collection level 1, what is at its root level 2,
-    /// what a folder holds one more. Comfortable and Cosy: 12.5 pt a level, the chevron 1.5 pt before the icon, the
-    /// header without a chevron slot. Compact: 10 pt a level, the chevron 3 pt before the icon.
-    var indentStep: CGFloat { plain ? 10 : 12.5 }
+    /// what a folder holds one more. Comfortable and Cosy: 20 pt a level, the chevron 1.5 pt before the icon, the
+    /// header without a chevron slot. Compact: 16 pt a level, the chevron 3 pt before the icon. A level is more than
+    /// the chevron slot and its gap (17 pt), so a child's text starts clearly right of its parent's even when the
+    /// child's method badge stands in the chevron's column (12.5 pt left it only 3.5 pt in; the owner chose 20 on
+    /// 2026-12-20).
+    var indentStep: CGFloat { plain ? 16 : 20 }
     var chevronSlot: CGFloat { 10 }
     /// The chevron's size, and the space between the chevron slot and the row's icon slot: `iconGap` plus 1, the first letter's
     /// own margin, so that an open chevron's ink (which fills its slot) is as far from a slot-wide icon as the text's

@@ -36,7 +36,7 @@ enum SelfTestSidebar {
                   && SidebarDensity.comfortable.fontSize(systemRowSize: .medium) == nil
                   && SidebarDensity.cosy.fontSize(systemRowSize: .medium) == 13 && SidebarDensity.compact.fontSize(systemRowSize: .large) == 13
                   && SidebarDensity.cosy.rowSize == .small && SidebarDensity.compact.minRowHeight == 20 && SidebarDensity.compact.minHeaderHeight == 22
-                  && SidebarDensity.allCases.map(\.methodFont) == [10, 9, 9] && SidebarDensity.allCases.map(\.indentStep) == [12.5, 12.5, 10],
+                  && SidebarDensity.allCases.map(\.methodFont) == [10, 9, 9] && SidebarDensity.allCases.map(\.indentStep) == [20, 20, 16],
                   "densidad de la barra lateral: orden, letra, filas, sangría y etiquetas de método")
         }
 
