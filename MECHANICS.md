@@ -57,29 +57,30 @@ describes Vola's own behaviour.
 
 ## Window and tabs (Vola 1.2.0)
 - Built against the macOS 26 SDK with deployment target 26.0 (`LC_BUILD_VERSION`: minos 26.0, sdk 26.0); an older SDK stamp makes macOS draw the app in compatibility mode, without Liquid Glass.
-- The window has no system toolbar (`.windowStyle(.hiddenTitleBar)`, `.toolbar(removing: .sidebarToggle)`; only the app's own sidebar toggle, `SidebarToggleItem`, a bare glyph in both looks: the system's 36 pt glass circle did not fit the band and was cut off at the top); the detail ignores the top safe area and horizontal tabs are its first row, 46 pt, at the very top of the window (`TabStrip`, Tabs.swift). The strip is inset on the left while the detail starts under the traffic lights (`detailMinX < 140`, sidebar hidden). As a toolbar item the strip was laid out at its ideal size and animated badly on resize; drawn in the band under a unified toolbar it was covered by the glass and lost its clicks. The editor below gets `zIndex(-1)` so the response pane's background does not cover the strip.
+- The window has no system toolbar (`.windowStyle(.hiddenTitleBar)`, `.toolbar(removing: .sidebarToggle)`; only the app's own sidebar toggle, `SidebarToggleItem`, a bare glyph in both looks: the system's 36 pt glass circle did not fit the band and was cut off at the top); the detail ignores the top safe area and horizontal tabs are its first row, at the very top of the window (`TabStrip`, Tabs.swift). The row is inset on the left while the detail starts under the traffic lights (`detailMinX < 140`, sidebar hidden). As a toolbar item the strip was laid out at its ideal size and animated badly on resize; drawn in the band under a unified toolbar it was covered by the glass and lost its clicks.
+- Search stays at the top of the sidebar in both layouts. Horizontal tabs share the 52 pt title bar with
+  the workspace actions. The tab row uses `FalciotUI.WorkspaceTabs` and `WorkspaceTabLabel`. Titles share the available
+  width equally down to 124 pt each, then scroll sideways. Only the active tab has a persistent fill. Hovering
+  reveals the close button. The plus button stays outside the scrolling region and does the same as ⌘T.
+  Each tab shows its method (a request) or its symbol (Quick Request, a collection, a folder) before the title. The editor keeps its lower stacking order
+  so its background cannot cover the tabs.
 - The request/response split is `RequestSplit` (ContentView.swift), a SwiftUI HStack with its own 1 pt divider and a 9 pt drag strip, not `HSplitView`: the NSSplitView divider was painted over the whole window height, through the tab band and the toolbar. The fraction is kept in `requestSplitFraction` (double-click resets to 0.5; minimum 400 pt left, 340 pt right).
 - The request editor's tab picker (Params, Body, …) sits in `ViewThatFits`: stretched when it fits, inside a horizontal ScrollView when it does not. A segmented picker cannot shrink below its labels, so in a narrow pane (GraphQL requests have one tab more) it widened the whole editor and the Send button ended up outside the pane.
 - The strip scrolls sideways with a vertical mouse wheel: `VerticalWheelCatcher` (a local scroll-wheel monitor that only reads events over the strip) feeds the delta to SwiftUI's `ScrollPosition`. The offset from `onScrollGeometryChange` is corrected by the leading content inset, because the detail's scroll views run under the sidebar. Reaching for the NSScrollView behind the SwiftUI one worked inside the toolbar and not in the content, so nothing relies on it. Horizontal (trackpad) movement is left to the scroll view.
 - The vertical tab column starts 44 pt down when the detail is under the traffic lights. (An earlier 1 pt padding against the toolbar's scroll edge effect went away with the toolbar.)
-- Double-click on the top band (`TitleBarDoubleClick`, TitleBarDoubleClick.swift, the same mechanism as Niu's): the
-  window has no title bar or toolbar of the system's, so AppKit's own title-bar double-click only reached the few
-  points where nothing of the content lay over it. A double-click whose two clicks both land on empty top band now does
-  what System Settings › Desktop & Dock › "Double-click a window's title bar to" says (`AppleActionOnDoubleClick`, read
+- Double-clicking an empty part of the top band (`TitleBarDoubleClick`) does what System Settings › Desktop & Dock › "Double-click a window's title bar to" says (`AppleActionOnDoubleClick`, read
   at each double-click, never written): Zoom ("Maximize") and Fill zoom (`performZoom`), Minimize minimises, Do Nothing
   does nothing (the click goes on as before); no value or an unknown one zooms. Fill: AppKit's own fill has no public
   API, and its difference from a zoom could not be measured (posted events never start AppKit's title-bar double-click,
   whatever the setting), so Fill zooms.
-  - Empty top band: the tab strip's empty space (after the tabs and its edges), the strip's room beside the traffic
-    lights with the sidebar hidden, the sidebar's top inside the title bar area, the empty title bar beside the traffic
+  - Empty top band includes the sidebar's top inside the title bar area, the empty title bar beside the traffic
     lights, with vertical tabs the tab column's top inside the title bar area (under its rows) and the room above the
     column with the sidebar hidden; and while it is the first thing under the window's edge (tabs on the side, or no
     tabs), the first row of the detail with the room around it: after the request's, the folder's or the module's name,
     after the collection's, and the response's status row. Not band: a tab (a double-click on the preview tab still makes it permanent, and
     nothing zooms), a close button, the sidebar button, the search field, the name itself (its field is only as wide as
     its text, so a double-click on it still selects a word), and everything under those rows.
-  - How: invisible `TitleBarAreaView`s sit behind the band's content: behind the chips inside the strip's scroll view
-    (it takes every click inside it), behind the 46 pt strip row, inside the tab column's scroll view (at least 60 pt
+  - Invisible `TitleBarAreaView`s sit behind the tab row, inside the tab column's scroll view (at least 60 pt
     tall, counting only inside the title bar area), over the 44 pt room left above the column for the traffic lights
     (nothing else is there), under the sidebar and the vertical layout (title bar area only), and behind the detail's first
     rows (`titleBarRow`; `atWindowTop`: they count only while their top is within 12 pt of the window's, so never under

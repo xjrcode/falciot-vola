@@ -359,8 +359,13 @@ struct SidebarList: View {
             .appPopover(isPresented: $showCollections, arrowEdge: .bottom) {
                 CollectionPicker(close: { showCollections = false }) { action in
                     showCollections = false
-                    guard let d = model.currentDoc else { if action == .new { sheet = .newCollection }; return }
+                    guard let d = model.currentDoc else {
+                        if action == .new { sheet = .newCollection }
+                        if action == .swagger { sheet = .importURL }
+                        return
+                    }
                     switch action {
+                    case .swagger: sheet = .importURL
                     case .new: sheet = .newCollection
                     case .rename: sheet = .rename(d.id, d.file.displayName)
                     case .export: sheet = .export
@@ -380,6 +385,7 @@ struct SidebarList: View {
                 Button("Nuevo módulo Business Central") { if let c = model.selectedCollectionID { model.addBusinessCentralModule(in: c, parent: model.currentFolderTarget()) } }
                 Button("Petición rápida") { model.newQuick() }
                 Button("Nueva colección…") { sheet = .newCollection }
+                Button("Nueva colección desde Swagger…") { sheet = .importURL }
                 Divider()
                 Button("Importar colecciones…") { sheet = .importer }
                 Divider()

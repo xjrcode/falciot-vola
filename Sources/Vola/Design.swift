@@ -38,8 +38,6 @@ enum Palette {
     /// A selected row or item: the light grey band, with the item's own (primary) text. Explicit, not the system's
     /// selection colours, so it is the same in a key and a background window.
     static var selection: NSColor { dynamic(0xDCDCDE, 0x46464A) }
-    /// The selected tab: a band lighter than the selection, with primary text; hovering an unselected tab.
-    static var selectedTab: NSColor { dynamic(0xE4E4E6, 0x3E3E42) }
     static var hoverTab: NSColor { dynamic(0xEEEEF0, 0x323236) }
     /// Segmented choices: the track, and the selected segment (its text is `text`).
     static var segmentTrack: NSColor { dynamic(0xE8E8EA, 0x2E2E31) }
@@ -212,19 +210,11 @@ extension Color {
     static var paletteText: Color { Color(nsColor: Palette.text) }
     static var paletteTint: Color { Color(nsColor: Palette.tint) }
     static var paletteSelection: Color { Color(nsColor: Palette.selection) }
-    static var paletteSelectedTab: Color { Color(nsColor: Palette.selectedTab) }
     static var paletteHoverTab: Color { Color(nsColor: Palette.hoverTab) }
     static var sidebarGlyph: Color { Color(nsColor: Palette.sidebarGlyph) }
 }
 
 extension View {
-    /// A tab of the strip: the selected one a solid band with a hairline edge, an unselected one under the pointer a
-    /// fainter band, the others the bar itself (Palette, the same in a key or a background window).
-    func tabChip(active: Bool, hovering: Bool = false) -> some View {
-        background(active ? Color.paletteSelectedTab : hovering ? Color.paletteHoverTab : Color.clear, in: Capsule())
-            .overlay(Capsule().strokeBorder(Color.primary.opacity(active ? 0.14 : 0.06), lineWidth: 0.5))
-    }
-
     /// The area's one primary button (Send): `PrimaryButtonStyle`.
     func primaryButton() -> some View { buttonStyle(PrimaryButtonStyle()) }
 

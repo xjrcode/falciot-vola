@@ -122,6 +122,7 @@ struct ContentView: View {
             if model.needsSetup {
                 WelcomeView()
             } else {
+                let hasTabs = model.openTabs.contains(where: { model.exists($0) })
                 NavigationSplitView(columnVisibility: $columns) {
                     SidebarList(selection: $sidebarSelection, filter: $filter, sheet: $sheet)
                         .modifier(SidebarSurface(floating: model.settings.liquidGlass, translucent: model.settings.translucentSidebar))
@@ -140,11 +141,6 @@ struct ContentView: View {
                         }
                         .navigationSplitViewColumnWidth(min: 230, ideal: 290, max: 440)
                 } detail: {
-                    // No system toolbar (see VolaApp): the detail runs to the top of the window and the tabs
-                    // are its first row (horizontal) or a column (vertical). A toolbar item is laid out at its
-                    // ideal size, so the strip needed a measured width; the toolbar then animated every resize,
-                    // stopped it short of the edge and moved it to the overflow menu at some widths.
-                    let hasTabs = model.openTabs.contains(where: { model.exists($0) })
                     // With the sidebar closed the traffic lights and the sidebar button sit over the detail.
                     let underChrome = detailMinX < 140
                     Group {
@@ -167,25 +163,26 @@ struct ContentView: View {
                         } else {
                             VStack(spacing: 0) {
                                 if hasTabs {
-                                    TabStrip().padding(.leading, underChrome ? 136 - detailMinX : 0).frame(height: 46).glassClip().chromeSurface()
-                                    Divider().bandDivider()
+                                    HStack(spacing: 0) {
+                                        TabStrip()
+                                        Button { sheet = .importer } label: { Image(systemName: "square.and.arrow.down").frame(width: 30, height: 30) }
+                                            .iconControl(L("Importar colecciones…"))
+                                        Button { sheet = .export } label: { Image(systemName: "square.and.arrow.up").frame(width: 30, height: 30) }
+                                            .iconControl(L("Exportar colecciones…"))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .padding(.leading, underChrome ? max(0, 136 - detailMinX) : 0)
+                                    .padding(.trailing, 10)
+                                    .frame(height: 52)
+                                    .background { TitleBarArea() }
                                 }
                                 // Backgrounds below reach up into the band; the strip must stay above them.
                                 detail.zIndex(-1)
                             }
                         }
                     }
-                    // The top band: the strip's 46 pt row (horizontal tabs, the room beside the traffic lights
-                    // included), or with tabs on the side the part of the column and the detail inside the title bar
-                    // area. A double-click on its empty parts does the title bar's (TitleBarDoubleClick). Put before
-                    // `ignoresSafeArea`, so it goes up with the content (after it, it sat under the title bar area).
-                    .background(alignment: .top) {
-                        if model.settings.verticalTabs || !hasTabs {
-                            TitleBarArea(titleBarOnly: true).ignoresSafeArea()
-                        } else {
-                            TitleBarArea().frame(height: 46)
-                        }
-                    }
+                    // Double-clicking empty title bar space keeps the system behavior.
+                    .background { TitleBarArea(titleBarOnly: true).ignoresSafeArea() }
                     .ignoresSafeArea(.container, edges: .top)
                     .background {
                         GeometryReader { g in
@@ -274,6 +271,7 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: .volaNewFolder)) { _ in
             if let c = model.selectedCollectionID { model.addFolder(in: c, parent: model.currentFolderTarget()) }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .volaSwaggerCollection)) { _ in sheet = .importURL }
         .onReceive(NotificationCenter.default.publisher(for: .volaNewCollection)) { _ in sheet = .newCollection }
         .onReceive(NotificationCenter.default.publisher(for: .volaNewGraphQLModule)) { _ in
             if let c = model.selectedCollectionID { model.addGraphQLModule(in: c, parent: model.currentFolderTarget()) }
@@ -480,7 +478,7 @@ func envColor(_ e: SubEnvironment?) -> Color {
 /// group then name, a filter beside the search field lists one group per tick (session only), and the search also
 /// matches group names. A row's context menu moves its collection to a group or renames its group.
 struct CollectionPicker: View {
-    enum Action: Equatable { case new, rename, export, reveal, delete, newGroup(String), renameGroup(String) }
+    enum Action: Equatable { case new, swagger, rename, export, reveal, delete, newGroup(String), renameGroup(String) }
     @Environment(AppModel.self) var model
     let close: () -> Void
     let run: (Action) -> Void
@@ -529,6 +527,7 @@ struct CollectionPicker: View {
             Divider()
             VStack(alignment: .leading, spacing: 6) {
                 command("Nueva colección…", "plus", .new)
+                command("Nueva colección desde Swagger…", "link", .swagger)
                 if let d = model.currentDoc {
                     command("Renombrar colección…", "pencil", .rename)
                     // The current collection's group, like its other commands.
@@ -712,6 +711,7 @@ extension Notification.Name {
     static let volaNewFolder = Notification.Name("vola.newFolder")
     static let volaNewBusinessCentral = Notification.Name("vola.newBusinessCentral")
     static let volaNewGraphQLModule = Notification.Name("vola.newGraphQLModule")
+    static let volaSwaggerCollection = Notification.Name("vola.swaggerCollection")
     static let volaNewCollection = Notification.Name("vola.newCollection")
     static let volaSendRequest = Notification.Name("vola.sendRequest")
     static let volaImportFile = Notification.Name("vola.importFile")

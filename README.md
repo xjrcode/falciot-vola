@@ -149,7 +149,9 @@ update is signed and notarised like the first download.
 
 ## Build it yourself
 
-You need macOS 26 with Xcode 26 or later.
+You need macOS 26 with Xcode 26 or later. For development, check out
+[falciot-core](https://github.com/xjrcode/falciot-core) beside this repository. SwiftPM uses that
+checkout when it contains `Sources/FalciotOpenAPI`. Otherwise it requires Core 0.3.0 or later.
 
 ```bash
 ./build-app.sh

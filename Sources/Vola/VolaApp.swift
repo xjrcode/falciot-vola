@@ -139,7 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // An app that is never activated may keep its window ordered out.
         // The test scenes (`settings-scroll`, `ctrltab`) put it behind every other window instead.
-        let behind = ["settings-scroll", "ctrltab"].contains(demo.first ?? "")
+        let behind = ["settings-scroll", "ctrltab", "tabs"].contains(demo.first ?? "")
         if let w = main, behind { w.orderBack(nil) } else if let w = main, !w.isVisible { w.orderFrontRegardless() }
         // `--active` (website pictures only): the app comes to the front and the window is key, so it is drawn as in
         // use (coloured window buttons, accent-coloured default buttons). Without it a run never takes the focus.
@@ -177,6 +177,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // `settings-scroll:<tab|all>:<height>:<folder>`: every page at a small height, top and bottom.
             await runSettingsScroll(demo)
             return
+        case "tabs":
+            // Read-only screenshot fixture with multiple requests and a selected tab in the middle.
+            let requests = model.docs.flatMap { ($0.file.collection ?? []).allRequests }.prefix(4)
+            for request in requests { model.openPermanent(.item(request.id)) }
+            if model.openTabs.count > 1 { model.activate(model.openTabs[1]) }
         case "ctrltab":
             // `ctrltab`: Ctrl-Tab with real key events posted to the main window; exits 0 when all checks pass.
             await runCtrlTabTest(main)
@@ -413,8 +418,7 @@ struct VolaApp: App {
                 .appChrome()
         }
         .defaultSize(width: 1280, height: 800)
-        // No title bar or toolbar of the system's: the content draws the top band itself (tabs, request name).
-        // With the unified toolbar, anything put in the band from the content was covered and lost its clicks.
+        // The detail draws the horizontal tabs and actions beside the sidebar toggle.
         .windowStyle(.hiddenTitleBar)
         .commands { VolaCommands(model: model) }
 
@@ -443,6 +447,7 @@ struct VolaCommands: Commands {
             Button("Nuevo módulo GraphQL") { post(.volaNewGraphQLModule) }
             Button("Nuevo módulo Business Central") { post(.volaNewBusinessCentral) }
             Button("Nueva colección…") { post(.volaNewCollection) }
+            Button("Nueva colección desde Swagger…") { post(.volaSwaggerCollection) }
         }
         CommandGroup(after: .newItem) {
             Divider()

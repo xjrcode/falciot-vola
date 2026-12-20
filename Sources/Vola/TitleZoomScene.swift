@@ -9,9 +9,10 @@ import AppKit
 /// 1. The reference: what `performZoom` does to this window. AppKit's own title-bar double-click cannot be one:
 ///    posted events never start it, and the window's top-left corner, the one point where the frame view gets the
 ///    click, is the resize corner (its double-click moves the edges; the monitor must leave it alone).
-/// 2. Horizontal tabs, sidebar shown: empty strip after the tabs, the band beside the traffic lights and the
-///    sidebar's top do it; a preview tab does not, and its double-click still makes it permanent; the last tab's close
-///    button, the sidebar button, the search field and the content below the band do not.
+/// 2. Horizontal tabs, sidebar shown (falciot-core's `WorkspaceTabs`, equal widths, so no empty strip after them): the
+///    row under the tabs' track, the band beside the traffic lights and the sidebar's top do it; a preview tab (still
+///    made permanent), the "+" (which opens a Quick Request), the sidebar button, the search field and the content
+///    below the band do not.
 /// 3. Vertical tabs: the top of the tab column and the empty parts of the request's and the response's first rows (and
 ///    of a folder's) do it; a preview tab of the column (still made permanent), the request's name, its URL row and the
 ///    response's section tabs do not.
@@ -157,22 +158,14 @@ enum TitleZoomScene {
         check(await preview(requests[1]), "a preview tab is open (\(model.openTabs.count) tabs)")
         gridCheck("horizontal, sidebar shown")
         var x0 = detailStart()
-        let closes = controls(atY: 23, from: x0, to: w.frame.width)
-        print("TITLEZOOM strip from \(Int(x0)), close buttons at \(closes.map { Int($0) })")
-        if closes.count == model.openTabs.count, closes.count == 2, let last = closes.last {
-            await yes(NSPoint(x: last + 150, y: 23), "empty strip after the tabs")
-            await yes(NSPoint(x: last + 150, y: 42), "the strip's bottom edge")
-            // The preview tab is the last chip; its title sits left of its close button.
-            n = handler.handled
-            let o = await outcome(NSPoint(x: last - 60, y: 23))
-            check(handler.handled == n && o.frame == o.before && !o.minimized && model.previewTab == nil && model.openTabs.contains(requests[1]),
-                  "a double-click on the preview tab makes it permanent and does not zoom: \(describe(o)), preview \(model.previewTab.map { "\($0)" } ?? "none")\(hitName(NSPoint(x: last - 60, y: 23)))")
-            let tabs = model.openTabs.count
-            await no(NSPoint(x: last, y: 23), "the last tab's close button (its first click closes the tab)")
-            check(model.openTabs.count == tabs - 1, "…which closed the tab (\(tabs) → \(model.openTabs.count))")
-        } else {
-            check(false, "the strip's two close buttons were found (\(closes), \(model.openTabs.count) tabs)")
-        }
+        let tabY: CGFloat = 26
+        let previewPoint = NSPoint(x: x0 + (w.frame.width - x0) * 0.75, y: tabY)
+        await yes(NSPoint(x: x0 + 80, y: 48), "the row under a tab")
+        await no(previewPoint, "preview tab")
+        check(model.previewTab == nil && model.openTabs.contains(requests[1]), "double-click promoted the preview")
+        let count = model.openTabs.count
+        await no(NSPoint(x: w.frame.width - 94, y: tabY), "quick request button")
+        check(model.openTabs.count > count, "the add button opened a quick request")
         await yes(NSPoint(x: 160, y: 26), "the band beside the traffic lights")
         await yes(NSPoint(x: 40, y: 46), "the sidebar's top under the traffic lights")
         if let button = controls(atY: 26, from: 200, to: x0).first {
@@ -181,7 +174,7 @@ enum TitleZoomScene {
             await no(NSPoint(x: x0 - 40, y: 26), "the sidebar button")
         }
         await setSidebar(true)
-        await no(NSPoint(x: 140, y: 72), "the sidebar's search field")
+        await no(NSPoint(x: 140, y: 70), "sidebar search")
         await no(NSPoint(x: x0 + 300, y: 300), "the content below the band")
 
         // 3. Vertical tabs, sidebar shown, the preview tab alone: one row at the top of the column (no group names).
@@ -226,8 +219,8 @@ enum TitleZoomScene {
         model.settings.verticalTabs = false
         try? await Task.sleep(for: .seconds(1.5))
         gridCheck("horizontal, sidebar hidden")
-        await yes(NSPoint(x: 140, y: 44), "the strip's room beside the traffic lights")
-        await yes(NSPoint(x: w.frame.width - 60, y: 23), "empty strip after the tabs (sidebar hidden)")
+        await no(NSPoint(x: 220, y: tabY), "first tab with sidebar hidden")
+        await yes(NSPoint(x: 180, y: 48), "empty margin below tabs with sidebar hidden")
         await setSidebar(true)
 
         print("TITLEZOOM " + (fails == 0 ? "all passed" : "\(fails) failed"))

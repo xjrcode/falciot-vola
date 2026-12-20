@@ -1,81 +1,17 @@
 import SwiftUI
+import FalciotUI
 import AppKit
 
 // MARK: - Tab strip (horizontal) and tab column (vertical)
 
-/// The first row of the detail, at the very top of the window (there is no system toolbar).
 struct TabStrip: View {
     @Environment(AppModel.self) var model
-    @State private var position = ScrollPosition(edge: .leading)
-    @State private var offset: CGFloat = 0
-    @State private var maxOffset: CGFloat = 0
 
     var body: some View {
         let tabs = model.openTabs.filter { model.exists($0) }
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                // The scroll view takes every click inside it, so the strip's empty space after the tabs is marked
-                // inside it too, at least as wide as the strip (TitleBarDoubleClick).
-                ZStack(alignment: .leading) {
-                    TitleBarArea().containerRelativeFrame(.horizontal)
-                    HStack(spacing: 6) {
-                        ForEach(tabs, id: \.self) { t in TabChip(tab: t, vertical: false).id(t) }
-                    }
-                    .padding(.horizontal, 10)
-                }
-                .frame(maxHeight: .infinity)
-            }
-            .scrollPosition($position)
-            .onScrollGeometryChange(for: [CGFloat].self) { g in
-                // The detail's scroll views run under the sidebar, so the offset at rest is minus that inset.
-                [g.contentOffset.x + g.contentInsets.leading, max(0, g.contentSize.width - g.containerSize.width)]
-            } action: { _, v in
-                offset = v[0]; maxOffset = v[1]
-            }
-            // A mouse wheel only moves up and down, and a horizontal scroll view ignores that.
-            .background { VerticalWheelCatcher { d in position.scrollTo(x: min(max(0, offset - d), maxOffset)) } }
-            .onChange(of: model.selection) { _, new in
-                if let new { withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(new) } }
-            }
-            // Also at launch, once the strip has been laid out.
-            .task {
-                try? await Task.sleep(nanoseconds: 150_000_000)
-                if let sel = model.selection { proxy.scrollTo(sel) }
-            }
-        }
-    }
-}
-
-/// Reports vertical wheel movement over the view it backs (points, positive = wheel up) and consumes it.
-/// Horizontal movement (trackpad) is left to the scroll view. It only reads events; how the scroll view is
-/// built underneath does not matter to it.
-struct VerticalWheelCatcher: NSViewRepresentable {
-    let onWheel: (CGFloat) -> Void
-
-    func makeNSView(context: Context) -> WheelView { let v = WheelView(); v.onWheel = onWheel; return v }
-    func updateNSView(_ v: WheelView, context: Context) { v.onWheel = onWheel }
-
-    final class WheelView: NSView {
-        var onWheel: ((CGFloat) -> Void)?
-        private var monitor: Any?
-
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            if let m = monitor { NSEvent.removeMonitor(m); monitor = nil }
-            guard window != nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] e in
-                self?.handle(e) == true ? nil : e
-            }
-        }
-
-        /// True when the event was used.
-        private func handle(_ e: NSEvent) -> Bool {
-            guard e.window === window, bounds.contains(convert(e.locationInWindow, from: nil)) else { return false }
-            guard abs(e.scrollingDeltaY) > abs(e.scrollingDeltaX) else { return false }
-            onWheel?(e.hasPreciseScrollingDeltas ? e.scrollingDeltaY : e.scrollingDeltaY * 12)
-            return true
+        WorkspaceTabs(tabs, id: \.self, selection: model.selection,
+                      addLabel: L("Petición rápida") + " (⌘T)", add: { model.newQuick() }) { tab in
+            TabChip(tab: tab, vertical: false)
         }
     }
 }
@@ -150,26 +86,37 @@ struct TabChip: View {
     var body: some View {
         let active = model.selection == tab
         let preview = model.previewTab == tab
-        HStack(spacing: 6) {
-            icon
-                .frame(minWidth: vertical ? 30 : nil, alignment: .trailing)
-            Text(model.tabTitle(tab))
-                .italic(preview)
-                .lineLimit(1)
-                .font(.callout.weight(active ? .medium : .regular))
-                .foregroundStyle(Color.paletteText)
-                .frame(maxWidth: vertical ? .infinity : 170, alignment: .leading)
-            Button { model.closeTab(tab) } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).foregroundStyle(Color.paletteIcon) }
-                .buttonStyle(.borderless)
-                .opacity(active || hovering ? 1 : 0.6)
-                .iconControl(L("Cerrar pestaña"))
+        Group {
+            if vertical {
+                HStack(spacing: 6) {
+                    icon
+                        .frame(minWidth: 30, alignment: .trailing)
+                    Text(model.tabTitle(tab))
+                        .italic(preview)
+                        .lineLimit(1)
+                        .font(.callout.weight(active ? .medium : .regular))
+                        .foregroundStyle(Color.paletteText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button { model.closeTab(tab) } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).foregroundStyle(Color.paletteIcon) }
+                        .buttonStyle(.borderless)
+                        .opacity(active || hovering ? 1 : 0.6)
+                        .iconControl(L("Cerrar pestaña"))
+                }
+                .padding(.horizontal, 8).padding(.vertical, 5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(active ? Color.paletteSelection : hovering ? Color.paletteHoverTab : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 6))
+                .onHover { hovering = $0 }
+            } else {
+                // The method (or the tab's symbol) before the title, as in the vertical column: requests with the same
+                // name but another method stay apart.
+                WorkspaceTabLabel(model.tabTitle(tab), active: active, preview: preview,
+                                  closeLabel: L("Cerrar pestaña"), close: { model.closeTab(tab) }) { icon }
+            }
         }
-        .padding(.horizontal, vertical ? 8 : 10).padding(.vertical, 5)
-        .modifier(TabBackground(active: active, hovering: hovering, vertical: vertical))
-        .onHover { hovering = $0 }
         // Only receives middle-clicks (through a local event monitor); never takes left or right clicks.
         .background(MiddleClickCatcher { model.closeTab(tab) })
-        .contentShape(vertical ? AnyShape(RoundedRectangle(cornerRadius: 6)) : AnyShape(Capsule()))
+        .contentShape(vertical ? AnyShape(RoundedRectangle(cornerRadius: 6)) : AnyShape(Rectangle()))
         .onTapGesture { model.activate(tab) }
         .simultaneousGesture(TapGesture(count: 2).onEnded { model.promote(tab) })
         .contextMenu {
@@ -198,22 +145,6 @@ struct TabChip: View {
             } else {
                 Image(systemName: "folder").font(.caption).foregroundStyle(model.selection == tab ? Color.paletteText : Color.paletteIcon)
             }
-        }
-    }
-}
-
-private struct TabBackground: ViewModifier {
-    let active: Bool
-    let hovering: Bool
-    let vertical: Bool
-
-    func body(content: Content) -> some View {
-        if vertical {
-            content
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(active ? Color.paletteSelection : hovering ? Color.paletteHoverTab : Color.clear, in: RoundedRectangle(cornerRadius: 6))
-        } else {
-            content.tabChip(active: active, hovering: hovering)
         }
     }
 }

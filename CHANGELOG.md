@@ -2,6 +2,12 @@
 
 What changed in each version of Vola. The section of the version being built is published as the notes of its release.
 
+## 1.6.8
+
+- **New tabs.** Horizontal tabs share the width equally until they need to scroll, with the method before each title, the close button on hover and a "+" for a Quick Request that never scrolls away. Falciot Niu has the same tabs.
+- **New Collection from Swagger.** The sidebar's "+" menu, the collection picker and the File menu create a collection from a Swagger or OpenAPI address directly, besides Import Collections.
+- The Swagger and OpenAPI reading is now shared with Falciot Niu (falciot-core 0.3.0). A NestJS document served below a gateway's prefix (`…/api/docs-json` with no servers) keeps that prefix in `base_url`.
+
 ## 1.6.7
 
 - **Follow the paging.** An OData answer with more pages (Business Central, Microsoft Graph: `@odata.nextLink`) shows "Next page", which reads the next one into the history, and "All pages", which follows every link to the end and joins all the rows into one answer. Microsoft discourages paging with `$skip` and `$top`; the server's own links are followed instead, only to the request's own server. Business Central's company and route discovery follows the same rules, now shared with Falciot Niu.

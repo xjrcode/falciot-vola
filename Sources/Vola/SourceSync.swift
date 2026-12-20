@@ -1,3 +1,4 @@
+import FalciotOpenAPI
 import SwiftUI
 
 /// Keeping a collection imported from a URL up to date (`CollectionFile.source`). When such a collection is opened
@@ -69,32 +70,20 @@ enum SourceSync {
         let mine = stored.allRequests
         var byID: [String: Request] = [:]
         for r in mine { byID[r.id] = r }
-        let keysHere = Set(mine.map(key))
-        var before: [String: CollectionSource.Operation] = [:]
-        for op in remembered ?? [] where before[op.key] == nil { before[op.key] = op }
-
+        let entries = walk(fresh)
+        let plan = OpenAPISync.reconcile(
+            local: byID.mapValues(key),
+            remembered: (remembered ?? []).map { .init($0.key, $0.request) },
+            fresh: entries.map { .init(key($0.request), $0.request.id) })
         var out = Diff()
-        var seen = Set<String>()
-        for e in walk(fresh) {
-            let k = key(e.request)
-            guard seen.insert(k).inserted else { continue }
-            if let op = before[k] {
-                // Known from last time: never added again. Its request is kept only while it is still the same.
-                let id = op.request.flatMap { rid in byID[rid].map(key) == k ? rid : nil }
-                out.operations.append(CollectionSource.Operation(key: k, request: id))
-            } else if keysHere.contains(k) {
-                // New to the document, but the collection already has such a request: it is not the import's.
-                out.operations.append(CollectionSource.Operation(key: k, request: nil))
-            } else {
-                out.added.append(Addition(request: e.request, folder: e.folder?.name, folderDescription: e.folder?.meta.description))
-                out.operations.append(CollectionSource.Operation(key: k, request: e.request.id))
-            }
+        out.operations = plan.operations.map { .init(key: $0.key, request: $0.id) }
+        out.added = plan.added.map { index in
+            let e = entries[index]
+            return Addition(request: e.request, folder: e.folder?.name, folderDescription: e.folder?.meta.description)
         }
-        for op in remembered ?? [] where !seen.contains(op.key) {
-            seen.insert(op.key)
-            guard let rid = op.request, let r = byID[rid], key(r) == op.key else { continue }
-            out.gone.append(Gone(id: rid, name: r.name, key: op.key))
-            out.operations.append(op)
+        out.gone = plan.gone.compactMap { op in
+            guard let id = op.id, let request = byID[id] else { return nil }
+            return Gone(id: id, name: request.name, key: op.key)
         }
         return out
     }

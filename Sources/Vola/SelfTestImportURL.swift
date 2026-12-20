@@ -34,6 +34,9 @@ enum SelfTestImportURL {
               "import URL: a server with its own host is kept")
         check(baseURL(head + #""servers":[{"url":"/shop/api"}],"# + paths + "}", nil) == "/shop/api",
               "import URL: from a file a relative server stays as written")
+        let nest = URL(string: "https://api.example.test/shop/api/docs-json")!
+        check(baseURL(head + #""servers":[],"# + paths.replacingOccurrences(of: "/items", with: "/api/v1/items") + "}", nest)
+              == "https://api.example.test/shop", "import URL: NestJS keeps the gateway prefix once")
         let swagger = #"{"swagger":"2.0","info":{"title":"Shop","version":"1"},"basePath":"/v1","# + paths + "}"
         check(baseURL(swagger, from) == "https://api.example.test/v1", "import URL: Swagger 2 without a host uses the address's (\(baseURL(swagger, from)))")
 
