@@ -555,20 +555,20 @@ struct SidebarItemRow: View {
 }
 
 extension SidebarItemRow {
-    /// "+" (a new request in the module, as "New Request Here") and the magic wand (its assistant), shown while the
-    /// pointer is on the row or the row is selected; the context menu has both too.
-    @ViewBuilder
+    /// "+" (a new request in the module, as "New Request Here") and the magic wand (its assistant); the context menu
+    /// has both too. Always there, brighter under the pointer: a row shown only on hover lost them as soon as "+"
+    /// selected the new request (the list redraws the row, and its hover state starts again as false until the
+    /// pointer moves).
     func moduleButtons(new: String, assistant assistantTitle: String) -> some View {
-        if hovered || model.selection == .item(id) {
-            HStack(spacing: 0) {
-                rowButton("plus", title: new) {
-                    if let d = model.doc(containing: id) { model.addRequest(in: d.id, parent: id) }
-                }
-                .accessibilityIdentifier("module-new-request")
-                rowButton("wand.and.stars", title: assistantTitle, action: assistant)
-                    .accessibilityIdentifier("module-assistant")
+        HStack(spacing: 0) {
+            rowButton("plus", title: new) {
+                if let d = model.doc(containing: id) { model.addRequest(in: d.id, parent: id) }
             }
+            .accessibilityIdentifier("module-new-request")
+            rowButton("wand.and.stars", title: assistantTitle, action: assistant)
+                .accessibilityIdentifier("module-assistant")
         }
+        .foregroundStyle(hovered ? .secondary : .tertiary)
     }
 
     private func rowButton(_ symbol: String, title: String, action: @escaping () -> Void) -> some View {
@@ -579,7 +579,6 @@ extension SidebarItemRow {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
-        .foregroundStyle(.secondary)
         .help(title)
         .accessibilityLabel(title)
     }
