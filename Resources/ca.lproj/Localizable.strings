@@ -950,3 +950,17 @@
 "Por defecto" = "Per defecte";
 "El historial se guarda en una carpeta «Vola History» dentro de la que elijas, y se mueve allí." = "L'historial es desa en una carpeta «Vola History» dins la que triïs, i s'hi mou.";
 "El historial se guarda en este Mac, fuera de la carpeta de datos: no se comparte con git." = "L'historial es desa en aquest Mac, fora de la carpeta de dades: no es comparteix amb git.";
+
+/* OData paging */
+"La página siguiente está en otro servidor o la petición no es GET: no se envía." = "La pàgina següent és en un altre servidor o la petició no és GET: no s'envia.";
+"* Página siguiente: %@" = "* Pàgina següent: %@";
+"* Página %d: %@" = "* Pàgina %d: %@";
+"Cancelado." = "Cancel·lat.";
+"Se alcanzó el límite de %d páginas." = "S'ha arribat al límit de %d pàgines.";
+"El servidor devolvió una página ya leída." = "El servidor ha retornat una pàgina ja llegida.";
+"La página %d falló; se guarda en el historial." = "La pàgina %d ha fallat; es desa a l'historial.";
+"* %d páginas en una sola respuesta." = "* %d pàgines en una sola resposta.";
+"Página siguiente" = "Pàgina següent";
+"Todas las páginas" = "Totes les pàgines";
+"Envía la petición al enlace @odata.nextLink de esta respuesta" = "Envia la petició a l'enllaç @odata.nextLink d'aquesta resposta";
+"Sigue los enlaces @odata.nextLink hasta el final y junta todas las filas en una respuesta" = "Segueix els enllaços @odata.nextLink fins al final i ajunta totes les files en una resposta";

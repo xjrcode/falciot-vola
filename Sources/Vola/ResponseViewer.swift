@@ -123,6 +123,17 @@ struct ResponseViewer: View {
                     }
                 }
                 Spacer()
+                // An OData answer with more pages (`@odata.nextLink`): read the next one, or every one into one answer.
+                if model.nextPageLink(requestID) != nil, !model.sending.contains(requestID) {
+                    Button { model.sendNextPage(requestID) } label: {
+                        Label("Página siguiente", systemImage: "chevron.right")
+                    }
+                    .help("Envía la petición al enlace @odata.nextLink de esta respuesta")
+                    Button { model.sendAllPages(requestID) } label: {
+                        Label("Todas las páginas", systemImage: "square.stack.3d.down.right")
+                    }
+                    .help("Sigue los enlaces @odata.nextLink hasta el final y junta todas las filas en una respuesta")
+                }
                 let hist = model.loadedHistory(requestID) ?? []
                 Menu {
                     ForEach(hist) { h in

@@ -1,3 +1,4 @@
+import FalciotBusinessCentral
 import Foundation
 
 // Business Central modules: a folder that is a module (`Folder.module`, kind `businesscentral`) holds the connection to
@@ -12,7 +13,7 @@ import Foundation
 // exactly the same requests, and this build reads the settings back from them (`recovered`). Nothing converts
 // existing requests into a Business Central module (MECHANICS.md, "Business Central modules").
 
-enum BusinessCentral {
+extension BusinessCentral {
     /// Business Central online: `https://api.businesscentral.dynamics.com/v2.0/{tenant}/{environment}` is the root.
     static let saasBase = "https://api.businesscentral.dynamics.com/v2.0"
     /// OAuth 2.0 client credentials with Microsoft Entra: the token URL (the tenant from the module's variable) and scope.
@@ -71,23 +72,6 @@ enum BusinessCentral {
         if !custom.isEmpty { return custom.hasSuffix("/") ? String(custom.dropLast()) : custom }
         let env = trimmed(m.environment).isEmpty ? defaultEnvironment : trimmed(m.environment)
         return saasBase + "/" + trimmed(m.tenant) + "/" + env
-    }
-
-    /// A company name as an OData string key inside a URL path: `'` doubled, then `%`, `/`, `?`, `#` and `\`
-    /// percent-encoded (spaces and the rest are encoded by the sending path, as in any URL).
-    static func companyKey(_ name: String) -> String {
-        var out = ""
-        for ch in name.replacingOccurrences(of: "'", with: "''") {
-            switch ch {
-            case "%": out += "%25"
-            case "/": out += "%2F"
-            case "?": out += "%3F"
-            case "#": out += "%23"
-            case "\\": out += "%5C"
-            default: out.append(ch)
-            }
-        }
-        return out
     }
 
     /// The variables a module's settings give, in their order.
@@ -253,44 +237,19 @@ enum BusinessCentral {
 
 // MARK: - URLs
 
+extension BusinessCentral.Family {
+    /// The base every request of the family starts with, with the module's variable.
+    var base: String { "{{ _.\(BusinessCentral.Var.root) }}/" + path }
+    var label: String {
+        switch self {
+        case .standard(let v): return String(format: L("API estándar (%@)"), v)
+        case .custom(let route): return route
+        case .webServices: return L("Servicios web OData V4")
+        }
+    }
+}
+
 extension BusinessCentral {
-    /// The three URL families of an environment, which are not interchangeable: the standard API (one of its versions,
-    /// `v2.0`), an extension's API (`publisher/group/version`) and the OData V4 web services.
-    enum Family: Hashable, Sendable {
-        case standard(String)
-        case custom(String)
-        case webServices
-
-        /// The path after the root: `api/v2.0`, `api/acme/books/v1.0`, `ODataV4`.
-        var path: String {
-            switch self {
-            case .standard(let v): return "api/" + v
-            case .custom(let route): return "api/" + route
-            case .webServices: return "ODataV4"
-            }
-        }
-        /// The base every request of the family starts with, with the module's variable.
-        var base: String { "{{ _.\(Var.root) }}/" + path }
-        var label: String {
-            switch self {
-            case .standard(let v): return String(format: L("API estándar (%@)"), v)
-            case .custom(let route): return route
-            case .webServices: return L("Servicios web OData V4")
-            }
-        }
-        var isWebServices: Bool { self == .webServices }
-    }
-
-    /// The families the module's routes give: the standard API's versions (routes without a `/`, `v2.0` when none is
-    /// known), the extensions' routes, then the web services.
-    static func families(routes: [String]?) -> [Family] {
-        let list = routes ?? []
-        var versions = list.filter { !$0.contains("/") }
-        if !versions.contains("v2.0") { versions.insert("v2.0", at: 0) }
-        let custom = list.filter { $0.contains("/") }
-        return versions.map { Family.standard($0) } + custom.map { Family.custom($0) } + [.webServices]
-    }
-
     /// A route as `apiRoutes` lists it: `route`, else `publisher/group/version` (a bare version for the standard API).
     static func route(_ v: JSONValue) -> String? {
         if let r = v["route"]?.string, !r.isEmpty { return r }
@@ -308,125 +267,11 @@ extension BusinessCentral {
     static func companyParameter(_ f: Family) -> String {
         f.isWebServices ? "{{ _.\(Var.companyName) }}" : "{{ _.\(Var.companyID) }}"
     }
-
-    /// A key value as OData writes it: GUIDs and numbers bare, text (anything else) in single quotes with `'` doubled.
-    static func formatKey(_ value: String, type: String) -> String {
-        let t = value.trimmingCharacters(in: .whitespaces)
-        if CSDL.isBareKeyType(type) { return t }
-        return "'" + t.replacingOccurrences(of: "'", with: "''") + "'"
-    }
-
-    /// The key segment: `(value)` for one key, `(a=1,b='x')` for several.
-    static func keySegment(_ keys: [(name: String, type: String, value: String)]) -> String {
-        if keys.count == 1 { return "(" + formatKey(keys[0].value, type: keys[0].type) + ")" }
-        return "(" + keys.map { $0.name + "=" + formatKey($0.value, type: $0.type) }.joined(separator: ",") + ")"
-    }
 }
 
 // MARK: - $metadata (CSDL)
 
-/// What the assistant needs from a family's `$metadata` (CSDL XML), read with Foundation's `XMLParser`: entity types
-/// (properties, navigation properties, keys), enum types, actions and the entity container's entity sets and action
-/// imports. Type names are kept qualified (`Namespace.Name`), a schema's alias resolved.
-struct CSDL: Equatable, Sendable {
-    struct Property: Equatable, Sendable { var name: String; var type: String; var computed = false }
-    struct Navigation: Equatable, Sendable { var name: String; var type: String; var containsTarget: Bool }
-    struct EntityType: Equatable, Sendable {
-        var name: String
-        var namespace: String
-        var key: [String] = []
-        var properties: [Property] = []
-        var navigation: [Navigation] = []
-        var qualifiedName: String { namespace + "." + name }
-    }
-    struct Parameter: Equatable, Sendable { var name: String; var type: String }
-    struct Action: Equatable, Sendable {
-        var name: String
-        var namespace: String
-        var isBound: Bool
-        var parameters: [Parameter] = []
-        var returnType: String?
-        var qualifiedName: String { namespace + "." + name }
-    }
-    struct EntitySet: Equatable, Sendable { var name: String; var entityType: String }
-    struct ActionImport: Equatable, Sendable { var name: String; var action: String }
-
-    var entityTypes: [String: EntityType] = [:]
-    var enumTypes: [String: [String]] = [:]
-    var complexTypes: Set<String> = []
-    var actions: [Action] = []
-    var entitySets: [EntitySet] = []
-    var actionImports: [ActionImport] = []
-
-    /// Key types written bare in a URL.
-    static func isBareKeyType(_ type: String) -> Bool {
-        ["Edm.Guid", "Edm.Int16", "Edm.Int32", "Edm.Int64", "Edm.Byte", "Edm.SByte", "Edm.Decimal", "Edm.Double", "Edm.Single"].contains(type)
-    }
-
-    /// `Collection(NS.X)` → `NS.X`.
-    static func elementType(_ t: String) -> String {
-        guard t.hasPrefix("Collection("), t.hasSuffix(")") else { return t }
-        return String(t.dropFirst("Collection(".count).dropLast())
-    }
-
-    func entityType(_ name: String) -> EntityType? { entityTypes[CSDL.elementType(name)] }
-
-    /// Something the assistant can address: an entity set, or (web services) one of the company's pages and queries.
-    struct Target: Hashable, Sendable {
-        /// The URL segment.
-        var name: String
-        /// Its entity type, qualified.
-        var type: String
-        /// Under the company segment (every target but the APIs' own `companies`).
-        var scoped: Bool
-    }
-
-    // Built once after alias resolution. Keep the first overload and preserve declaration order.
-    private var byAction: [String: Int] = [:]
-    private var bindings: [String: [Action]] = [:]
-    private var apiTargets: [Target] = []
-    private var webTargets: [Target] = []
-    private var bySet: [String: Int] = [:]
-
-    fileprivate mutating func indexCatalog() {
-        for (i, action) in actions.enumerated() {
-            if byAction[action.qualifiedName] == nil { byAction[action.qualifiedName] = i }
-            if action.isBound, let arg = action.parameters.first {
-                bindings[CSDL.elementType(arg.type), default: []].append(action)
-            }
-        }
-        for (i, set) in entitySets.enumerated() where bySet[set.name] == nil { bySet[set.name] = i }
-        apiTargets = makeTargets(webServices: false)
-        webTargets = makeTargets(webServices: true)
-    }
-
-    func entitySet(_ name: String) -> EntitySet? { bySet[name].map { entitySets[$0] } }
-
-    /// The targets of a family: the APIs' entity sets (all under the company but `companies` itself); in the web
-    /// services, the containment navigation properties of the `Company` entity set's type (the published pages and
-    /// queries), or, without one, the entity sets but `Company`.
-    func targets(webServices: Bool) -> [Target] {
-        webServices ? webTargets : apiTargets
-    }
-
-    private func makeTargets(webServices: Bool) -> [Target] {
-        if webServices, let company = entitySets.first(where: { $0.name == "Company" }), let t = entityType(company.entityType) {
-            return t.navigation.filter(\.containsTarget).map { Target(name: $0.name, type: CSDL.elementType($0.type), scoped: true) }
-        }
-        return entitySets.filter { !(webServices && $0.name == "Company") }
-            .map { Target(name: $0.name, type: $0.entityType, scoped: webServices || $0.name != "companies") }
-    }
-
-    /// Actions bound to an entity type (or to a collection of it).
-    func boundActions(_ type: String) -> [Action] {
-        bindings[type] ?? []
-    }
-
-    /// Whether the action is bound to a collection (called without a key).
-    static func bindsCollection(_ a: Action) -> Bool { a.parameters.first?.type.hasPrefix("Collection(") == true }
-
-    func action(_ qualified: String) -> Action? { byAction[qualified].map { actions[$0] } }
-
+extension CSDL {
     /// A typed placeholder for a value of `type` in a JSON body.
     func placeholder(_ type: String) -> JSONValue {
         if type.hasPrefix("Collection(") { return .array([]) }
@@ -445,173 +290,6 @@ struct CSDL: Equatable, Sendable {
             if complexTypes.contains(type) { return .object([]) }
             return .string("")
         }
-    }
-
-    /// The properties a body may carry: not computed nor read only, not a stream, and not a GUID key (the system id the
-    /// server gives).
-    func writable(_ t: EntityType) -> [Property] {
-        t.properties.filter { p in
-            !p.computed && p.type != "Edm.Stream" && !(t.key.contains(p.name) && p.type == "Edm.Guid")
-        }
-    }
-
-    // MARK: parsing
-
-    static func parse(_ data: Data) -> CSDL? {
-        let reader = CSDLReader()
-        let parser = XMLParser(data: data)
-        parser.shouldResolveExternalEntities = false
-        parser.shouldProcessNamespaces = false
-        parser.delegate = reader
-        guard parser.parse(), reader.sawSchema else { return nil }
-        return reader.result()
-    }
-}
-
-/// The `XMLParser` delegate behind `CSDL.parse`: one pass, element by element (prefixes dropped: `edmx:Edmx` → `Edmx`).
-private final class CSDLReader: NSObject, XMLParserDelegate {
-    var sawSchema = false
-    private var namespace = ""
-    private var aliases: [String: String] = [:]
-    private var types: [CSDL.EntityType] = []
-    private var enums: [(String, [String])] = []
-    private var complex: [String] = []
-    private var actions: [CSDL.Action] = []
-    private var sets: [CSDL.EntitySet] = []
-    private var imports: [CSDL.ActionImport] = []
-    private var stack: [String] = []
-    private var annotationTerm: String?
-    private var text = ""
-
-    private static func local(_ name: String) -> String {
-        guard let colon = name.lastIndex(of: ":") else { return name }
-        return String(name[name.index(after: colon)...])
-    }
-
-    func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?,
-                attributes a: [String: String] = [:]) {
-        let el = Self.local(elementName)
-        let parent = stack.last ?? ""
-        stack.append(el)
-        text = ""
-        switch el {
-        case "Schema":
-            sawSchema = true
-            namespace = a["Namespace"] ?? ""
-            if let alias = a["Alias"], !alias.isEmpty { aliases[alias] = namespace }
-        case "EntityType":
-            types.append(CSDL.EntityType(name: a["Name"] ?? "", namespace: namespace))
-        case "ComplexType":
-            complex.append(namespace + "." + (a["Name"] ?? ""))
-        case "EnumType":
-            enums.append((namespace + "." + (a["Name"] ?? ""), []))
-        case "Member" where parent == "EnumType":
-            if !enums.isEmpty { enums[enums.count - 1].1.append(a["Name"] ?? "") }
-        case "PropertyRef" where stack.dropLast().last == "Key":
-            if !types.isEmpty { types[types.count - 1].key.append(a["Name"] ?? "") }
-        case "Property" where parent == "EntityType":
-            if !types.isEmpty { types[types.count - 1].properties.append(CSDL.Property(name: a["Name"] ?? "", type: a["Type"] ?? "Edm.String")) }
-        case "NavigationProperty" where parent == "EntityType":
-            let nav = CSDL.Navigation(name: a["Name"] ?? "", type: a["Type"] ?? "", containsTarget: a["ContainsTarget"]?.lowercased() == "true")
-            if !types.isEmpty { types[types.count - 1].navigation.append(nav) }
-        case "Action":
-            actions.append(CSDL.Action(name: a["Name"] ?? "", namespace: namespace, isBound: a["IsBound"]?.lowercased() == "true"))
-        case "Parameter" where parent == "Action":
-            if !actions.isEmpty { actions[actions.count - 1].parameters.append(CSDL.Parameter(name: a["Name"] ?? "", type: a["Type"] ?? "")) }
-        case "ReturnType" where parent == "Action":
-            if !actions.isEmpty { actions[actions.count - 1].returnType = a["Type"] }
-        case "EntitySet" where parent == "EntityContainer":
-            sets.append(CSDL.EntitySet(name: a["Name"] ?? "", entityType: a["EntityType"] ?? ""))
-        case "ActionImport" where parent == "EntityContainer":
-            imports.append(CSDL.ActionImport(name: a["Name"] ?? "", action: a["Action"] ?? ""))
-        case "Annotation" where parent == "Property" && stack.dropLast(2).last == "EntityType":
-            let term = a["Term"] ?? ""
-            annotationTerm = term
-            if readOnly(term: term, bool: a["Bool"], member: a["EnumMember"]) { markComputed() }
-        default:
-            break
-        }
-    }
-
-    func parser(_ parser: XMLParser, foundCharacters string: String) { text += string }
-
-    func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
-        let el = Self.local(elementName)
-        // `<Annotation Term="…Permissions"><EnumMember>…/Read</EnumMember></Annotation>`
-        if el == "EnumMember", let term = annotationTerm, readOnly(term: term, bool: nil, member: text) { markComputed() }
-        if el == "Annotation" { annotationTerm = nil }
-        if !stack.isEmpty { stack.removeLast() }
-        text = ""
-    }
-
-    /// `Core.Computed` (true, or with no value), or `Core.Permissions` that only reads.
-    private func readOnly(term: String, bool: String?, member: String?) -> Bool {
-        if term.hasSuffix("Computed") { return bool?.lowercased() != "false" }
-        if term.hasSuffix("Permissions"), let m = member?.trimmingCharacters(in: .whitespacesAndNewlines), !m.isEmpty {
-            return m.hasSuffix("/Read") || m.hasSuffix("Permission'Read'") || m == "Read"
-        }
-        return false
-    }
-
-    private func markComputed() {
-        guard !types.isEmpty, !types[types.count - 1].properties.isEmpty else { return }
-        let t = types.count - 1
-        types[t].properties[types[t].properties.count - 1].computed = true
-    }
-
-    /// `Alias.Name` → `Namespace.Name`, also inside `Collection(…)`.
-    private func resolve(_ name: String) -> String {
-        guard name.hasPrefix("Collection(") else { return resolveName(name) }
-        let element = CSDL.elementType(name)
-        if element != name { return "Collection(" + resolveName(element) + ")" }
-        return resolveName(name)
-    }
-
-    private func resolveName(_ name: String) -> String {
-        guard !aliases.isEmpty, let dot = name.lastIndex(of: ".") else { return name }
-        let prefix = String(name[..<dot])
-        guard let ns = aliases[prefix] else { return name }
-        return ns + name[dot...]
-    }
-
-    // A collection holds one non-collection type. Never recurse on untrusted type expressions.
-    private func validType(_ name: String) -> Bool {
-        let element = CSDL.elementType(name)
-        return !element.isEmpty && !element.utf8.contains(where: { $0 == 40 || $0 == 41 })
-    }
-
-    func result() -> CSDL? {
-        var c = CSDL()
-        for var t in types {
-            guard !t.name.isEmpty, c.entityTypes[t.qualifiedName] == nil else { return nil }
-            var fields = Set<String>()
-            for p in t.properties {
-                guard !p.name.isEmpty, fields.insert(p.name).inserted, validType(p.type) else { return nil }
-            }
-            for n in t.navigation {
-                guard !n.name.isEmpty, fields.insert(n.name).inserted, validType(n.type) else { return nil }
-            }
-            t.properties = t.properties.map { CSDL.Property(name: $0.name, type: resolve($0.type), computed: $0.computed) }
-            t.navigation = t.navigation.map { CSDL.Navigation(name: $0.name, type: resolve($0.type), containsTarget: $0.containsTarget) }
-            c.entityTypes[t.qualifiedName] = t
-        }
-        for (name, members) in enums { c.enumTypes[name] = members }
-        c.complexTypes = Set(complex)
-        for action in actions {
-            guard !action.name.isEmpty, action.parameters.allSatisfy({ validType($0.type) }),
-                  action.returnType.map(validType) ?? true else { return nil }
-        }
-        guard sets.allSatisfy({ !$0.name.isEmpty && validType($0.entityType) }) else { return nil }
-        c.actions = actions.map { a in
-            var out = a
-            out.parameters = a.parameters.map { CSDL.Parameter(name: $0.name, type: resolve($0.type)) }
-            out.returnType = a.returnType.map(resolve)
-            return out
-        }
-        c.entitySets = sets.map { CSDL.EntitySet(name: $0.name, entityType: resolve($0.entityType)) }
-        c.actionImports = imports.map { CSDL.ActionImport(name: $0.name, action: resolve($0.action)) }
-        c.indexCatalog()
-        return c
     }
 }
 

@@ -2,6 +2,13 @@
 
 What changed in each version of Vola. The section of the version being built is published as the notes of its release.
 
+## 1.6.7
+
+- **Follow the paging.** An OData answer with more pages (Business Central, Microsoft Graph: `@odata.nextLink`) shows "Next page", which reads the next one into the history, and "All pages", which follows every link to the end and joins all the rows into one answer. Microsoft discourages paging with `$skip` and `$top`; the server's own links are followed instead, only to the request's own server. Business Central's company and route discovery follows the same rules, now shared with Falciot Niu.
+- Faster with large Business Central catalogues: entity sets, actions and the actions bound to an entity are looked up by name instead of searched through, and environments with many variables merge faster.
+- Sturdier against broken answers: a `$metadata` with repeated or malformed names, an OData page with a wrong count or next link, an unfinished JSONPath and impossible dates are refused instead of read half-way.
+- Date reading and the date card, and Business Central's API families and `$metadata` reader, now come from falciot-core, the package Vola shares with Falciot Niu. Nothing changes in what they do.
+
 ## 1.6.6
 
 - **The whole response history is kept.** Every response of a request's history (20 by default) is kept on disk, each one whole, and comes back when Vola opens again (until now only the last one did, cut at 5 MB). A History page in Settings sets the most it may take (1 GB by default, the oldest responses going first; 0 = no limit), how many days a response is kept (no limit by default) and the folder it lives in, shows how much it takes now, and clears it all. The history menu shows each response's size.
