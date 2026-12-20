@@ -127,9 +127,10 @@ struct SidebarToggleItem: ToolbarContent {
             Button { columns = hidden ? .all : .detailOnly } label: {
                 Image(systemName: "sidebar.left")
             }
-            .buttonStyle(.borderless).foregroundStyle(.secondary)
-            .help(L("Mostrar u ocultar la barra lateral") + " (⌃⌘S)")
-            .accessibilityLabel(L("Mostrar u ocultar la barra lateral"))
+            // The app's own bare glyph, as Falciot Niu's: a `.borderless` button in the title bar is given the system's
+            // glass circle in a key window, drawn past the top of the window (cut off there).
+            .buttonStyle(SecondaryButtonStyle())
+            .iconControl(L("Mostrar u ocultar la barra lateral"), help: L("Mostrar u ocultar la barra lateral") + " (⌃⌘S)")
             // In the sidebar, as far from the panel's right edge as from its top (12 pt).
             .padding(.trailing, hidden ? 0 : 4)
         }
