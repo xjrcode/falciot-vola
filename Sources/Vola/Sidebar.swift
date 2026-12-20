@@ -181,7 +181,7 @@ struct SidebarList: View {
                 // app's chevron; what is open lives in the model (`expandedFolders`). No DisclosureGroup, OutlineGroup,
                 // Section(isExpanded:) or List(children:): see `SidebarDensity.indentStep` and MECHANICS.md.
                 ForEach(outlineRows) { r in
-                    SidebarItemRow(id: r.node.id, name: r.node.name, kind: r.node.kind)
+                    SidebarItemRow(id: r.node.id, name: r.node.name, kind: r.node.kind, assistant: { moduleAssistant(r.node) })
                         .sidebarIndent(level: r.level, disclosure: r.open.map { open in
                             SidebarDisclosureState(open: open, toggle: { model.setExpanded(r.id, !open) })
                         })
@@ -190,6 +190,16 @@ struct SidebarList: View {
                         .tag(Selection.item(r.id))
                 }
             }
+        }
+    }
+
+    /// The magic wand of a module's row: the Business Central assistant, which makes a request in the module; or the
+    /// GraphQL assistant, whose operation becomes a new request of the module once it is done.
+    private func moduleAssistant(_ node: TreeNode) {
+        switch node.kind {
+        case .businessCentral: sheet = .bcAssistant(node.id)
+        case .module: sheet = .gqlAssistant(node.id)
+        default: break
         }
     }
 
@@ -505,6 +515,9 @@ struct SidebarItemRow: View {
     let id: String
     let name: String
     let kind: TreeNode.Kind
+    /// The module's assistant (the magic wand of a GraphQL or Business Central module's row).
+    var assistant: () -> Void = {}
+    @State private var hovered = false
 
     var body: some View {
         switch kind {
@@ -517,15 +530,58 @@ struct SidebarItemRow: View {
         case .folder:
             Label { Text(name) } icon: { SidebarSymbolIcon(.folder).sidebarRowIcon() }
         case .module:
-            Label { Text(name) } icon: { SidebarSymbolIcon(.graphQLModule).sidebarRowIcon() }
-                .help("Módulo GraphQL")
+            HStack(spacing: 2) {
+                Label { Text(name).lineLimit(1) } icon: { SidebarSymbolIcon(.graphQLModule).sidebarRowIcon() }
+                    .help("Módulo GraphQL")
+                Spacer(minLength: 0)
+                moduleButtons(new: L("Nueva operación GraphQL en el módulo"),
+                              assistant: L("Asistente GraphQL: crea una operación en el módulo"))
+            }
+            .onHover { hovered = $0 }
         case .businessCentral:
-            Label { Text(name) } icon: { SidebarSymbolIcon(.businessCentralModule).sidebarRowIcon() }
-                .help("Módulo Business Central")
+            HStack(spacing: 2) {
+                Label { Text(name).lineLimit(1) } icon: { SidebarSymbolIcon(.businessCentralModule).sidebarRowIcon() }
+                    .help("Módulo Business Central")
+                Spacer(minLength: 0)
+                moduleButtons(new: L("Nueva petición en el módulo"),
+                              assistant: L("Asistente Business Central: crea una petición en el módulo"))
+            }
+            .onHover { hovered = $0 }
         case .other:
             Label { Text(name) } icon: { SidebarSymbolIcon(.other) }.foregroundStyle(.secondary)
                 .help("gRPC / WebSocket: se conserva en el archivo, no se puede enviar desde aquí")
         }
+    }
+}
+
+extension SidebarItemRow {
+    /// "+" (a new request in the module, as "New Request Here") and the magic wand (its assistant), shown while the
+    /// pointer is on the row or the row is selected; the context menu has both too.
+    @ViewBuilder
+    func moduleButtons(new: String, assistant assistantTitle: String) -> some View {
+        if hovered || model.selection == .item(id) {
+            HStack(spacing: 0) {
+                rowButton("plus", title: new) {
+                    if let d = model.doc(containing: id) { model.addRequest(in: d.id, parent: id) }
+                }
+                .accessibilityIdentifier("module-new-request")
+                rowButton("wand.and.stars", title: assistantTitle, action: assistant)
+                    .accessibilityIdentifier("module-assistant")
+            }
+        }
+    }
+
+    private func rowButton(_ symbol: String, title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .medium))
+                .frame(width: 20, height: 18)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .foregroundStyle(.secondary)
+        .help(title)
+        .accessibilityLabel(title)
     }
 }
 

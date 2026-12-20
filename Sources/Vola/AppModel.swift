@@ -776,9 +776,10 @@ final class AppModel: ResponseProvider {
         Num(((items.map { $0.sortKey }.min() ?? 0) - 100).rounded())
     }
 
-    /// parent: a folder id, or nil for the collection root.
-    func addRequest(in collectionID: String, parent: String?) {
-        guard let d = docs.first(where: { $0.id == collectionID }) else { return }
+    /// parent: a folder id, or nil for the collection root. Returns the new request's id.
+    @discardableResult
+    func addRequest(in collectionID: String, parent: String?) -> String? {
+        guard let d = docs.first(where: { $0.id == collectionID }) else { return nil }
         var r = Request()
         r.name = L("Nueva petición")
         r.authentication = .object([])
@@ -794,6 +795,7 @@ final class AppModel: ResponseProvider {
         changed(d)
         selectedCollectionID = collectionID
         selection = .item(r.id)
+        return r.id
     }
 
     /// Adds a ready-made request (MCP `create_request`) without moving the user's selection.

@@ -833,6 +833,12 @@
 "Actualizar %@" = "Update %@";
 "Asistente Business Central" = "Business Central Assistant";
 "Asistente Business Central…" = "Business Central Assistant…";
+"Nueva operación GraphQL en el módulo" = "New GraphQL Operation in the Module";
+"Asistente GraphQL: crea una operación en el módulo" = "GraphQL Assistant: makes an operation in the module";
+"Nueva petición en el módulo" = "New Request in the Module";
+"Asistente Business Central: crea una petición en el módulo" = "Business Central Assistant: makes a request in the module";
+"El módulo no tiene URL: escríbela en su página para poder leer el esquema." = "The module has no URL: write it on its page so its schema can be read.";
+"Cargando el esquema…" = "Loading the schema…";
 "Avanzado" = "Advanced";
 "Cabecera Data-Access-Intent: ReadOnly" = "Data-Access-Intent: ReadOnly header";
 "Campos ($select; sin marcar: todos)" = "Fields ($select; none ticked: all)";

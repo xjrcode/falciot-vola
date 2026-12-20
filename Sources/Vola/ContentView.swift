@@ -77,6 +77,8 @@ enum SheetKind: Identifiable {
     case renameGroup(String)
     /// The Business Central assistant, opened from a folder of a module (its id).
     case bcAssistant(String)
+    /// The GraphQL assistant of a module (its id): what it builds becomes a new operation of the module.
+    case gqlAssistant(String)
     var id: String {
         switch self {
         case .rename(let i, _): return "rename-\(i)"
@@ -91,6 +93,7 @@ enum SheetKind: Identifiable {
         case .newGroup(let i): return "new-group-\(i)"
         case .renameGroup(let g): return "rename-group-\(g)"
         case .bcAssistant(let f): return "bc-assistant-\(f)"
+        case .gqlAssistant(let m): return "gql-assistant-\(m)"
         }
     }
 }
@@ -427,6 +430,8 @@ struct ContentView: View {
             BulkEditSheet(targets: model.bulkTargets(items)) { sheet = nil }.environment(model)
         case .bcAssistant(let folderID):
             BCAssistant(folderID: folderID) { sheet = nil }.environment(model)
+        case .gqlAssistant(let moduleID):
+            ModuleGQLAssistant(moduleID: moduleID) { sheet = nil }.environment(model)
         case .importer:
             ImportAssistant { action in
                 sheet = nil

@@ -464,6 +464,23 @@ enum SelfTestBusinessCentral {
         m.addRequest(in: d.id, parent: "fld_bcsub0001")
         let r = m.selectedRequestID.flatMap { m.request($0) }
         check(r?.url == "{{ _.bc_root }}/" && r?.method == "GET", "business central: a new request inside a module starts at its root")
+        // The magic wand of a GraphQL module: what the assistant builds becomes a new operation of the module, named after it.
+        let gql = m.addGraphQLModule(in: d.id, parent: nil) ?? ""
+        m.updateFolder(gql) { $0.module?.url = "https://example.test/graphql" }
+        let made2 = m.addGraphQLOperation(module: gql, GQLBuilder.Output(query: "query { shop { name } }", variables: .object([])))
+        let op = made2.flatMap { m.request($0) }
+        let body = op?.body?.text.flatMap { try? OrderedJSON.parse($0) }
+        check(op?.name == "shop" && op?.method == "POST" && op?.url == "https://example.test/graphql"
+              && body?["query"]?.string == "query { shop { name } }" && m.selection == .item(made2 ?? "")
+              && (d.file.collection ?? []).ancestors(of: made2 ?? "")?.last?.id == gql,
+              "graphql module wand: the assistant's operation is added to the module, named after it, and opened")
+        check(m.addGraphQLOperation(module: gql, GQLBuilder.Output(query: "", variables: .object([]))) == nil
+              && m.addGraphQLOperation(module: "fld_bcmodule01", GQLBuilder.Output(query: "{ a }", variables: .object([]))) == nil,
+              "graphql module wand: nothing ticked, or a module that is not GraphQL, adds nothing")
+        check(GQLOperationName.of("query Orders($n: Int) { orders(first: $n) { id } }") == "Orders"
+              && GQLOperationName.of("mutation { productUpdate(input: {}) { product { id } } }") == "productUpdate"
+              && GQLOperationName.of("{ a: orders { id } }") == "a" && GQLOperationName.of("  ") == nil,
+              "graphql module wand: the operation's name, else its first field")
         // A setting changed on the module reaches what its requests send.
         m.updateFolder("fld_bcmodule01") { $0.module?.companyId = outletID }
         check(m.folder("fld_bcmodule01")?.environment?["bc_company_id"]?.string == outletID,
