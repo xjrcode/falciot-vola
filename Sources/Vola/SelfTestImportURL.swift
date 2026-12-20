@@ -37,6 +37,11 @@ enum SelfTestImportURL {
         let nest = URL(string: "https://api.example.test/shop/api/docs-json")!
         check(baseURL(head + #""servers":[],"# + paths.replacingOccurrences(of: "/items", with: "/api/v1/items") + "}", nest)
               == "https://api.example.test/shop", "import URL: NestJS keeps the gateway prefix once")
+        let mixed = head + #""servers":[],"paths":{"/health":{"get":{"responses":{"200":{"description":"ok"}}}},"/api/v1/items":{"get":{"responses":{"200":{"description":"ok"}}}}}}"#
+        check(baseURL(mixed, nest) == "https://api.example.test/shop",
+              "import URL: NestJS keeps the gateway prefix with a route outside /api too (\(baseURL(mixed, nest)))")
+        check(baseURL(head + #""servers":[],"# + paths + "}", from) == "https://api.example.test",
+              "import URL: an empty server list uses the address's root (\(baseURL(head + #""servers":[],"# + paths + "}", from)))")
         let swagger = #"{"swagger":"2.0","info":{"title":"Shop","version":"1"},"basePath":"/v1","# + paths + "}"
         check(baseURL(swagger, from) == "https://api.example.test/v1", "import URL: Swagger 2 without a host uses the address's (\(baseURL(swagger, from)))")
 

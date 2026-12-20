@@ -19,6 +19,14 @@ import SwiftUI
 enum SourceSync {
     static func key(_ r: Request) -> String { r.method.uppercased() + " " + r.url }
 
+    /// The base environment's base_url is missing or empty, and no sub-environment gives one: the only value an
+    /// update may set, since nobody chose it.
+    static func emptyBaseURL(_ c: CollectionFile) -> Bool {
+        let base = c.environments?.data?["base_url"]?.string ?? ""
+        let subs = (c.environments?.subEnvironments ?? []).compactMap { $0.data?["base_url"]?.string }.filter { !$0.isEmpty }
+        return base.isEmpty && subs.isEmpty
+    }
+
     /// A request of the document to add, and the root folder the importer put it in (nil: the root).
     struct Addition: Equatable {
         var request: Request
@@ -234,11 +242,20 @@ extension AppModel {
         }
         // Compared with the collection as it is now, not as it was when the download started.
         let diff = SourceSync.diff(stored: d.file.collection ?? [], remembered: d.file.source?.operations, fresh: fresh.collection ?? [])
+        // A base_url left empty (an import that could not tell where the API is) takes the document's server.
+        let server = SourceSync.emptyBaseURL(d.file) ? fresh.environments?.data?["base_url"]?.string.flatMap { $0.isEmpty ? nil : $0 } : nil
         updateCollection(id) { c in
             var items = c.collection ?? []
             SourceSync.insert(diff.added, into: &items)
             c.collection = items
             c.source?.operations = diff.operations
+            if let server {
+                var env = c.environments ?? Environments()
+                var data = env.data ?? .object([])
+                data["base_url"] = .string(server)
+                env.data = data
+                c.environments = env
+            }
             // A new GraphQL request goes into a GraphQL module, as on import (GraphQLModules.swift).
             Modules.convert(&c, foldersBecomeModules: false)
         }
@@ -248,6 +265,9 @@ extension AppModel {
         if !diff.added.isEmpty {
             msg = String(format: L("«%@», desde su URL: %d petición(es) nueva(s): %@."), name, diff.added.count,
                          SourceSync.summary(diff.added.map(\.request.name)))
+        }
+        if let server {
+            msg += (msg.isEmpty ? "" : " ") + String(format: L("«%@»: base_url estaba vacía; ahora es %@."), name, server)
         }
         if !diff.gone.isEmpty {
             // Kept once in this run: not asked again for the same requests (a new one gone asks again, for all).

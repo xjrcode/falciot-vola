@@ -9,9 +9,14 @@ struct TabStrip: View {
 
     var body: some View {
         let tabs = model.openTabs.filter { model.exists($0) }
+        // With requests of more than one collection open, each says which it is from, after its name.
+        let collections = Set(tabs.compactMap { t -> String? in
+            if case .item(let id) = t { return model.doc(containing: id)?.id }
+            return nil
+        })
         WorkspaceTabs(tabs, id: \.self, selection: model.selection,
                       addLabel: L("Petición rápida") + " (⌘T)", add: { model.newQuick() }) { tab in
-            TabChip(tab: tab, vertical: false)
+            TabChip(tab: tab, vertical: false, showsCollection: collections.count > 1)
         }
     }
 }
@@ -81,6 +86,7 @@ struct TabChip: View {
     @Environment(AppModel.self) var model
     let tab: Selection
     let vertical: Bool
+    var showsCollection = false
     @State private var hovering = false
 
     var body: some View {
@@ -110,7 +116,7 @@ struct TabChip: View {
             } else {
                 // The method (or the tab's symbol) before the title, as in the vertical column: requests with the same
                 // name but another method stay apart.
-                WorkspaceTabLabel(model.tabTitle(tab), active: active, preview: preview,
+                WorkspaceTabLabel(model.tabTitle(tab), detail: collectionName, active: active, preview: preview,
                                   closeLabel: L("Cerrar pestaña"), close: { model.closeTab(tab) }) { icon }
             }
         }
@@ -131,6 +137,12 @@ struct TabChip: View {
             }
             .pickerStyle(.inline)
         }
+    }
+
+    /// The collection of a request or folder tab, when the strip shows it.
+    private var collectionName: String? {
+        guard showsCollection, case .item(let id) = tab else { return nil }
+        return model.doc(containing: id)?.file.displayName
     }
 
     @ViewBuilder

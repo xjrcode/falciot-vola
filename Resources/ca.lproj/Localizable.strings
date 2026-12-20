@@ -791,6 +791,7 @@
 "y %d más" = "i %d més";
 "«%@», desde su URL: %d petición(es) nueva(s): %@." = "«%@», des de la seva URL: %d petició(ons) nova(es): %@.";
 "«%@» está al día con su URL." = "«%@» està al dia amb la seva URL.";
+"«%@»: base_url estaba vacía; ahora es %@." = "«%@»: base_url era buida; ara és %@.";
 "No se pudo actualizar «%@» desde su URL: %@" = "No s'ha pogut actualitzar «%@» des de la seva URL: %@";
 "%d petición(es) que ya no están en el documento se conservan." = "Es conserven %d petició(ons) que ja no són al document.";
 "%d petición(es) de «%@» ya no están en el documento de su URL" = "%d petició(ons) de «%@» ja no són al document de la seva URL";

@@ -190,6 +190,15 @@ enum SelfTestSourceSync {
         // The same operation twice in a document is one.
         let twice = SourceSync.diff(stored: [], remembered: [], fresh: [.request(req("GET", "/a", "A")), .request(req("GET", "/a", "A again"))])
         check(twice.added.count == 1 && twice.operations.count == 1, "source diff: an operation that appears twice is added once")
+        // base_url: an update fills it only when nobody gave it a value (base environment and sub-environments).
+        var unset = CollectionFile()
+        unset.environments = Environments(data: .object([KeyVal(key: "base_url", value: .string(""))]))
+        var chosen = unset
+        chosen.environments?.data?["base_url"] = .string("https://api.example.test")
+        var inSub = unset
+        inSub.environments?.subEnvironments = [SubEnvironment(name: "Prod", data: .object([KeyVal(key: "base_url", value: .string("https://api.example.test"))]))]
+        check(SourceSync.emptyBaseURL(unset) && SourceSync.emptyBaseURL(CollectionFile()) && !SourceSync.emptyBaseURL(chosen) && !SourceSync.emptyBaseURL(inSub),
+              "source update: base_url is filled only when it is empty everywhere")
 
         // The sheet's name: typed (trimmed) names the collection; blank leaves the document's title. Only an OpenAPI
         // document follows its address.

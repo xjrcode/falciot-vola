@@ -7,7 +7,8 @@ What changed in each version of Vola. The section of the version being built is 
 - **New tabs.** Horizontal tabs share the width equally until they need to scroll, with the method before each title, the close button on hover and a "+" for a Quick Request that never scrolls away. Falciot Niu has the same tabs.
 - **A clearer outline in the sidebar.** A collection's requests and folders sit under it, one level in from the collection's row, as a folder's do, instead of beside it, and each level is further in than before, so a request's name starts clearly right of its folder's.
 - **New Collection from Swagger.** The sidebar's "+" menu, the collection picker and the File menu create a collection from a Swagger or OpenAPI address directly, besides Import Collections.
-- The Swagger and OpenAPI reading is now shared with Falciot Niu (falciot-core 0.3.0). A NestJS document served below a gateway's prefix (`…/api/docs-json` with no servers) keeps that prefix in `base_url`.
+- The Swagger and OpenAPI reading is now shared with Falciot Niu (falciot-core 0.3.0). A NestJS document served below a gateway's prefix (`…/api/docs-json` with no servers) keeps that prefix in `base_url`, also when some routes are outside `/api`, and a document with an empty server list uses its address's root instead of leaving `base_url` empty. Updating a collection from its URL fills a `base_url` that was left empty.
+- **Tabs say which collection they are from** when requests of more than one collection are open, in a quieter text after the name.
 
 ## 1.6.7
 
