@@ -127,9 +127,11 @@ struct ContentView: View {
                         .modifier(SidebarSurface(floating: model.settings.liquidGlass, translucent: model.settings.translucentSidebar))
                         // The column's part of the title bar (beside the traffic lights) is top band (TitleBarDoubleClick).
                         .background { TitleBarArea(titleBarOnly: true).ignoresSafeArea() }
-                        .toolbar(removing: model.settings.liquidGlass ? .sidebarToggle : nil)
+                        // The sidebar toggle is always the app's own (SidebarToggleItem): the system's 36 pt glass
+                        // circle does not fit the hidden title bar's band and was cut off at the top of the window.
+                        .toolbar(removing: .sidebarToggle)
                         .toolbar {
-                            if model.settings.liquidGlass && columns != .detailOnly {
+                            if columns != .detailOnly {
                                 // At the column's right edge. Without the spacer the column also opens only as wide
                                 // as the window buttons and this item, under its own minimum.
                                 ToolbarSpacer(.flexible)
@@ -191,7 +193,7 @@ struct ContentView: View {
                         }
                     }
                     .toolbar {
-                        if model.settings.liquidGlass && columns == .detailOnly {
+                        if columns == .detailOnly {
                             SidebarToggleItem(placement: .navigation, columns: $columns)
                         }
                     }

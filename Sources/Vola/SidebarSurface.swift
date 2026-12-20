@@ -116,8 +116,9 @@ struct SidebarDividerCover: View {
     }
 }
 
-/// The sidebar toggle with Glass panels on, instead of the system's: a bare glyph, as the sidebar's other icons. The
-/// system's is a 36 pt glass circle whose place cannot be set, and it comes out 2 pt from the panel's edge.
+/// The sidebar toggle, instead of the system's: a bare glyph, as the sidebar's other icons. The system's is a 36 pt
+/// glass circle whose place cannot be set: with Glass panels on it came out 2 pt from the panel's edge, and with them
+/// off it did not fit the hidden title bar's band and was cut off at the top of the window.
 struct SidebarToggleItem: ToolbarContent {
     let placement: ToolbarItemPlacement
     @Binding var columns: NavigationSplitViewVisibility
