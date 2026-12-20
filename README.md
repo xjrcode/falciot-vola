@@ -21,7 +21,8 @@ choose, and keeps them up to date by itself: no account, no cloud, no telemetry.
 
 An API changes; your client should notice. Vola reads the source again instead of trusting a copy made months ago.
 
-- **OpenAPI and Swagger.** Import a specification from its URL and the collection remembers where it came from. Each
+- **OpenAPI and Swagger.** Import a specification from its URL (File › Import, or New Collection from Swagger in the
+  sidebar's "+" menu) and the collection remembers where it came from. Each
   time you open it, the document is downloaded again in the background: new endpoints are added, your own changes are
   never touched, and endpoints that were removed are listed so you decide what to do with them.
 - **GraphQL schemas.** A module fetches its schema in the background the first time you open it, so completion and
