@@ -617,7 +617,8 @@ final class SidebarCache {
         }
         if let k = rowsKey, k.tree == key, k.expanded == expanded { return rowsValue }
         let open = Set(expanded)
-        rowsValue = SidebarOutlineRow.rows(tree, isOpen: { open.contains($0) })
+        // The collection's row is level 1 and what it holds is under it, as a folder's rows are under the folder.
+        rowsValue = SidebarOutlineRow.rows(tree, level: 2, isOpen: { open.contains($0) })
         rowsKey = (key, expanded)
         return rowsValue
     }

@@ -76,7 +76,7 @@ enum SidebarDensity: String, CaseIterable, Sendable {
     /// Every density draws the outline itself: every row is a row of the list (the list knows of no nesting, so the
     /// outline under it has nothing it could open or close by itself), indented by its level (`indentStep` a level),
     /// with its own chevron in a slot just before its icon (`chevronSlot` wide, empty for a row with nothing to fold,
-    /// so the icons of a level line up). The header row is level 0; the collection and what is at its root level 1,
+    /// so the icons of a level line up). The header row is level 0, the collection level 1, what is at its root level 2,
     /// what a folder holds one more. Comfortable and Cosy: 12.5 pt a level, the chevron 1.5 pt before the icon, the
     /// header without a chevron slot. Compact: 10 pt a level, the chevron 3 pt before the icon.
     var indentStep: CGFloat { plain ? 10 : 12.5 }
