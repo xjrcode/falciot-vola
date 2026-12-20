@@ -477,6 +477,21 @@ enum SelfTestBusinessCentral {
         check(m.addGraphQLOperation(module: gql, GQLBuilder.Output(query: "", variables: .object([]))) == nil
               && m.addGraphQLOperation(module: "fld_bcmodule01", GQLBuilder.Output(query: "{ a }", variables: .object([]))) == nil,
               "graphql module wand: nothing ticked, or a module that is not GraphQL, adds nothing")
+        // Deleting the request just made (its tab is active) keeps the sidebar on this collection, on the folder it was
+        // in, even with a tab of another collection beside it (that tab used to take over, collection and all).
+        let otherDoc = CollectionDoc(file: CollectionFile(), url: URL(fileURLWithPath: "/dev/null"))
+        m.docs.append(otherDoc)
+        let elsewhere = m.addRequest(in: otherDoc.id, parent: nil) ?? ""
+        let fresh = m.addRequest(in: d.id, parent: "fld_bcmodule01") ?? ""
+        m.delete(fresh)
+        check(otherDoc.id != d.id && m.selectedCollectionID == d.id && m.selection == .item("fld_bcmodule01")
+              && !m.openTabs.contains(.item(fresh)) && m.openTabs.contains(.item(elsewhere)),
+              "delete: removing the active request stays in its collection, on its folder, and leaves other tabs open")
+        let inner = m.addRequest(in: d.id, parent: "fld_bcsub0001") ?? ""
+        m.delete("fld_bcsub0001")
+        check(m.selectedCollectionID == d.id && m.selection == .item("fld_bcmodule01")
+              && !m.openTabs.contains(.item(inner)) && m.request(inner) == nil,
+              "delete: removing a folder closes the tabs of what it held and shows the folder above")
         check(GQLOperationName.of("query Orders($n: Int) { orders(first: $n) { id } }") == "Orders"
               && GQLOperationName.of("mutation { productUpdate(input: {}) { product { id } } }") == "productUpdate"
               && GQLOperationName.of("{ a: orders { id } }") == "a" && GQLOperationName.of("  ") == nil,

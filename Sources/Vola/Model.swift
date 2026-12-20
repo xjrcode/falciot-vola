@@ -780,6 +780,14 @@ extension Array where Element == Item {
         return nil
     }
 
+    /// The ids of every item, at any depth (folders and what they hold).
+    var allItemIDs: [String] {
+        flatMap { it -> [String] in
+            if case .folder(let f) = it { return [f.id] + (f.children ?? []).allItemIDs }
+            return [it.id]
+        }
+    }
+
     /// The ids of every folder, at any depth.
     var folderIDs: [String] {
         var ids: [String] = []

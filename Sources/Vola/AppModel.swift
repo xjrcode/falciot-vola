@@ -874,14 +874,25 @@ final class AppModel: ResponseProvider {
         selection = .item(copy.id)
     }
 
+    /// Deletes a request or a folder. The tabs of what is gone close (a folder's: its own and those of everything in
+    /// it). When the active tab was one of them, the sidebar stays on this collection and shows the folder the item was
+    /// in (or the collection), instead of the neighbouring tab, which may be of another collection.
     func delete(_ id: String) {
         guard let d = doc(containing: id) else { return }
         var items = d.file.collection ?? []
+        let parent = items.ancestors(of: id)?.last?.id
+        let gone = Set(items.find(id).map { [$0].allItemIDs } ?? [id])
         items.remove(id)
         d.file.collection = items
         changed(d)
-        if selection == .item(id) { closeTab(.item(id)) } else { openTabs.removeAll { $0 == .item(id) } }
-        responses[id] = nil
+        let wasActive: Bool = { if case .item(let s)? = selection { return gone.contains(s) }; return false }()
+        openTabs.removeAll { if case .item(let s) = $0 { return gone.contains(s) }; return false }
+        if wasActive {
+            selectedCollectionID = d.id
+            openPreview(parent.map { .item($0) } ?? .collection(d.id))
+        }
+        persistTabs()
+        for g in gone { responses[g] = nil }
     }
 
     func move(_ id: String, toFolder target: String?) {
