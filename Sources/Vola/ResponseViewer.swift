@@ -27,6 +27,12 @@ struct ResponseViewer: View {
     /// Collapsed folds of the code view; kept here so they survive section switches and the buttons can drive them.
     @State private var folds = CodeFoldController()
     @State private var filterWords = ResponseFilterWords()
+    /// The find bar: the last search that finished, the match it is on, and a count that gives its field the keyboard.
+    /// Whether it is open and what it looks for are the tab's (`TabViewState`).
+    @State private var findResult: FindResult?
+    @State private var findCurrent: Int?
+    @State private var findFocus = 0
+    @State private var findSerial = 0
 
     private var view: TabViewState { tabState ?? .detached }
     private var mode: PreviewMode { view.previewMode }
@@ -232,6 +238,12 @@ struct ResponseViewer: View {
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .modifier(CutBanner())
             }
+            if view.findOpen && showsCode(r) {
+                ResponseFindBar(query: Bindable(view).find, focus: findFocus, status: findStatus,
+                                step: { stepFind(forward: $0) }, close: { view.findOpen = false })
+                    .chromeSurface()
+                Divider().bandDivider()
+            }
             Group {
                 if r.body.isEmpty {
                     Text(r.error ?? L("(sin cuerpo)")).foregroundStyle(.secondary)
@@ -300,6 +312,12 @@ struct ResponseViewer: View {
                         Button { folds.expandAll() } label: { Image(systemName: "rectangle.expand.vertical") }
                             .iconControl(L("Expandir todo"))
                     }
+                    // Only a body shown as text can be searched: a rendered page, an image or a PDF has no text here.
+                    Button { _ = handleFind(view.findOpen ? .close : .open) } label: { Image(systemName: "magnifyingglass") }
+                        .iconControl(L("Buscar en el cuerpo"),
+                                     help: showsCode(r) ? L("Buscar en el cuerpo, por texto o expresión regular (⌘F)")
+                                                        : L("Solo se puede buscar en un cuerpo mostrado como texto"))
+                        .disabled(!showsCode(r))
                     Button("Copiar") { ResponseExport.copy(copyText(r)) }
                         .help("Copia lo que se ve (con el filtro aplicado); una respuesta recortada, entera")
                     exportMenu(r)
@@ -310,13 +328,17 @@ struct ResponseViewer: View {
             .chromeSurface()
         }
         .task(id: renderKey(r)) { await render(r) }
+        .task(id: FindKey(open: view.findOpen, query: view.find, document: doc.map { ObjectIdentifier($0) }, code: showsCode(r))) {
+            await runFind(r)
+        }
     }
 
     @ViewBuilder
     private var outcomeView: some View {
         switch shown {
         case .text:
-            CodeBodyView(document: doc, controller: folds, memory: view.responseCode, memoryKey: shownKey)
+            CodeBodyView(document: doc, controller: folds, memory: view.responseCode, memoryKey: shownKey,
+                         find: codeFind, onFind: { handleFind($0) })
         case .error(let e):
             VStack(alignment: .leading, spacing: 6) {
                 Label("Error en el filtro", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
@@ -390,6 +412,82 @@ struct ResponseViewer: View {
         let kind = r.kind
         if mode == .raw || (kind.filterHint != nil && filterActive) || mode == .source { return true }
         return ![.html, .image, .pdf, .binary].contains(kind)
+    }
+
+    // MARK: find
+
+    /// What starts a search again: the bar, what it looks for, and the text on screen (another response, mode or filter).
+    private struct FindKey: Equatable {
+        var open: Bool
+        var query: FindQuery
+        var document: ObjectIdentifier?
+        var code: Bool
+    }
+
+    /// The last search, when it was made over the text on screen.
+    private var findShown: FindResult? {
+        guard view.findOpen, let res = findResult, let d = doc, res.document === d else { return nil }
+        return res
+    }
+
+    private var codeFind: CodeFind? {
+        guard let res = findShown, !res.ranges.isEmpty else { return nil }
+        return CodeFind(id: res.id, ranges: res.ranges, current: findCurrent)
+    }
+
+    private var findStatus: ResponseFindBar.Status {
+        // Nothing is said while a search for what is typed now has not finished.
+        guard let res = findShown, res.query == view.find, !res.query.text.isEmpty else { return .none }
+        return res.invalid ? .invalid : .count(current: findCurrent, total: res.ranges.count, capped: res.capped)
+    }
+
+    /// The find keys and buttons. False when there is nothing for the key to do, so it goes on to whoever wants it.
+    private func handleFind(_ command: FindCommand) -> Bool {
+        switch command {
+        case .open:
+            view.findOpen = true
+            findFocus += 1
+            return true
+        case .next, .previous:
+            guard view.findOpen else { return false }
+            stepFind(forward: command == .next)
+            return true
+        case .close:
+            guard view.findOpen else { return false }
+            view.findOpen = false
+            return true
+        }
+    }
+
+    /// The next or the previous match, going round at the ends.
+    private func stepFind(forward: Bool) {
+        guard let n = findShown?.ranges.count, n > 0 else { return }
+        let from = findCurrent ?? (forward ? -1 : 0)
+        findCurrent = (from + (forward ? 1 : -1) + n) % n
+    }
+
+    /// Looks for the tab's query in the text on screen, off the main actor. Typing waits a moment; a search made
+    /// again because the text changed does not. A newer search cancels this one (`.task(id:)`).
+    private func runFind(_ r: StoredResponse) async {
+        guard view.findOpen, showsCode(r), let d = doc else { findResult = nil; findCurrent = nil; return }
+        let query = view.find
+        if !query.text.isEmpty, findResult?.query != query {
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            if Task.isCancelled { return }
+        }
+        let outcome = await FindMatcher.search(query, in: d.text as String)
+        if Task.isCancelled { return }
+        var ranges: [NSRange] = [], capped = false, invalid = false
+        switch outcome {
+        case .cancelled: return
+        case .invalid: invalid = true          // said beside the field; what was painted before goes
+        case .matches(let found, let more): ranges = found; capped = more
+        }
+        findSerial += 1
+        findResult = FindResult(document: d, query: query, id: findSerial, ranges: ranges, capped: capped, invalid: invalid)
+        // The first match from the top of what is in view, so typing does not jump back to the start of the body.
+        let top = folds.topOffset
+        findCurrent = ranges.isEmpty ? nil : (ranges.firstIndex { $0.location >= top } ?? 0)
     }
 
     private func copyText(_ r: StoredResponse) -> String {

@@ -37,6 +37,10 @@ enum CodeTheme {
     static let comment = dynamic(0x5D6C79, 0x7F8C98)
     static let meta = dynamic(0x643820, 0xFD8F3F)
     static let foldFill = dynamic(0xE4E4E8, 0x3A3A40)
+    /// Behind what the find bar found; the match it is on is stronger and has an outline.
+    static let findMatch = dynamic(0xFFF0A8, 0x4D4416)
+    static let findCurrent = dynamic(0xFFD400, 0x8A6A00)
+    static let findCurrentEdge = dynamic(0xB36B00, 0xFFD60A)
 
     static func color(_ k: CodeTokenKind) -> NSColor {
         switch k {
@@ -117,6 +121,10 @@ struct CodeBodyView: NSViewRepresentable {
     /// text (`memoryKey`, "" = none yet) is shown in a new view: another request tab, another response section.
     var memory: CodeViewMemory? = nil
     var memoryKey = ""
+    /// What the find bar found in this text, to paint and to scroll to; nil paints nothing.
+    var find: CodeFind? = nil
+    /// The find keys pressed in the window of the view (⌘F, ⌘G, ⇧⌘G, Escape); true when they were used.
+    var onFind: ((FindCommand) -> Bool)? = nil
 
     func makeCoordinator() -> CodeFoldController { controller ?? CodeFoldController() }
 
@@ -124,20 +132,33 @@ struct CodeBodyView: NSViewRepresentable {
         let c = context.coordinator
         let scroll = c.makeScrollView(lineNumbers: lineNumbers)
         c.memory = memory; c.memoryKey = memoryKey
+        c.onFind = onFind
         c.show(document)
+        c.showFind(find)
         return scroll
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let c = context.coordinator
         c.memory = memory; c.memoryKey = memoryKey
+        c.onFind = onFind
         c.show(document)
+        c.showFind(find)
     }
 
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: CodeFoldController) {
         coordinator.remember(scrolledTo: scroll.contentView.bounds.minY)
         (scroll.documentView as? FoldingTextView)?.dates?.retire()
     }
+}
+
+/// The matches of the find bar in a text: ranges of the full text (UTF-16), in order and not overlapping.
+struct CodeFind {
+    /// Another id is another search.
+    let id: Int
+    let ranges: [NSRange]
+    /// The match the bar is on.
+    var current: Int?
 }
 
 // MARK: - Fold state and rendering
@@ -205,8 +226,7 @@ final class CodeFoldController {
         tv.isEditable = false
         tv.isSelectable = true
         tv.allowsUndo = false
-        tv.usesFindBar = true
-        tv.isIncrementalSearchingEnabled = true
+        tv.usesFindBar = false          // the response has its own find bar (ResponseFind.swift)
         tv.textContainerInset = NSSize(width: 4, height: 6)
         tv.drawsBackground = true
         tv.backgroundColor = .textBackgroundColor
@@ -506,6 +526,123 @@ final class CodeFoldController {
         let end = r + 1 < rowStart.count ? rowStart[r + 1] - 1 : len
         return NSRange(location: rowStart[r], length: max(0, end - rowStart[r]))
     }
+
+    // MARK: Find
+
+    private var find: CodeFind?
+    /// The search and match last scrolled to: a view made again for the same ones stays where it was.
+    private var revealed: (id: Int, current: Int)?
+    /// See `CodeBodyView.onFind`.
+    var onFind: ((FindCommand) -> Bool)?
+
+    var hasFind: Bool { find?.ranges.isEmpty == false }
+
+    func handleFind(_ command: FindCommand) -> Bool { onFind?(command) ?? false }
+
+    /// Paints `f` and, when its search or its current match is new, brings that match into view.
+    func showFind(_ f: CodeFind?) {
+        let old = find
+        find = f
+        if old?.id != f?.id || old?.current != f?.current { textView?.needsDisplay = true }
+        guard let f, let i = f.current, i >= 0, i < f.ranges.count else { return }
+        if revealed?.id != f.id || revealed?.current != i {
+            revealed = (f.id, i)
+            reveal(f.ranges[i])
+        }
+    }
+
+    /// Offset in the full text of the first line in view (0 without one): a search starts on the first match from there.
+    var topOffset: Int {
+        guard let line = topLine(), let o = document?.outline, line < o.lineCount else { return 0 }
+        return o.lineStarts[line]
+    }
+
+    /// The row that shows `line`, or the collapsed row that hides it.
+    private func row(forLine line: Int) -> Int {
+        var lo = 0, hi = rowLine.count - 1
+        while lo < hi {
+            let mid = (lo + hi + 1) / 2
+            if rowLine[mid] <= line { lo = mid } else { hi = mid - 1 }
+        }
+        return lo
+    }
+
+    /// Where the character at `offset` of the full text is in the shown text; nil when a collapsed row hides it.
+    func displayOffset(_ offset: Int) -> Int? {
+        guard textView != nil, let o = document?.outline, offset >= 0, offset < o.length else { return nil }
+        let line = o.line(at: offset)
+        let r = row(forLine: line)
+        let x = offset - o.lineStarts[line]
+        if !rowFolded[r] { return rowLine[r] == line ? rowStart[r] + x : nil }
+        guard let f = o.folds[rowLine[r]] else { return nil }
+        let p = prefixLength(rowLine[r], f)
+        if line == rowLine[r] { return x < p ? rowStart[r] + x : nil }
+        guard line == Int(f.endLine) else { return nil }
+        let suffix = suffixRange(f)
+        let k = offset - suffix.location
+        return k >= 0 && k < suffix.length ? rowStart[r] + p + Self.placeholderLength + k : nil
+    }
+
+    /// The shown range of a range of the full text; nil when any of it is hidden.
+    func displayRange(_ range: NSRange) -> NSRange? {
+        guard range.length > 0, let a = displayOffset(range.location), let b = displayOffset(NSMaxRange(range) - 1),
+              b - a == range.length - 1 else { return nil }
+        return NSRange(location: a, length: range.length)
+    }
+
+    /// The matches inside a range of the shown text, as shown ranges. Only what is being drawn is looked at, so the
+    /// number of matches in the whole text does not count.
+    func findHighlights(inDisplay shown: NSRange) -> [(range: NSRange, current: Bool)] {
+        guard let f = find, !f.ranges.isEmpty, let doc = document, shown.length > 0 else { return [] }
+        let from = originalOffset(shown.location, isEnd: false)
+        let to = max(from, originalOffset(NSMaxRange(shown), isEnd: true))
+        // The first match that ends after `from`.
+        var lo = 0, hi = f.ranges.count
+        while lo < hi {
+            let mid = (lo + hi) / 2
+            if NSMaxRange(f.ranges[mid]) <= from { lo = mid + 1 } else { hi = mid }
+        }
+        var out: [(range: NSRange, current: Bool)] = []
+        var i = lo
+        while i < f.ranges.count, f.ranges[i].location <= to {
+            let r = f.ranges[i]
+            if NSMaxRange(r) <= doc.text.length, let d = displayRange(r) { out.append((d, i == f.current)) }
+            i += 1
+        }
+        return out
+    }
+
+    /// Brings a range of the full text into view: the collapsed rows that hide it are opened, and the view scrolls
+    /// only when the range is not in sight. The selection is left alone.
+    private func reveal(_ range: NSRange) {
+        guard let tv = textView, let doc = document, range.length > 0, NSMaxRange(range) <= doc.text.length else { return }
+        let o = doc.outline
+        let top = topLine()
+        var opened = false
+        for _ in 0...collapsed.count where displayRange(range) == nil {
+            let rows = row(forLine: o.line(at: range.location))...row(forLine: o.line(at: NSMaxRange(range) - 1))
+            guard let hidden = rows.first(where: { rowFolded[$0] }) else { break }
+            collapsed.remove(rowLine[hidden])
+            rebuildRows()
+            opened = true
+        }
+        if opened { renderAll(keepingTopLine: top) }
+        guard let lm = tv.layoutManager, let tc = tv.textContainer,
+              let shown = displayRange(range) ?? displayOffset(range.location).map({ NSRange(location: $0, length: 1) }),
+              NSMaxRange(shown) <= (tv.textStorage?.length ?? 0) else { return }
+        // Far from what is laid out a position is an estimate (non-contiguous layout), and it moves as the text on the
+        // way gets laid out: look, scroll and lay out what is then in view, until the range is in sight.
+        let origin = tv.textContainerOrigin
+        for _ in 0..<6 {
+            lm.ensureLayout(forCharacterRange: shown)
+            let glyphs = lm.glyphRange(forCharacterRange: shown, actualCharacterRange: nil)
+            let rect = lm.boundingRect(forGlyphRange: glyphs, in: tc).offsetBy(dx: 0, dy: origin.y)
+            let visible = tv.visibleRect
+            if rect.minY >= visible.minY, rect.maxY <= visible.maxY { break }
+            tv.scroll(NSPoint(x: 0, y: max(0, rect.midY - visible.height / 3)))
+            lm.ensureLayout(forBoundingRect: tv.visibleRect.offsetBy(dx: -origin.x, dy: -origin.y), in: tc)
+        }
+    }
 }
 
 // MARK: - Text view
@@ -551,6 +688,51 @@ final class FoldingTextView: NSTextView {
             out.append(DateNote(text: note, x: x, baseline: line.minY + lm.location(forGlyphAt: last).y + o.y))
         }
         return out
+    }
+
+    // MARK: What the find bar found
+
+    /// The boxes behind the matches that touch `rect` (the view's coordinates), the current one marked. Drawn, not
+    /// attributes of the text: folding and unfolding leave them right, and copying takes none of it.
+    func findRects(in rect: NSRect) -> [(rect: NSRect, current: Bool)] {
+        guard let c = controller, c.hasFind, let lm = layoutManager, let tc = textContainer, (textStorage?.length ?? 0) > 0 else { return [] }
+        let o = textContainerOrigin
+        let glyphs = lm.glyphRange(forBoundingRect: rect.offsetBy(dx: -o.x, dy: -o.y), in: tc)
+        let chars = lm.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        var out: [(rect: NSRect, current: Bool)] = []
+        for h in c.findHighlights(inDisplay: chars) {
+            let g = lm.glyphRange(forCharacterRange: h.range, actualCharacterRange: nil)
+            lm.enumerateEnclosingRects(forGlyphRange: g, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: tc) { r, _ in
+                out.append((r.offsetBy(dx: o.x, dy: o.y), h.current))
+            }
+        }
+        return out
+    }
+
+    override func drawBackground(in rect: NSRect) {
+        super.drawBackground(in: rect)
+        for box in findRects(in: rect) {
+            (box.current ? CodeTheme.findCurrent : CodeTheme.findMatch).setFill()
+            NSBezierPath(roundedRect: box.rect, xRadius: 2, yRadius: 2).fill()
+            guard box.current else { continue }
+            CodeTheme.findCurrentEdge.setStroke()
+            NSBezierPath(roundedRect: box.rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 2, yRadius: 2).stroke()
+        }
+    }
+
+    /// ⌘F opens the find bar and ⌘G / ⇧⌘G step through its matches wherever the keyboard is in the window: a key
+    /// equivalent goes down the whole view tree, and this view is there exactly when there is a text to search.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if window != nil, !isHiddenOrHasHiddenAncestor,
+           let command = FindCommand.from(characters: event.charactersIgnoringModifiers, modifiers: event.modifierFlags),
+           controller?.handleFind(command) == true { return true }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    /// Escape with the keyboard in the text closes the find bar when it is open.
+    override func doCommand(by selector: Selector) {
+        if selector == #selector(cancelOperation(_:)), controller?.handleFind(.close) == true { return }
+        super.doCommand(by: selector)
     }
 
     override func draw(_ dirtyRect: NSRect) {

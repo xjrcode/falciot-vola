@@ -67,6 +67,10 @@ enum SelfTest {
             for r in tabs.results { check(r.ok, r.what) }
             return Int32(failures)
         }
+        if ProcessInfo.processInfo.environment["VOLA_SELFTEST_ONLY"] == "find" {
+            for r in await SelfTestFind.run() { check(r.ok, r.what) }
+            return Int32(failures)
+        }
 
         // 1. YAML round trip
         var c = SampleData.collection()
@@ -1121,6 +1125,9 @@ enum SelfTest {
 
         // The card of a date in a response's body (SelfTestDates.swift).
         for r in await SelfTestDates.run() { check(r.ok, r.what) }
+
+        // The find bar of the response body: the matcher, the code view's matches and the keys (SelfTestFind.swift).
+        for r in await SelfTestFind.run() { check(r.ok, r.what) }
 
         // Following @odata.nextLink: the next page and every page in one answer (SelfTestODataPaging.swift).
         for r in await SelfTestODataPaging.run() { check(r.ok, r.what) }

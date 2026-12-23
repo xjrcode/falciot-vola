@@ -190,6 +190,9 @@ final class TabViewState {
     /// jq / JSONPath / XPath filter of the response body, and the kind of body it was typed for.
     var filter = ""
     var filterKind: BodyKind?
+    /// The find bar of the response body: whether it is open and what it looks for. Apart from the filter.
+    var findOpen = false
+    var find = FindQuery()
     /// The name/value editors (parameters, headers, form body) that are in bulk text mode, by slot.
     var bulkEditing: Set<String> = []
     /// Folds and first visible line of the response body.
