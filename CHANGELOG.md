@@ -2,6 +2,16 @@
 
 What changed in each version of Vola. The section of the version being built is published as the notes of its release.
 
+## 1.8.0
+
+- **Utilities.** A new window (Utilities menu, ⇧⌘U) for the small jobs around an API. It converts Base64, URLs, JSON strings, hexadecimal, HTML entities and Unix time; reads, verifies and signs JWTs; works out hashes and HMAC signatures; and makes UUIDs, random secrets and SSH keys. Nothing typed there leaves your Mac or is saved.
+- **Hashes and HMAC.** MD5, SHA-1, SHA-256, SHA-384 and SHA-512 at once, of a text or of a file of any size. Paste the hash or the signature you were given, with its prefix or in a line of `shasum`, and Vola says whether it matches and with which algorithm.
+- **From the Finder.** The service "Show Hash in Vola", in the context menu of a file, opens its hashes, also when Vola is closed.
+- **Reading a JWT is not verifying it.** The page says that the signature is not verified until you give it a secret or a public key (PEM, JWK or JWKS), and then whether it is right.
+- **Decode from a response.** The context menu on a JWT, JSON inside a text, Base64 or a percent-encoded value, in the body, a header, a cookie or the timeline, opens it decoded in Utilities.
+- **JSON and plain text are shown whole, whatever their size.** Until now what was shown stopped at 2 MB. HTML, XML and YAML over 2 MB are still cut on screen, and say so. A JSON written as one endless line no longer holds the window up in Raw Data.
+- **Dates explain themselves everywhere.** How long ago a date was, and the card with its moment in UTC and in your time zone, are now also in the headers, the cookies and the timeline, with HTTP dates such as `Wed, 21 Oct 2026 07:28:00 GMT`. The `Max-Age` of a cookie shows when it expires.
+
 ## 1.7.0
 
 - **Find in the response.** ⌘F, or the magnifying glass in the bottom bar, opens a find bar over what the response shows. It looks for plain text or a regular expression, with or without telling capitals apart, paints every match, counts them ("3 of 41") and goes from one to the next with Return or ⌘G and back with Shift-Return or ⇧⌘G. Escape closes it.
