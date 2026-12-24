@@ -259,16 +259,17 @@ struct ResponseViewer: View {
         let kind = r.kind
         let filterable = kind.filterHint != nil && mode != .raw
         VStack(spacing: 0) {
-            // A body too big to show is cut, and the cut text is not valid JSON: said first, where it is seen
-            // before anything is copied (the note at the end of the text is far below).
-            if r.body.count > BodyFormatter.displayLimit && !(filterable && filterActive) && !(mode == .visual && [.html, .image, .pdf, .binary].contains(kind)) {
+            // What is shown is not the whole body: said first, where it is seen before anything is copied (the note at
+            // the end of the text is far below). Markup and YAML too big to show are cut (`BodyFormatter.limit`); JSON
+            // and text never, but a copy an older version left in the history may have only its start.
+            let cut = BodyFormatter.isCut(r), partial = BodyFormatter.isPartialCopy(r)
+            if cut || partial, !(filterable && filterActive) && !(mode == .visual && [.html, .image, .pdf, .binary].contains(kind)) {
                 HStack(spacing: 8) {
                     Image(systemName: "scissors").foregroundStyle(.orange)
-                    // A response read back from the history may be cut too (`record` keeps its first 5 MB on disk).
                     let total = formatBytes(max(r.bytesRead, r.body.count))
-                    Text(r.bytesRead > r.body.count
+                    Text(partial
                          ? String(format: L("Respuesta recortada: se muestran %@ de %@. El historial guarda solo %@: envía la petición otra vez para tenerla entera."),
-                                  formatBytes(BodyFormatter.displayLimit), total, formatBytes(r.body.count))
+                                  formatBytes(min(BodyFormatter.limit(kind), r.body.count)), total, formatBytes(r.body.count))
                          : String(format: L("Respuesta recortada: se muestran %@ de %@. Copiar copia la respuesta entera."),
                                   formatBytes(BodyFormatter.displayLimit), total))
                         .font(.caption).lineLimit(2)
@@ -312,13 +313,13 @@ struct ResponseViewer: View {
                         }
                     }
                     .padding(.horizontal, 12).padding(.top, 8)
-                    // A cut body: the filter reads all of it, which is not what is seen above; a copy from the history
-                    // has only its first 5 MB, which a filter cannot read as JSON.
-                    if r.body.count > BodyFormatter.displayLimit {
-                        Text(r.bytesRead > r.body.count
+                    // A cut body: the filter reads all of it, which is not what is seen above; an old copy from the
+                    // history has only its first 5 MB, which a filter cannot read as JSON.
+                    if cut || partial {
+                        Text(partial
                              ? String(format: L("El filtro lee la respuesta guardada, que se cortó en %@: envía la petición otra vez para filtrarla entera."), formatBytes(r.body.count))
                              : String(format: L("El filtro lee la respuesta entera (%@), no solo lo que se ve."), formatBytes(r.body.count)))
-                            .font(.caption).foregroundStyle(r.bytesRead > r.body.count ? Color.orange : Color.secondary)
+                            .font(.caption).foregroundStyle(partial ? Color.orange : Color.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 10).padding(.top, 2)
                     }
@@ -426,7 +427,7 @@ struct ResponseViewer: View {
             let note = BodyFormatter.truncationNote(r)
             let text: String, lang: CodeLanguage
             switch m {
-            case .raw: text = r.decodedText(limit: BodyFormatter.displayLimit); lang = .plain
+            case .raw: text = BodyFormatter.shownText(r); lang = .plain
             case .visual, .source: text = BodyFormatter.source(r); lang = CodeLanguage(kind)
             }
             return (text + note, CodeDocument.make(text: text, note: note, language: lang))
@@ -674,9 +675,9 @@ struct ResponseViewer: View {
     }
 
     private func copyText(_ r: StoredResponse) -> String {
-        // What is shown of a body too big to show is cut (not valid JSON): the whole body instead. A filter's result
-        // is read from the whole body, so it is copied as shown.
-        if r.body.count > BodyFormatter.displayLimit && !filterActive { return r.decodedText() }
+        // What is shown of a body too big to show is cut: the whole body instead. A filter's result is read from the
+        // whole body, so it is copied as shown.
+        if BodyFormatter.isCut(r) && !filterActive { return r.decodedText() }
         if shownKey == renderKey(r), case .text(let t) = shown, !t.isEmpty { return t }
         return r.decodedText()
     }

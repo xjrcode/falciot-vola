@@ -3,12 +3,18 @@ import AppKit
 
 // Read-only code view for response bodies: syntax colours, a line-number gutter and folding.
 //
-// Design: `CodeDocument` is built once per rendered text, off the main thread (tokens, line table, fold
-// regions and the fully coloured attributed string). Folding never re-highlights: `CodeFoldController` keeps
-// a row table (which original line each displayed row shows, and whether it is a collapsed row) and, on a
-// toggle, replaces only the rows that changed with slices of the coloured string plus a short placeholder.
+// Design: `CodeDocument` is built once per rendered text, off the main thread (tokens, line table, fold regions, where
+// very long lines are broken). Folding never analyses again: `CodeFoldController` keeps a row table (which original
+// line each displayed row shows, and whether it is a collapsed row) and, on a toggle, replaces only the rows that
+// changed with slices of the text plus a short placeholder.
 // The gutter is an NSRulerView that numbers rows with their original line numbers, so collapsed ranges skip.
 // TextKit 1 with non-contiguous layout: only the visible part of a multi-megabyte text gets laid out.
+// A body of any size is shown whole, which two things make possible (measured, MECHANICS.md):
+// - the colours are not in the text: the layout manager asks for them as it draws, a screenful at a time
+//   (`CodeFoldController.colorRun`), so putting the text in the view does not cost an attribute per token;
+// - a line of megabytes (a minified body in Raw Data) is one paragraph, laid out whole before its first character is
+//   drawn: it is shown in rows of some thousands of characters (`CodeDocument.breaks`). Those line breaks are only on
+//   screen: positions, what is found and what is copied are those of the text.
 
 extension NSAttributedString.Key {
     /// Marks a collapsed row's placeholder and count (a click there expands the row).
@@ -55,7 +61,7 @@ enum CodeTheme {
     }
 }
 
-/// A text ready to show: its outline (lines, tokens, folds) and the coloured attributed string. Immutable.
+/// A text ready to show: its outline (lines, tokens, folds) and the string in the code font. Immutable.
 final class CodeDocument: @unchecked Sendable {
     let text: NSString
     let outline: CodeOutline
@@ -64,14 +70,63 @@ final class CodeDocument: @unchecked Sendable {
     /// Lines that get a number; lines of the appended note (truncation message) do not.
     let numberedLines: Int
     let hasFolds: Bool
+    /// The lines too long to be one row: where in the line its second row and the ones after it start.
+    let breaks: [Int: [Int]]
+
+    /// A row of a line that is broken has about this many UTF-16 units.
+    static let rowLength = 10_000
+    /// Texts longer than this (UTF-16 units) are shown whole but without colours nor folds: the outline counts in Int32.
+    static let analysisLimit = 1_000_000_000
 
     private init(text: NSString, outline: CodeOutline, attributed: NSAttributedString, language: CodeLanguage, numberedLines: Int) {
         self.text = text; self.outline = outline; self.attributed = attributed
         self.language = language; self.numberedLines = numberedLines; self.hasFolds = outline.hasFolds
+        var breaks: [Int: [Int]] = [:]
+        for line in 0..<outline.lineCount where outline.lineLength(line) > 2 * Self.rowLength {
+            breaks[line] = Self.breaks(text, NSRange(location: outline.lineStarts[line], length: outline.lineLength(line)))
+        }
+        self.breaks = breaks
     }
 
-    /// Analyses and colours `text`; `note` is appended as a dimmed, unnumbered, unparsed tail. Call off the main thread.
+    /// Where to break the long line `line` of `text`: after a comma or a space when there is one near, so a value stays
+    /// in one row, and never inside a character.
+    private static func breaks(_ text: NSString, _ line: NSRange) -> [Int] {
+        var out: [Int] = []
+        var from = 0
+        while line.length - from > 2 * rowLength {
+            var cut = from + rowLength
+            var k = cut
+            while k > cut - 400 {
+                let c = text.character(at: line.location + k - 1)
+                if c == 0x2C || c == 0x20 { break }
+                k -= 1
+            }
+            if k > cut - 400 { cut = k } else { cut = text.rangeOfComposedCharacterSequence(at: line.location + cut).location - line.location }
+            if cut <= from { cut = from + rowLength }       // one endless composed character
+            out.append(cut)
+            from = cut
+        }
+        return out
+    }
+
+    /// The colour of the character at `offset` (nil: the plain text's) and the characters around it that share it.
+    func color(at offset: Int) -> (kind: CodeTokenKind?, range: NSRange) {
+        let tokens = outline.tokens
+        var lo = 0, hi = tokens.count           // the first token that starts after `offset`
+        while lo < hi {
+            let mid = (lo + hi) / 2
+            if Int(tokens[mid].start) <= offset { lo = mid + 1 } else { hi = mid }
+        }
+        let next = lo < tokens.count ? Int(tokens[lo].start) : outline.length
+        guard lo > 0 else { return (nil, NSRange(location: 0, length: next)) }
+        let t = tokens[lo - 1], end = Int(t.start) + Int(t.length)
+        if offset < end { return (t.kind, NSRange(location: Int(t.start), length: min(end, next) - Int(t.start))) }
+        return (nil, NSRange(location: end, length: max(next, offset + 1) - end))
+    }
+
+    /// Analyses `text`; `note` is appended as a dimmed, unnumbered, unparsed tail. Call off the main thread.
     static func make(text: String, note: String = "", language: CodeLanguage) -> CodeDocument {
+        let language = text.utf8.count > analysisLimit ? .plain : language
         var outline = CodeOutline.analyze(text, language: language)
         let numbered = outline.lineCount
         let full = note.isEmpty ? text : text + note
@@ -85,14 +140,9 @@ final class CodeDocument: @unchecked Sendable {
             outline.length = base + nu.count
             outline.tokens.append(CodeToken(start: Int32(base), length: Int32(nu.count), kind: .comment))
         }
-        let m = NSMutableAttributedString(string: full, attributes: [.font: CodeTheme.font, .foregroundColor: NSColor.textColor])
-        m.beginEditing()
-        for t in outline.tokens {
-            m.addAttribute(.foregroundColor, value: CodeTheme.color(t.kind), range: NSRange(location: Int(t.start), length: Int(t.length)))
-        }
-        m.endEditing()
-        outline.tokens = []     // not needed any more; frees memory for big bodies
-        return CodeDocument(text: full as NSString, outline: outline, attributed: m, language: language, numberedLines: numbered)
+        let whole = NSAttributedString(string: full, attributes: [.font: CodeTheme.font, .foregroundColor: NSColor.textColor])
+        // The attributed string's own copy of the text: characters are read from it by position.
+        return CodeDocument(text: whole.string as NSString, outline: outline, attributed: whole, language: language, numberedLines: numbered)
     }
 
     static let empty = CodeDocument.make(text: "", language: .plain)
@@ -188,6 +238,24 @@ final class CodeFoldController {
     func rowStart(_ r: Int) -> Int { rowStart[r] }
     func isRowFolded(_ r: Int) -> Bool { rowFolded[r] }
     var hasCollapsedRows: Bool { rowFolded.contains(true) }
+    /// Whether what is on screen is not the text itself: a collapsed row, or a long line broken into rows.
+    var isShownApart: Bool { document?.breaks.isEmpty == false || hasCollapsedRows }
+
+    /// Where the row starts in its line: 0, but for the second row and the ones after it of a broken line.
+    private func rowOffset(_ r: Int) -> Int {
+        let line = rowLine[r]
+        guard !rowFolded[r], let breaks = document?.breaks[line] else { return 0 }
+        let k = r - row(forLine: line)
+        return k == 0 ? 0 : breaks[k - 1]
+    }
+
+    /// Whether the row goes on with the line of the row before it.
+    func isContinuation(_ r: Int) -> Bool { r > 0 && rowLine[r - 1] == rowLine[r] }
+    /// All the rows of the line that row `r` shows.
+    func rowsOfLine(_ r: Int) -> ClosedRange<Int> {
+        let first = row(forLine: rowLine[r])
+        return first...(first + (rowFolded[first] ? 0 : document?.breaks[rowLine[r]]?.count ?? 0))
+    }
 
     /// Row that contains display offset `offset`.
     func rowIndex(at offset: Int) -> Int {
@@ -218,6 +286,7 @@ final class CodeFoldController {
         tv.ownedStorage = storage
         tv.controller = self
         tv.dates = CodeDateHover(view: tv)
+        lm.delegate = tv
         tv.minSize = NSSize(width: 0, height: size.height)
         tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         tv.isVerticallyResizable = true
@@ -237,7 +306,6 @@ final class CodeFoldController {
         renderedInto = nil
         if lineNumbers {
             let r = LineNumberRuler(scrollView: scroll, textView: tv, controller: self)
-            lm.delegate = r
             scroll.verticalRulerView = r
             scroll.hasVerticalRuler = true
             scroll.rulersVisible = true
@@ -352,9 +420,9 @@ final class CodeFoldController {
         guard let doc = document, let storage = textView?.textStorage else { return }
         textView?.dates?.retire()
         rebuildRows()
-        let content = hasCollapsedRows ? renderRows(0..<rowLine.count) : doc.attributed
+        let content = isShownApart ? renderRows(0..<rowLine.count) : doc.attributed
         // Emptying first is much faster: replacing a text of many short attribute runs in one go took seconds
-        // for a 4 MB JSON (measured), while delete + insert takes a few milliseconds.
+        // for a 4 MB JSON (measured, when the colours were attributes), while delete + insert takes a few milliseconds.
         storage.beginEditing()
         storage.deleteCharacters(in: NSRange(location: 0, length: storage.length))
         storage.endEditing()
@@ -375,6 +443,7 @@ final class CodeFoldController {
         let n = o.lineCount
         var i = 0, off = 0
         let any = !collapsed.isEmpty
+        let breaks = document?.breaks ?? [:]
         while i < n {
             rowLine.append(i); rowStart.append(off)
             if any, collapsed.contains(i), let f = o.folds[i] {
@@ -383,6 +452,13 @@ final class CodeFoldController {
                 i = Int(f.endLine) + 1
             } else {
                 rowFolded.append(false)
+                if !breaks.isEmpty, let more = breaks[i] {
+                    let start = off
+                    for (k, b) in more.enumerated() {
+                        rowLine.append(i); rowFolded.append(false); rowStart.append(start + b + k + 1)
+                    }
+                    off += more.count
+                }
                 off += o.lineLength(i)
                 i += 1
             }
@@ -391,14 +467,15 @@ final class CodeFoldController {
     }
 
     /// The rows in `range` as they are shown, each followed by a line break except the last row of the text.
-    /// Everything but the placeholders and counts is a slice of the coloured text, so this is a few
-    /// substring copies per collapsed row and one per run of plain rows.
+    /// Everything but the placeholders, the counts and the breaks of long lines is a slice of the text, so this is a
+    /// few substring copies per collapsed row and one per run of plain rows.
     private func renderRows(_ range: Range<Int>) -> NSAttributedString {
         guard let doc = document, !range.isEmpty else { return NSAttributedString() }
         let o = doc.outline, a = doc.attributed
         let out = NSMutableAttributedString()
         let lastRow = rowLine.count - 1
-        var sliceStart = o.lineStarts[rowLine[range.lowerBound]]
+        var sliceStart = o.lineStarts[rowLine[range.lowerBound]] + rowOffset(range.lowerBound)
+        let breaks = doc.breaks
         func flush(to end: Int) {
             if end > sliceStart { out.append(a.attributedSubstring(from: NSRange(location: sliceStart, length: end - sliceStart))) }
         }
@@ -416,6 +493,13 @@ final class CodeFoldController {
                 lastEnd = NSMaxRange(suffix)
             } else {
                 lastEnd = o.lineStarts[line] + o.lineLength(line)
+                if !breaks.isEmpty, r < lastRow, rowLine[r + 1] == line {
+                    lastEnd = o.lineStarts[line] + rowOffset(r + 1)
+                    flush(to: lastEnd)
+                    out.append(Self.breakString)
+                    sliceStart = lastEnd
+                    if r == range.upperBound - 1 { return out }
+                }
             }
         }
         flush(to: range.upperBound - 1 < lastRow ? lastEnd + 1 : lastEnd)
@@ -443,6 +527,7 @@ final class CodeFoldController {
         .font: CodeTheme.font, .foregroundColor: NSColor.secondaryLabelColor, .backgroundColor: CodeTheme.foldFill,
         .volaFoldLine: true, .cursor: NSCursor.pointingHand,
     ])
+    private static let breakString = NSAttributedString(string: "\n", attributes: [.font: CodeTheme.font, .foregroundColor: NSColor.textColor])
     private var badgeCache: [Int32: NSAttributedString] = [:]
 
     /// The dimmed "  3 elementos" after a collapsed row, shared between rows with the same count.
@@ -484,13 +569,7 @@ final class CodeFoldController {
 
     private func scrollToLine(_ line: Int) {
         guard let tv = textView, let lm = tv.layoutManager else { return }
-        // The row that shows `line`, or the collapsed row that hides it.
-        var lo = 0, hi = rowLine.count - 1
-        while lo < hi {
-            let mid = (lo + hi + 1) / 2
-            if rowLine[mid] <= line { lo = mid } else { hi = mid - 1 }
-        }
-        let start = rowStart[lo]
+        let start = rowStart[row(forLine: line)]
         guard start < (tv.textStorage?.length ?? 0) else { return }
         let g = lm.glyphIndexForCharacter(at: start)
         let rect = lm.lineFragmentRect(forGlyphAt: g, effectiveRange: nil)
@@ -504,7 +583,12 @@ final class CodeFoldController {
         let r = rowIndex(at: d)
         let line = rowLine[r]
         let x = d - rowStart[r]
-        guard rowFolded[r], let f = o.folds[line] else { return o.lineStarts[line] + min(x, o.lineLength(line)) }
+        guard rowFolded[r], let f = o.folds[line] else {
+            guard document?.breaks[line] != nil else { return o.lineStarts[line] + min(x, o.lineLength(line)) }
+            let from = rowOffset(r)
+            let to = r + 1 < rowLine.count && rowLine[r + 1] == line ? rowOffset(r + 1) : o.lineLength(line)
+            return o.lineStarts[line] + min(from + x, to)
+        }
         let p = prefixLength(line, f), k = Self.placeholderLength
         let suffix = suffixRange(f)
         if x <= p { return o.lineStarts[line] + x }
@@ -526,6 +610,35 @@ final class CodeFoldController {
         let len = textView?.textStorage?.length ?? 0
         let end = r + 1 < rowStart.count ? rowStart[r + 1] - 1 : len
         return NSRange(location: rowStart[r], length: max(0, end - rowStart[r]))
+    }
+
+    /// The colour of the shown character at `d` (nil: leave it as it is) and the shown characters it holds for: what the
+    /// layout manager asks as it draws. A placeholder and a count have their own colours in the text.
+    func colorRun(at d: Int) -> (color: NSColor?, range: NSRange) {
+        let r = rowIndex(at: d)
+        guard let doc = document, !doc.outline.tokens.isEmpty, r < rowLine.count else {
+            return (nil, NSRange(location: 0, length: max(d + 1, textView?.textStorage?.length ?? 0)))
+        }
+        // The piece of the row `d` is in: where it is shown, and where it is in the text.
+        var shown = rowRange(r)
+        shown.length += 1                       // with its line break
+        var from = doc.outline.lineStarts[rowLine[r]] + rowOffset(r)
+        if rowFolded[r], let f = doc.outline.folds[rowLine[r]] {
+            let p = prefixLength(rowLine[r], f), suffix = suffixRange(f), x = d - rowStart[r], k = p + Self.placeholderLength
+            if x < p {
+                shown.length = p
+            } else if x >= k, x < k + suffix.length {
+                shown = NSRange(location: rowStart[r] + k, length: suffix.length)
+                from = suffix.location
+            } else {
+                return x < k ? (nil, NSRange(location: rowStart[r] + p, length: k - p))
+                             : (nil, NSRange(location: rowStart[r] + k + suffix.length, length: NSMaxRange(shown) - rowStart[r] - k - suffix.length))
+            }
+        }
+        let run = doc.color(at: from + d - shown.location)
+        let range = NSRange(location: run.range.location - from + shown.location, length: run.range.length)
+        let here = NSIntersectionRange(range, shown)
+        return (run.kind.map(CodeTheme.color), here.length > 0 ? here : NSRange(location: d, length: 1))
     }
 
     // MARK: Find
@@ -559,14 +672,14 @@ final class CodeFoldController {
         return originalOffset(lm.characterIndexForGlyph(at: glyph), isEnd: false)
     }
 
-    /// The row that shows `line`, or the collapsed row that hides it.
+    /// The row that shows `line` (the first of them), or the collapsed row that hides it.
     private func row(forLine line: Int) -> Int {
-        var lo = 0, hi = rowLine.count - 1
+        var lo = 0, hi = rowLine.count          // the first row of a line from `line` on
         while lo < hi {
-            let mid = (lo + hi + 1) / 2
-            if rowLine[mid] <= line { lo = mid } else { hi = mid - 1 }
+            let mid = (lo + hi) / 2
+            if rowLine[mid] < line { lo = mid + 1 } else { hi = mid }
         }
-        return lo
+        return lo < rowLine.count && rowLine[lo] == line ? lo : max(0, lo - 1)
     }
 
     /// Where the character at `offset` of the full text is in the shown text; nil when a collapsed row hides it.
@@ -575,7 +688,11 @@ final class CodeFoldController {
         let line = o.line(at: offset)
         let r = row(forLine: line)
         let x = offset - o.lineStarts[line]
-        if !rowFolded[r] { return rowLine[r] == line ? rowStart[r] + x : nil }
+        if !rowFolded[r] {
+            guard rowLine[r] == line else { return nil }
+            // One more for each row of a broken line before the one `x` is in: its line break is only on screen.
+            return rowStart[r] + x + (document?.breaks[line].map { rowsBefore(x, $0) } ?? 0)
+        }
         guard let f = o.folds[rowLine[r]] else { return nil }
         let p = prefixLength(rowLine[r], f)
         if line == rowLine[r] { return x < p ? rowStart[r] + x : nil }
@@ -585,11 +702,33 @@ final class CodeFoldController {
         return k >= 0 && k < suffix.length ? rowStart[r] + p + Self.placeholderLength + k : nil
     }
 
+    /// How many of a broken line's `breaks` are at or before offset `x` of it.
+    private func rowsBefore(_ x: Int, _ breaks: [Int]) -> Int {
+        var lo = 0, hi = breaks.count
+        while lo < hi {
+            let mid = (lo + hi) / 2
+            if breaks[mid] <= x { lo = mid + 1 } else { hi = mid }
+        }
+        return lo
+    }
+
+    /// The breaks of long lines, which are only on screen, between two offsets of the full text.
+    private func breakCount(from a: Int, to b: Int) -> Int {
+        guard let doc = document, !doc.breaks.isEmpty else { return 0 }
+        let first = doc.outline.line(at: a), last = doc.outline.line(at: b)
+        var n = 0
+        for (line, breaks) in doc.breaks where line >= first && line <= last {
+            let start = doc.outline.lineStarts[line]
+            n += rowsBefore(b - start, breaks) - (line == first ? rowsBefore(a - start, breaks) : 0)
+        }
+        return n
+    }
+
     /// The shown range of a range of the full text; nil when any of it is hidden.
     func displayRange(_ range: NSRange) -> NSRange? {
         guard range.length > 0, let a = displayOffset(range.location), let b = displayOffset(NSMaxRange(range) - 1),
-              b - a == range.length - 1 else { return nil }
-        return NSRange(location: a, length: range.length)
+              b - a == range.length - 1 + breakCount(from: range.location, to: NSMaxRange(range) - 1) else { return nil }
+        return NSRange(location: a, length: b - a + 1)
     }
 
     /// The matches inside a range of the shown text, as shown ranges. Only what is being drawn is looked at, so the
@@ -653,7 +792,7 @@ final class CodeFoldController {
 
 // MARK: - Text view
 
-final class FoldingTextView: NSTextView {
+final class FoldingTextView: NSTextView, NSLayoutManagerDelegate {
     /// TextKit 1: the storage owns the layout manager, so someone has to own the storage.
     var ownedStorage: NSTextStorage?
     weak var controller: CodeFoldController?
@@ -663,6 +802,30 @@ final class FoldingTextView: NSTextView {
     /// not in the controller: the controller lives in the state of the view that gives this handler, which uses that
     /// state, so the two would keep each other alive.
     var onFind: ((FindCommand) -> Bool)?
+
+    // MARK: Colours
+
+    /// The colours of the text, asked for as it is drawn (`CodeFoldController.colorRun`).
+    nonisolated func layoutManager(_ layoutManager: NSLayoutManager, shouldUseTemporaryAttributes attrs: [NSAttributedString.Key: Any] = [:],
+                                   forDrawingToScreen toScreen: Bool, atCharacterIndex charIndex: Int,
+                                   effectiveRange effectiveCharRange: NSRangePointer?) -> [NSAttributedString.Key: Any]? {
+        nonisolated(unsafe) var out = attrs
+        nonisolated(unsafe) let range = effectiveCharRange
+        MainActor.assumeIsolated {
+            guard let run = controller?.colorRun(at: charIndex) else { return }
+            if let range {
+                // Of what was given, only the part that shares this colour (the given attributes hold for all of it).
+                let here = NSIntersectionRange(range.pointee, run.range)
+                range.pointee = here.length > 0 ? here : NSRange(location: charIndex, length: 1)
+            }
+            if let color = run.color { out[.foregroundColor] = color }
+        }
+        return out
+    }
+
+    nonisolated func layoutManager(_ layoutManager: NSLayoutManager, didCompleteLayoutFor textContainer: NSTextContainer?, atEnd layoutFinishedFlag: Bool) {
+        MainActor.assumeIsolated { enclosingScrollView?.verticalRulerView?.needsDisplay = true }
+    }
 
     // MARK: How long ago, beside a date
 
@@ -746,6 +909,9 @@ final class FoldingTextView: NSTextView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
+        // A text view taken out of its scroll view may be asked to draw once more, and with nothing around it that means
+        // the whole text: seconds and gigabytes for a big body, for a drawing nobody sees.
+        guard superview != nil else { return }
         super.draw(dirtyRect)
         let attributes = Self.noteAttributes
         let ascender = (attributes[.font] as? NSFont)?.ascender ?? 0
@@ -760,14 +926,26 @@ final class FoldingTextView: NSTextView {
         if wider { needsDisplay = true }   // a note may now have room, or no longer
     }
 
-    /// ⌘C over collapsed rows copies the full text they stand for, not the placeholder.
-    override func copy(_ sender: Any?) {
-        guard let c = controller, c.hasCollapsedRows else { super.copy(sender); return }
+    /// The selected text as it is in the full text: collapsed rows give what they stand for, not the placeholder, and a
+    /// long line has no breaks. nil when what is on screen is the text itself, or nothing is selected.
+    private var selectedOriginal: String? {
+        guard let c = controller, c.isShownApart else { return nil }
         let ranges = selectedRanges.map(\.rangeValue).filter { $0.length > 0 }
-        guard !ranges.isEmpty else { super.copy(sender); return }
-        let text = ranges.map { c.originalText($0) }.joined(separator: "\n")
+        return ranges.isEmpty ? nil : ranges.map { c.originalText($0) }.joined(separator: "\n")
+    }
+
+    /// ⌘C over collapsed rows copies the full text they stand for.
+    override func copy(_ sender: Any?) {
+        guard let text = selectedOriginal else { super.copy(sender); return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    /// The same for a drag and a service.
+    override func writeSelection(to pboard: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> Bool {
+        guard let text = selectedOriginal else { return super.writeSelection(to: pboard, types: types) }
+        pboard.declareTypes([.string], owner: nil)
+        return pboard.setString(text, forType: .string)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -820,7 +998,7 @@ final class FoldingTextView: NSTextView {
 // MARK: - Gutter
 
 /// Line numbers (of the full text, so collapsed ranges skip numbers) and fold triangles.
-final class LineNumberRuler: NSRulerView, NSLayoutManagerDelegate {
+final class LineNumberRuler: NSRulerView {
     private weak var codeView: FoldingTextView?
     private weak var controller: CodeFoldController?
     private var foldColumn: CGFloat = 0
@@ -846,10 +1024,6 @@ final class LineNumberRuler: NSRulerView, NSLayoutManagerDelegate {
     override var isOpaque: Bool { true }
 
     @objc private func refresh() { needsDisplay = true }
-
-    nonisolated func layoutManager(_ layoutManager: NSLayoutManager, didCompleteLayoutFor textContainer: NSTextContainer?, atEnd layoutFinishedFlag: Bool) {
-        MainActor.assumeIsolated { needsDisplay = true }
-    }
 
     func updateThickness() {
         let doc = controller?.document
@@ -900,6 +1074,7 @@ final class LineNumberRuler: NSRulerView, NSLayoutManagerDelegate {
             if top > dirtyRect.maxY { break }
             let baselineY = top + baseline
             let line = c.rowLine(r)
+            if c.isContinuation(r) { r += 1; continue }        // the number is on the line's first row
             if line < doc.numberedLines {
                 let s = NSAttributedString(string: String(line + 1), attributes: attrs)
                 s.draw(at: NSPoint(x: numbersRight - s.size().width, y: baselineY - numberAscent))
@@ -942,7 +1117,8 @@ final class LineNumberRuler: NSRulerView, NSLayoutManagerDelegate {
             return
         }
         tv.window?.makeFirstResponder(tv)
-        tv.setSelectedRange(c.rowRange(r))
+        let rows = c.rowsOfLine(r)
+        tv.setSelectedRange(NSUnionRange(c.rowRange(rows.lowerBound), c.rowRange(rows.upperBound)))
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {

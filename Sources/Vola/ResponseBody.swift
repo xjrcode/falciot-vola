@@ -112,15 +112,27 @@ extension StoredResponse {
 // MARK: - Formatting
 
 enum BodyFormatter {
+    /// The most shown of a body that is not JSON nor plain text (`limit`).
     static let displayLimit = 2_000_000
+
+    /// How much of a body of `kind` is shown: JSON and plain text whole, whatever their size (CodeBodyView.swift says
+    /// how); markup and YAML, which go through a parser of the system or a page, and binary read as text, cut.
+    static func limit(_ kind: BodyKind) -> Int { kind == .json || kind == .text ? .max : displayLimit }
+
+    /// Whether what is shown of the body is cut.
+    static func isCut(_ r: StoredResponse) -> Bool { r.body.count > displayLimit && r.body.count > limit(r.kind) }
+
+    /// Whether the body is a copy an older version kept in the history (before 1.6.6), which wrote only its first 5 MB.
+    /// The count alone would not tell: every page of an OData answer joined in one is smaller than what was received.
+    static func isPartialCopy(_ r: StoredResponse) -> Bool { r.body.count == HistoryFiles.oldBodyLimit && r.bytesRead > r.body.count }
 
     /// "Source code": the body made readable for its type.
     static func source(_ r: StoredResponse) -> String {
-        let text = r.decodedText(limit: displayLimit)
+        let text = shownText(r)
         switch r.kind {
         case .json:
-            // Re-indented without parsing: a body cut at `displayLimit` is not valid JSON any more, and left as
-            // one line of megabytes it took seconds to lay out and showed no structure at all.
+            // Re-indented without parsing: numbers and escapes stay as the server sent them, and a body that is not
+            // valid JSON (one that an older version kept only in part) still shows its structure.
             return indentJSON(text)
         case .xml:
             return prettyXML(text) ?? text
@@ -128,6 +140,9 @@ enum BodyFormatter {
             return text
         }
     }
+
+    /// The body as text, as much of it as is shown.
+    static func shownText(_ r: StoredResponse) -> String { r.decodedText(limit: limit(r.kind)) }
 
     /// One value per line, two spaces per level, as `JSONValue.prettyJSON` writes it, but straight from the text:
     /// numbers and escapes stay as the server sent them, and text that stops half-way is indented up to there.
@@ -178,7 +193,7 @@ enum BodyFormatter {
     }
 
     static func truncationNote(_ r: StoredResponse) -> String {
-        r.body.count > displayLimit
+        isCut(r)
             ? String(format: L("\n\n… respuesta recortada (%@). Usa Guardar para verla entera."), formatBytes(max(r.bytesRead, r.body.count)))
             : ""
     }
@@ -299,7 +314,7 @@ enum ResponseExport {
     /// "Export HTTP debug": the whole exchange as text.
     static func httpDebug(_ r: StoredResponse) -> String {
         var s = r.timeline.joined(separator: "\n")
-        if !r.body.isEmpty { s += "\n\n" + r.decodedText(limit: BodyFormatter.displayLimit) + BodyFormatter.truncationNote(r) }
+        if !r.body.isEmpty { s += "\n\n" + BodyFormatter.shownText(r) + BodyFormatter.truncationNote(r) }
         return s
     }
 

@@ -1390,6 +1390,9 @@ final class AppModel: ResponseProvider {
         return nil
     }
 
+    /// Something kept beside a response, which is not observed, is known now: the views that show one are drawn again.
+    func redrawResponses() { diskLoads += 1 }
+
     func loadedResponse(_ requestID: String) -> StoredResponse? {
         loadedHistory(requestID).flatMap { pick($0, requestID) }
     }

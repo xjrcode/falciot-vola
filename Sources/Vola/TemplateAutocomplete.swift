@@ -469,15 +469,29 @@ final class ResponseFilterWords {
     private var jq: [TemplateCompletionItem] = []
     private var jsonPath: [TemplateCompletionItem] = []
 
+    nonisolated private static func items(_ response: StoredResponse) -> (jq: [TemplateCompletionItem], jsonPath: [TemplateCompletionItem]) {
+        guard let json = try? OrderedJSON.parse(response.bodyText) else { return ([], []) }
+        return (TemplateCompletionCatalog.jqItems(json), TemplateCompletionCatalog.jsonPathItems(json))
+    }
+
     func words(for response: StoredResponse) -> TemplateWords {
         var words = TemplateWords { [weak self] text, caret in
             MainActor.assumeIsolated {
                 guard let self else { return nil }
                 if self.id != response.id {
                     self.id = response.id
-                    let json = try? OrderedJSON.parse(response.bodyText)
-                    self.jq = json.map { TemplateCompletionCatalog.jqItems($0) } ?? []
-                    self.jsonPath = json.map { TemplateCompletionCatalog.jsonPathItems($0) } ?? []
+                    (self.jq, self.jsonPath) = ([], [])
+                    // A big body is read off the main actor: until then the list has only jq's functions.
+                    if response.body.count > 1_000_000 {
+                        self.jq = TemplateCompletionCatalog.jqItems(.null)
+                        Task {
+                            let found = await Task.detached(priority: .userInitiated) { Self.items(response) }.value
+                            guard self.id == response.id else { return }
+                            (self.jq, self.jsonPath) = found
+                        }
+                    } else {
+                        (self.jq, self.jsonPath) = Self.items(response)
+                    }
                 }
                 return TemplateCompletionCatalog.filterSuggestions(text: text, caret: caret, jq: self.jq, jsonPath: self.jsonPath)
             }

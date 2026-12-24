@@ -13,6 +13,8 @@ enum ODataPaging {
     /// The next link of each answer already asked about, by answer id (an answer never changes): the header asks on
     /// every redraw, and a large body is not parsed again each time.
     @MainActor static var links: [String: URL?] = [:]
+    /// The answers whose link is being read.
+    @MainActor static var reading: Set<String> = []
 
     /// The next page's link of an answer: a 2xx JSON object with an `@odata.nextLink` string. Cheap to ask of any
     /// answer (the body is parsed only when it names the key).
@@ -108,9 +110,23 @@ extension AppModel {
     func nextPageLink(_ requestID: String) -> URL? {
         guard let r = shownResponseValue(requestID) else { return nil }
         if let known = ODataPaging.links[r.id] { return known }
+        func keep(_ link: URL?) {
+            if ODataPaging.links.count > 200 { ODataPaging.links.removeAll() }
+            ODataPaging.links[r.id] = .some(link)
+        }
+        // A big body is read off the main actor: the buttons come a moment after the answer.
+        if r.body.count > 1_000_000 {
+            guard ODataPaging.reading.insert(r.id).inserted else { return nil }
+            Task {
+                let link = await Task.detached(priority: .userInitiated) { ODataPaging.nextLink(r) }.value
+                keep(link)
+                ODataPaging.reading.remove(r.id)
+                if link != nil { redrawResponses() }
+            }
+            return nil
+        }
         let link = ODataPaging.nextLink(r)
-        if ODataPaging.links.count > 200 { ODataPaging.links.removeAll() }
-        ODataPaging.links[r.id] = .some(link)
+        keep(link)
         return link
     }
 

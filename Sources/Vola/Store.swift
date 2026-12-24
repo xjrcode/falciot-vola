@@ -346,6 +346,8 @@ enum FolderStore {
 /// holds only the last response, its body inside (cut at 5 MB), and is still read. Run on the response store's queue
 /// (`AppModel.responseStore`) or off the main actor.
 enum HistoryFiles {
+    /// How much of a body a version before 1.6.6 wrote at most.
+    static let oldBodyLimit = 5_000_000
     /// Where the history lives and how long it is kept, set from the settings (`configure`): read off the main actor.
     private struct Config { var folder: URL?; var maxDays: Int? }
     private static let config = OSAllocatedUnfairLock(initialState: Config())

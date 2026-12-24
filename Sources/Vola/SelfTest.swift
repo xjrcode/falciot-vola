@@ -67,6 +67,16 @@ enum SelfTest {
             for r in tabs.results { check(r.ok, r.what) }
             return Int32(failures)
         }
+        if ProcessInfo.processInfo.environment["VOLA_SELFTEST_ONLY"] == "big" {
+            // VOLA_SELFTEST_MB=10 measures one size alone; a debug build is only fit for the small one.
+            let sizes = ProcessInfo.processInfo.environment["VOLA_SELFTEST_MB"].flatMap(Int.init).map { [$0] } ?? [1, 10, 50]
+            for r in await SelfTestBigBody.run(sizes: sizes) { check(r.ok, r.what) }
+            return Int32(failures)
+        }
+        if ProcessInfo.processInfo.environment["VOLA_SELFTEST_ONLY"] == "dates" {
+            for r in await MainActor.run(body: { SelfTestDates.run() }) { check(r.ok, r.what) }
+            return Int32(failures)
+        }
         if ProcessInfo.processInfo.environment["VOLA_SELFTEST_ONLY"] == "find" {
             for r in await SelfTestFind.run() { check(r.ok, r.what) }
             return Int32(failures)
@@ -1128,6 +1138,9 @@ enum SelfTest {
 
         // The find bar of the response body: the matcher, the code view's matches and the keys (SelfTestFind.swift).
         for r in await SelfTestFind.run() { check(r.ok, r.what) }
+
+        // A JSON body of any size shown whole (SelfTestBigBody.swift; `VOLA_SELFTEST_ONLY=big` also measures 10 and 50 MB).
+        for r in await SelfTestBigBody.run(sizes: [1]) { check(r.ok, r.what) }
 
         // Following @odata.nextLink: the next page and every page in one answer (SelfTestODataPaging.swift).
         for r in await SelfTestODataPaging.run() { check(r.ok, r.what) }
