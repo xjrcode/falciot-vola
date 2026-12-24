@@ -25,6 +25,8 @@ esac; shift; done
 W=${SHOTS_WORK:-${TMPDIR:-/tmp}/vola-shots}; out=${out:-$W/out}; mkdir -p $W/app $out
 rm -rf $W/app/VolaShots.app; cp -R $app $W/app/VolaShots.app
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier local.vola.app.shots" $W/app/VolaShots.app/Contents/Info.plist
+# Without the Finder's service: macOS could take the copy for the Vola that answers it.
+/usr/libexec/PlistBuddy -c "Delete :NSServices" $W/app/VolaShots.app/Contents/Info.plist 2> /dev/null
 codesign --force --deep -s - $W/app/VolaShots.app 2> /dev/null || { echo "could not sign the copy"; exit 1; }
 swiftc -O $T/crop.swift -o $W/crop || exit 1
 B=$W/app/VolaShots.app
@@ -68,6 +70,7 @@ grep -v '^#' $T/scenes.txt | while read name scene demo kind extra; do
     case $kind in
       bc) $W/crop $src $f 500 124 1960 1480 ;;       # the 980x740 sheet, by its place in the 1480x865 window
       envcrop) $W/crop $src $f 1162 384 1078 872 ;;   # the sheet's right pane, down to the line above its buttons
+      utilities) $W/crop $src $f 0 0 1840 1280 ;;    # the Utilities window, 920x640
       *) $W/crop $src $f 0 0 2960 1730 2200 ;;
     esac
     echo "$name $g $look $([ $ok = 1 ] && echo ok || echo NOT-ACTIVE) -> $f"

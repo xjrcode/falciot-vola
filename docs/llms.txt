@@ -5,7 +5,7 @@
 - Platform: macOS 26 or later, Apple silicon. Signed with a Developer ID and notarised by Apple. Updates itself.
 - Price and licence: free, Apache License 2.0.
 - Languages: English, Spanish, Catalan.
-- Current version: 1.6.0.
+- Current version: 1.8.0.
 
 ## Features
 
@@ -14,7 +14,8 @@
 - Quick requests: try an endpoint without a collection.
 - GraphQL: modules holding endpoint, credentials and schema; schema-aware completion and validation; an assistant that builds queries.
 - Business Central: modules holding tenant, environment, company and OAuth 2.0 client credentials; companies and API routes discovered; an assistant that reads $metadata and writes requests with $select, $filter and nested $expand.
-- Responses: formatted JSON, XML, HTML and YAML, filters (jq, JSONPath, XPath), history per request, headers, cookies, timeline, HAR export.
+- Responses: formatted JSON, XML, HTML and YAML, JSON and plain text shown whole whatever their size, filters (jq, JSONPath, XPath), find, how long ago each date was, history per request, headers, cookies, timeline, HAR export.
+- Utilities: a window that converts Base64, URLs, JSON strings, hexadecimal, HTML entities and Unix time; reads, signs and verifies JWTs; works out hashes (MD5, SHA-1, SHA-256, SHA-384, SHA-512) of a text or a file and HMAC signatures; makes UUIDs, random secrets and SSH keys. All on the Mac: nothing is sent or saved. A Finder service shows the hash of a file.
 - Authentication: Basic, Bearer, API key, OAuth 2.0, Digest, NTLM.
 - Import: Insomnia, Postman, Hoppscotch, RapidAPI, OpenAPI, Swagger, cURL, HAR, WSDL. OpenAPI documents imported from a URL stay up to date. Export: Vola, Insomnia v5, Postman v2.1.
 - AI assistants: a local Model Context Protocol (MCP) server, off by default, loopback only, token required, no delete tools, secrets hidden.
