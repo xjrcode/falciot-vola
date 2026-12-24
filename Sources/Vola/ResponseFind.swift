@@ -1,11 +1,13 @@
 import SwiftUI
 import AppKit
 
-// The find bar of the response body: plain text or a regular expression, looked for in the text the code view shows
-// (so in a filter's result when there is one). It never touches the filter or the body.
+// The find bar of the response: plain text or a regular expression, looked for in what the section in view shows: the
+// body's text (so a filter's result when there is one), a rendered page or a PDF, the headers, the cookies or the
+// timeline (`FindPane`). It never touches the filter or the body.
 //
-// Design: `FindMatcher` is pure and runs off the main actor; its matches are ranges of the full text (UTF-16), which
-// the code view maps to what it shows (folds) and paints behind the text (`CodeFoldController`, "Find").
+// Design: `FindMatcher` is pure and runs off the main actor; its matches are ranges (UTF-16) of the texts it was given
+// (one text, or one per table cell or PDF page). Each pane paints them its own way: the code view maps them to what it
+// shows (folds) and draws behind the text (`CodeFoldController`, "Find"); the others are in ResponseFindPanes.swift.
 
 /// What the find bar looks for.
 struct FindQuery: Equatable, Sendable {
@@ -55,11 +57,82 @@ enum FindMatcher {
     @concurrent static func search(_ q: FindQuery, in text: String) async -> Outcome {
         find(q, in: text)
     }
+
+    enum PartsOutcome: Equatable, Sendable {
+        /// In the order of the parts and, inside each, of its text. `capped`: there are more than the limit.
+        case hits([FindHit], capped: Bool)
+        case invalid
+        case cancelled
+    }
+
+    /// Every match of `q` in each of `parts`, looked at one by one: a match never runs from one part into the next.
+    static func find(_ q: FindQuery, inParts parts: [String], limit: Int = limit, isCancelled: () -> Bool = { Task.isCancelled }) -> PartsOutcome {
+        guard !q.text.isEmpty else { return .hits([], capped: false) }
+        guard expression(q) != nil else { return .invalid }
+        var hits: [FindHit] = []
+        for (i, part) in parts.enumerated() {
+            switch find(q, in: part, limit: limit - hits.count, isCancelled: isCancelled) {
+            case .cancelled: return .cancelled
+            case .invalid: return .invalid
+            case .matches(let found, let capped):
+                hits.append(contentsOf: found.map { FindHit(part: i, range: $0) })
+                if capped { return .hits(hits, capped: true) }
+            }
+        }
+        return .hits(hits, capped: false)
+    }
+
+    @concurrent static func search(_ q: FindQuery, inParts parts: [String]) async -> PartsOutcome {
+        find(q, inParts: parts)
+    }
+}
+
+/// One match: in which of the texts searched (a table cell, a page of a PDF; 0 when there is one text), and where.
+struct FindHit: Equatable, Sendable {
+    var part: Int
+    var range: NSRange
+}
+
+/// What the find bar searches: the section of the response in view and, for the body, how it is shown.
+enum FindPane: Equatable, Sendable {
+    /// The body as text in the code view (Source Code, Raw Data, a filter's result).
+    case body
+    /// The body as a rendered HTML page, and as a PDF.
+    case page, pdf
+    /// The headers as a table (a name and a value per row) and as text.
+    case headers, headersText
+    case cookies, timeline
+
+    /// What the empty field says.
+    var placeholder: String {
+        switch self {
+        case .body: return L("Buscar en el cuerpo")
+        case .page: return L("Buscar en la página")
+        case .pdf: return L("Buscar en el PDF")
+        case .headers, .headersText: return L("Buscar en las cabeceras")
+        case .cookies: return L("Buscar en las cookies")
+        case .timeline: return L("Buscar en la línea de tiempo")
+        }
+    }
+}
+
+/// Which text a search was made over: another response, mode, filter, page load or code document is another text.
+struct FindSourceID: Equatable {
+    var pane: FindPane
+    var key: String
+    var document: ObjectIdentifier?
 }
 
 /// What the keyboard asks of the find bar.
 enum FindCommand: Equatable, Sendable {
     case open, next, previous, close
+
+    /// ⌘F, ⌘G and ⇧⌘G, and Escape alone (which closes).
+    static func from(_ event: NSEvent) -> FindCommand? {
+        guard event.type == .keyDown else { return nil }
+        if event.keyCode == 53, event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty { return .close }
+        return from(characters: event.charactersIgnoringModifiers, modifiers: event.modifierFlags)
+    }
 
     /// ⌘F, ⌘G and ⇧⌘G.
     static func from(characters: String?, modifiers: NSEvent.ModifierFlags) -> FindCommand? {
@@ -75,14 +148,37 @@ enum FindCommand: Equatable, Sendable {
 
 /// The last search that finished: for which text, and what it found.
 struct FindResult {
-    /// Held, not just named: while this result is kept no other text can be taken for the one it was made over.
-    let document: CodeDocument
+    let source: FindSourceID
+    /// Held, not just named: while this result is kept no other code document can be taken for the one it was made over.
+    let document: CodeDocument?
     let query: FindQuery
-    /// Changes with every result, so the code view knows a new one without comparing the ranges.
+    /// Changes with every result, so a view knows a new one without comparing the matches.
     let id: Int
+    let hits: [FindHit]
+    /// The matches of a search over one text (the body, a page, the headers as text, the timeline).
     let ranges: [NSRange]
+    /// For a search over several texts (table cells, PDF pages): which of `hits` are in each.
+    let parts: [Int: Range<Int>]
     let capped: Bool
     let invalid: Bool
+    /// Said in place of a count: there was no text to read (a scanned PDF, an empty page).
+    let note: String?
+
+    init(source: FindSourceID, document: CodeDocument?, query: FindQuery, id: Int, hits: [FindHit], capped: Bool, invalid: Bool, note: String?) {
+        self.source = source; self.document = document; self.query = query; self.id = id
+        self.hits = hits; self.capped = capped; self.invalid = invalid; self.note = note
+        var parts: [Int: Range<Int>] = [:]
+        var from = 0
+        for i in hits.indices where i + 1 == hits.count || hits[i + 1].part != hits[i].part {
+            parts[hits[i].part] = from..<(i + 1)
+            from = i + 1
+        }
+        self.parts = parts
+        ranges = parts.count <= 1 && (hits.first?.part ?? 0) == 0 ? hits.map(\.range) : []
+    }
+
+    /// The matches in text `part`, with their place among all of them.
+    func hits(inPart part: Int) -> ArraySlice<FindHit> { parts[part].map { hits[$0] } ?? [] }
 }
 
 // MARK: - The bar
@@ -93,10 +189,13 @@ struct ResponseFindBar: View {
         case none
         case invalid
         case count(current: Int?, total: Int, capped: Bool)
+        /// Words in place of a count: there is no text to search here.
+        case note(String)
 
         var text: String {
             switch self {
             case .none: return ""
+            case .note(let words): return words
             case .invalid: return L("Expresión regular no válida")
             case .count(_, 0, _): return L("Sin coincidencias")
             case .count(let current, let total, let capped):
@@ -106,6 +205,8 @@ struct ResponseFindBar: View {
     }
 
     @Binding var query: FindQuery
+    /// What the empty field says: where it looks.
+    var placeholder = L("Buscar en el cuerpo")
     /// The field takes the keyboard whenever this changes.
     var focus: Int
     var status: Status
@@ -117,7 +218,7 @@ struct ResponseFindBar: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            FindField(text: $query.text, placeholder: L(query.regex ? "Buscar con una expresión regular" : "Buscar en el cuerpo"),
+            FindField(text: $query.text, placeholder: query.regex ? L("Buscar con una expresión regular") : placeholder,
                       focus: focus, step: step, close: close)
                 .frame(minWidth: 80, maxWidth: .infinity)
             if status != .none {

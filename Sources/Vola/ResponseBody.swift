@@ -378,6 +378,8 @@ enum ResponseExport {
 struct HTMLPreview: NSViewRepresentable {
     let html: String
     let baseURL: URL?
+    /// The find bar's hold on the page (ResponseFindPanes.swift): told when a load ends.
+    var finder: PageFindController? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -387,6 +389,7 @@ struct HTMLPreview: NSViewRepresentable {
         config.defaultWebpagePreferences.allowsContentJavaScript = false
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = context.coordinator
+        context.coordinator.finder = finder
         context.coordinator.loaded = html
         context.coordinator.expectsLoad = true
         web.loadHTMLString(html, baseURL: baseURL)
@@ -394,6 +397,7 @@ struct HTMLPreview: NSViewRepresentable {
     }
 
     func updateNSView(_ web: WKWebView, context: Context) {
+        context.coordinator.finder = finder
         guard context.coordinator.loaded != html else { return }
         context.coordinator.loaded = html
         context.coordinator.expectsLoad = true
@@ -405,6 +409,10 @@ struct HTMLPreview: NSViewRepresentable {
         var loaded = ""
         /// Set right before the response is loaded: that one navigation is the only one the preview performs.
         var expectsLoad = false
+        var finder: PageFindController?
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { finder?.loaded(webView) }
+
         /// The response is content from a server, so the preview only shows it: a clicked link opens in the
         /// browser if it is a web or mail address (never `file:` or another app's scheme), and the page cannot
         /// take the view anywhere else by itself (`meta refresh`, frames).
@@ -426,10 +434,30 @@ struct HTMLPreview: NSViewRepresentable {
 
 struct PDFPreview: NSViewRepresentable {
     let data: Data
+    /// The find bar's hold on the view (ResponseFindPanes.swift): told when a document is shown.
+    var finder: PDFFindController? = nil
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
     func makeNSView(context: Context) -> PDFView {
-        let v = PDFView(); v.autoScales = true; v.document = PDFDocument(data: data); return v
+        let v = PDFView(); v.autoScales = true
+        show(data, in: v, context.coordinator)
+        return v
     }
+
     func updateNSView(_ v: PDFView, context: Context) {
-        if v.document?.dataRepresentation() != data { v.document = PDFDocument(data: data) }
+        if context.coordinator.shown != data { show(data, in: v, context.coordinator) }
     }
+
+    private func show(_ data: Data, in v: PDFView, _ coordinator: Coordinator) {
+        coordinator.shown = data
+        v.document = PDFDocument(data: data)
+        // After this update pass: the find bar's state is read by the view being updated.
+        DispatchQueue.main.async { [finder, weak v] in
+            if let v { finder?.attached(v) }
+        }
+    }
+
+    /// The bytes on screen, so an update with the same ones costs a comparison and not the document written out again.
+    @MainActor final class Coordinator { var shown: Data? }
 }

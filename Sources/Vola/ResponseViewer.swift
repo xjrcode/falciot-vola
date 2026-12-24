@@ -33,6 +33,10 @@ struct ResponseViewer: View {
     @State private var findCurrent: Int?
     @State private var findFocus = 0
     @State private var findSerial = 0
+    /// The find bar's hold on the rendered page and on the PDF, and the text of the PDF's pages once read.
+    @State private var pageFind = PageFindController()
+    @State private var pdfFind = PDFFindController()
+    @State private var pdfPages: (id: String, pages: [String])?
 
     private var view: TabViewState { tabState ?? .detached }
     private var mode: PreviewMode { view.previewMode }
@@ -81,6 +85,9 @@ struct ResponseViewer: View {
             } else if let r = res {
                 content(r)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // The find keys, whatever the section shows.
+                    .background(FindKeys { handleFind($0, r) })
+                    .task(id: FindKey(open: view.findOpen, query: view.find, source: findSource(r))) { await runFind(r) }
             } else if model.loadedHistory(requestID) == nil {
                 // The stored response is being read (a moment): no "press Send" hint that would flash and go.
                 Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -171,15 +178,22 @@ struct ResponseViewer: View {
         switch view.responseTab {
         case .preview: preview(r)
         case .headers:
+            let found = findShown(r)
             VStack(spacing: 0) {
+                findBar(r)
                 if headersRaw {
-                    RawHeadersView(text: ResponseExport.rawHeaders(r))
+                    RawHeadersView(text: ResponseExport.rawHeaders(r), find: codeFind(r), onFind: { handleFind($0, r) })
                 } else {
                     // The same header can come twice with the same value, so the position is the identity.
-                    List(Array(r.headers.enumerated()), id: \.offset) { _, h in
-                        HStack(alignment: .top) {
-                            Text(h.name).font(MonoFont.ui(bold: true)).frame(width: 180, alignment: .leading)
-                            Text(h.value).font(MonoFont.ui()).textSelection(.enabled)
+                    ScrollViewReader { proxy in
+                        List(Array(r.headers.enumerated()), id: \.offset) { i, h in
+                            HStack(alignment: .top) {
+                                foundText(h.name, part: 2 * i, found).font(MonoFont.ui(bold: true)).frame(width: 180, alignment: .leading)
+                                foundText(h.value, part: 2 * i + 1, found).font(MonoFont.ui()).textSelection(.enabled)
+                            }
+                        }
+                        .onChange(of: currentRow(found, cellsPerRow: 2), initial: true) { _, row in
+                            if let row = row?.last { proxy.scrollTo(row) }
                         }
                     }
                 }
@@ -189,6 +203,7 @@ struct ResponseViewer: View {
                                     options: [(false, L("Tabla")), (true, L("Texto"))])
                     .help("Ver las cabeceras como tabla o como texto")
                     Spacer()
+                    findButton(r)
                     Button("Copiar") { ResponseExport.copy(ResponseExport.rawHeaders(r)) }
                         .help("Copia las cabeceras como texto, una por línea")
                 }
@@ -197,15 +212,37 @@ struct ResponseViewer: View {
                 .chromeSurface()
             }
         case .cookies:
-            let cookies = r.headers.filter { $0.name.lowercased() == "set-cookie" }
+            let cookies = Self.cookies(r)
             if cookies.isEmpty {
                 Text("La respuesta no envió cookies").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                List(Array(cookies.enumerated()), id: \.offset) { _, c in Text(c.value).font(MonoFont.ui()).textSelection(.enabled) }
+                let found = findShown(r)
+                VStack(spacing: 0) {
+                    findBar(r)
+                    ScrollViewReader { proxy in
+                        List(Array(cookies.enumerated()), id: \.offset) { i, c in
+                            foundText(c, part: i, found).font(MonoFont.ui()).textSelection(.enabled)
+                        }
+                        .onChange(of: currentRow(found, cellsPerRow: 1), initial: true) { _, row in
+                            if let row = row?.last { proxy.scrollTo(row) }
+                        }
+                    }
+                    findFooter(r)
+                }
             }
         case .timeline:
-            CodeTextView(text: .constant(r.timeline.joined(separator: "\n")), editable: false, wrap: false, scrollSlot: "timeline")
+            VStack(spacing: 0) {
+                findBar(r)
+                CodeTextView(text: .constant(r.timeline.joined(separator: "\n")), editable: false, wrap: false, scrollSlot: "timeline",
+                             find: codeFind(r))
+                findFooter(r)
+            }
         }
+    }
+
+    /// The values of the cookies the response set, as the Cookies section lists them.
+    private static func cookies(_ r: StoredResponse) -> [String] {
+        r.headers.filter { $0.name.lowercased() == "set-cookie" }.map(\.value)
     }
 
     // MARK: body preview
@@ -238,12 +275,7 @@ struct ResponseViewer: View {
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .modifier(CutBanner())
             }
-            if view.findOpen && showsCode(r) {
-                ResponseFindBar(query: Bindable(view).find, focus: findFocus, status: findStatus,
-                                step: { stepFind(forward: $0) }, close: { view.findOpen = false })
-                    .chromeSurface()
-                Divider().bandDivider()
-            }
+            findBar(r)
             Group {
                 if r.body.isEmpty {
                     Text(r.error ?? L("(sin cuerpo)")).foregroundStyle(.secondary)
@@ -312,12 +344,7 @@ struct ResponseViewer: View {
                         Button { folds.expandAll() } label: { Image(systemName: "rectangle.expand.vertical") }
                             .iconControl(L("Expandir todo"))
                     }
-                    // Only a body shown as text can be searched: a rendered page, an image or a PDF has no text here.
-                    Button { _ = handleFind(view.findOpen ? .close : .open) } label: { Image(systemName: "magnifyingglass") }
-                        .iconControl(L("Buscar en el cuerpo"),
-                                     help: showsCode(r) ? L("Buscar en el cuerpo, por texto o expresión regular (⌘F)")
-                                                        : L("Solo se puede buscar en un cuerpo mostrado como texto"))
-                        .disabled(!showsCode(r))
+                    findButton(r)
                     Button("Copiar") { ResponseExport.copy(copyText(r)) }
                         .help("Copia lo que se ve (con el filtro aplicado); una respuesta recortada, entera")
                     exportMenu(r)
@@ -328,9 +355,6 @@ struct ResponseViewer: View {
             .chromeSurface()
         }
         .task(id: renderKey(r)) { await render(r) }
-        .task(id: FindKey(open: view.findOpen, query: view.find, document: doc.map { ObjectIdentifier($0) }, code: showsCode(r))) {
-            await runFind(r)
-        }
     }
 
     @ViewBuilder
@@ -338,7 +362,7 @@ struct ResponseViewer: View {
         switch shown {
         case .text:
             CodeBodyView(document: doc, controller: folds, memory: view.responseCode, memoryKey: shownKey,
-                         find: codeFind, onFind: { handleFind($0) })
+                         find: findPaneNow == .body ? codeFindNow : nil, onFind: { handleFindNow($0) })
         case .error(let e):
             VStack(alignment: .leading, spacing: 6) {
                 Label("Error en el filtro", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
@@ -353,13 +377,15 @@ struct ResponseViewer: View {
     private func visual(_ r: StoredResponse, _ kind: BodyKind) -> some View {
         switch kind {
         case .html:
-            HTMLPreview(html: r.decodedText(limit: BodyFormatter.displayLimit), baseURL: URL(string: r.url))
+            HTMLPreview(html: r.decodedText(limit: BodyFormatter.displayLimit), baseURL: URL(string: r.url), finder: pageFind)
         case .image:
             if let img = NSImage(data: r.body) {
                 ScrollView([.horizontal, .vertical]) { Image(nsImage: img).padding() }
             } else { outcomeView }
         case .pdf:
-            PDFPreview(data: r.body)
+            // A view of its own per response: PDFKit goes on working on a page change for a moment (measured: an
+            // exception when a shorter document replaced the one in view right after going to a match on a later page).
+            PDFPreview(data: r.body, finder: pdfFind).id(r.id)
         case .binary:
             VStack(spacing: 8) {
                 Image(systemName: "doc.zipper").font(.system(size: 30)).foregroundStyle(.tertiary)
@@ -416,78 +442,219 @@ struct ResponseViewer: View {
 
     // MARK: find
 
-    /// What starts a search again: the bar, what it looks for, and the text on screen (another response, mode or filter).
+    /// What starts a search again: the bar, what it looks for, and the text on screen (another section, response,
+    /// mode, filter or page load).
     private struct FindKey: Equatable {
         var open: Bool
         var query: FindQuery
-        var document: ObjectIdentifier?
-        var code: Bool
+        var source: FindSourceID?
+    }
+
+    /// What the section in view gives to search; nil when it shows no text (an image, a binary body, a filter's
+    /// error, no body, no cookies).
+    private func findPane(_ r: StoredResponse) -> FindPane? {
+        switch view.responseTab {
+        case .preview:
+            if showsCode(r) { return .body }
+            guard !r.body.isEmpty, mode == .visual, !(r.kind.filterHint != nil && filterActive) else { return nil }
+            switch r.kind {
+            case .html: return .page
+            case .pdf: return .pdf
+            default: return nil
+            }
+        case .headers: return headersRaw ? .headersText : .headers
+        case .cookies: return Self.cookies(r).isEmpty ? nil : .cookies
+        case .timeline: return .timeline
+        }
+    }
+
+    /// The text on screen, named; nil while there is none to search yet (a page still loading).
+    private func findSource(_ r: StoredResponse) -> FindSourceID? {
+        guard let pane = findPane(r) else { return nil }
+        switch pane {
+        case .body: return doc.map { FindSourceID(pane: pane, key: shownKey, document: ObjectIdentifier($0)) }
+        case .page: return pageFind.loads > 0 ? FindSourceID(pane: pane, key: "\(r.id)|\(pageFind.loads)") : nil
+        case .pdf: return pdfFind.views > 0 ? FindSourceID(pane: pane, key: "\(r.id)|\(pdfFind.views)") : nil
+        case .headers, .headersText, .cookies, .timeline: return FindSourceID(pane: pane, key: r.id)
+        }
     }
 
     /// The last search, when it was made over the text on screen.
-    private var findShown: FindResult? {
-        guard view.findOpen, let res = findResult, let d = doc, res.document === d else { return nil }
+    private func findShown(_ r: StoredResponse) -> FindResult? {
+        guard view.findOpen, let res = findResult, res.source == findSource(r) else { return nil }
         return res
     }
 
-    private var codeFind: CodeFind? {
-        guard let res = findShown, !res.ranges.isEmpty else { return nil }
+    /// What a text view paints: the matches of a search over one text.
+    private func codeFind(_ r: StoredResponse) -> CodeFind? {
+        guard let res = findShown(r), !res.ranges.isEmpty else { return nil }
         return CodeFind(id: res.id, ranges: res.ranges, current: findCurrent)
     }
 
-    private var findStatus: ResponseFindBar.Status {
+    /// The same for the body's code view, which is built without the response at hand.
+    private var findPaneNow: FindPane? { model.loadedResponse(requestID).flatMap { findPane($0) } }
+    private var codeFindNow: CodeFind? { model.loadedResponse(requestID).flatMap { codeFind($0) } }
+    private func handleFindNow(_ command: FindCommand) -> Bool {
+        model.loadedResponse(requestID).map { handleFind(command, $0) } ?? false
+    }
+
+    private func findStatus(_ r: StoredResponse) -> ResponseFindBar.Status {
+        guard let res = findShown(r) else { return .none }
+        if let note = res.note { return .note(note) }
         // Nothing is said while a search for what is typed now has not finished.
-        guard let res = findShown, res.query == view.find, !res.query.text.isEmpty else { return .none }
-        return res.invalid ? .invalid : .count(current: findCurrent, total: res.ranges.count, capped: res.capped)
+        guard res.query == view.find, !res.query.text.isEmpty else { return .none }
+        return res.invalid ? .invalid : .count(current: findCurrent, total: res.hits.count, capped: res.capped)
+    }
+
+    /// The bar, above what it searches, while it is open and the section in view has text.
+    @ViewBuilder
+    private func findBar(_ r: StoredResponse) -> some View {
+        if view.findOpen, let pane = findPane(r) {
+            ResponseFindBar(query: Bindable(view).find, placeholder: pane.placeholder, focus: findFocus, status: findStatus(r),
+                            step: { stepFind(forward: $0, r) }, close: { view.findOpen = false })
+                .chromeSurface()
+            Divider().bandDivider()
+        }
+    }
+
+    /// The magnifying glass that opens and closes the bar; off where the section shows no text.
+    private func findButton(_ r: StoredResponse) -> some View {
+        let pane = findPane(r)
+        return Button { _ = handleFind(view.findOpen ? .close : .open, r) } label: { Image(systemName: "magnifyingglass") }
+            .iconControl(pane?.placeholder ?? FindPane.body.placeholder,
+                         help: pane != nil ? L("Buscar por texto o expresión regular (⌘F)") : L("Aquí no hay texto en el que buscar"))
+            .disabled(pane == nil)
+    }
+
+    /// The bottom band of a section that has nothing else to put there.
+    private func findFooter(_ r: StoredResponse) -> some View {
+        VStack(spacing: 0) {
+            Divider().bandDivider()
+            HStack(spacing: 8) {
+                Spacer()
+                findButton(r)
+            }
+            .controlSize(.small)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .chromeSurface()
+        }
+    }
+
+    /// A table cell with what was found in it painted (`part`: which of the texts searched it is).
+    private func foundText(_ text: String, part: Int, _ found: FindResult?) -> Text {
+        guard let found, found.source.pane == .headers || found.source.pane == .cookies else { return Text(text) }
+        let hits = found.hits(inPart: part)
+        return hits.isEmpty ? Text(text) : Text(FoundText.marked(text, hits: hits, current: findCurrent))
+    }
+
+    /// The search and the table row of the match the bar is on, so the list scrolls to it when either is another.
+    private func currentRow(_ found: FindResult?, cellsPerRow: Int) -> [Int]? {
+        guard let found, let i = findCurrent, i >= 0, i < found.hits.count else { return nil }
+        return [found.id, found.hits[i].part / cellsPerRow]
     }
 
     /// The find keys and buttons. False when there is nothing for the key to do, so it goes on to whoever wants it.
-    private func handleFind(_ command: FindCommand) -> Bool {
+    private func handleFind(_ command: FindCommand, _ r: StoredResponse) -> Bool {
         switch command {
         case .open:
+            guard findPane(r) != nil else { return false }
             view.findOpen = true
             findFocus += 1
             return true
         case .next, .previous:
-            guard view.findOpen else { return false }
-            stepFind(forward: command == .next)
+            guard view.findOpen, findPane(r) != nil else { return false }
+            stepFind(forward: command == .next, r)
             return true
         case .close:
-            guard view.findOpen else { return false }
+            guard view.findOpen, findPane(r) != nil else { return false }
             view.findOpen = false
             return true
         }
     }
 
     /// The next or the previous match, going round at the ends.
-    private func stepFind(forward: Bool) {
-        guard let n = findShown?.ranges.count, n > 0 else { return }
+    private func stepFind(forward: Bool, _ r: StoredResponse) {
+        guard let res = findShown(r), !res.hits.isEmpty else { return }
+        let n = res.hits.count
         let from = findCurrent ?? (forward ? -1 : 0)
-        findCurrent = (from + (forward ? 1 : -1) + n) % n
+        let current = (from + (forward ? 1 : -1) + n) % n
+        findCurrent = current
+        paintFind(res, current: current)
     }
 
-    /// Looks for the tab's query in the text on screen, off the main actor. Typing waits a moment; a search made
-    /// again because the text changed does not. A newer search cancels this one (`.task(id:)`).
+    /// The page and the PDF are painted by hand; the text views and the tables read the result as they are drawn.
+    private func paintFind(_ res: FindResult?, current: Int?) {
+        FindProbe.last = res.map { ($0.source.pane, $0.hits.count, current, $0.note) }
+        if let res, res.source.pane == .page { pageFind.paint(res.ranges, current: current) } else { pageFind.clear() }
+        if let res, res.source.pane == .pdf { pdfFind.paint(id: res.id, hits: res.hits, current: current) } else { pdfFind.clear() }
+    }
+
+    /// Looks for the tab's query in what the section in view shows, off the main actor. Typing waits a moment; a
+    /// search made again because the text changed does not. A newer search cancels this one (`.task(id:)`).
     private func runFind(_ r: StoredResponse) async {
-        guard view.findOpen, showsCode(r), let d = doc else { findResult = nil; findCurrent = nil; return }
+        guard view.findOpen, let source = findSource(r) else {
+            findResult = nil; findCurrent = nil
+            paintFind(nil, current: nil)
+            return
+        }
         let query = view.find
         if !query.text.isEmpty, findResult?.query != query {
             try? await Task.sleep(nanoseconds: 150_000_000)
             if Task.isCancelled { return }
         }
-        let outcome = await FindMatcher.search(query, in: d.text as String)
+        var texts: [String] = []
+        var note: String?
+        var held: CodeDocument?
+        switch source.pane {
+        case .body:
+            guard let d = doc else { return }
+            held = d
+            texts = [d.text as String]
+        case .headersText: texts = [ResponseExport.rawHeaders(r)]
+        case .headers: texts = r.headers.flatMap { [$0.name, $0.value] }
+        case .cookies: texts = Self.cookies(r)
+        case .timeline: texts = [r.timeline.joined(separator: "\n")]
+        case .page:
+            guard pageFind.hasPage else { return }       // a view made again: its page has not loaded yet
+            if let text = await pageFind.text() {
+                texts = [text]
+                if text.allSatisfy(\.isWhitespace) { note = L("Esta página no tiene texto en el que buscar") }
+            } else {
+                note = L("No se ha podido leer el texto de la página")
+            }
+        case .pdf:
+            if pdfPages?.id != r.id {
+                let pages = await PDFText.pages(of: r.body)
+                if Task.isCancelled { return }
+                pdfPages = (r.id, pages)
+            }
+            texts = pdfPages?.pages ?? []
+            // A scan has pages and no text: said as it is, not as a search that found nothing.
+            if texts.allSatisfy({ $0.allSatisfy(\.isWhitespace) }) { note = L("Este PDF no tiene texto en el que buscar") }
+        }
         if Task.isCancelled { return }
-        var ranges: [NSRange] = [], capped = false, invalid = false
-        switch outcome {
+        var hits: [FindHit] = [], capped = false, invalid = false
+        switch await FindMatcher.search(query, inParts: texts) {
         case .cancelled: return
         case .invalid: invalid = true          // said beside the field; what was painted before goes
-        case .matches(let found, let more): ranges = found; capped = more
+        case .hits(let found, let more): hits = found; capped = more
         }
+        if Task.isCancelled { return }
         findSerial += 1
-        findResult = FindResult(document: d, query: query, id: findSerial, ranges: ranges, capped: capped, invalid: invalid)
-        // The first match from the top of what is in view, so typing does not jump back to the start of the body.
-        let top = folds.topOffset
-        findCurrent = ranges.isEmpty ? nil : (ranges.firstIndex { $0.location >= top } ?? 0)
+        let res = FindResult(source: source, document: held, query: query, id: findSerial, hits: hits, capped: capped, invalid: invalid, note: note)
+        findResult = res
+        // In the body, the first match from the top of what is in view, so typing does not jump back to the start; in
+        // a PDF, the first from the page in view.
+        var current: Int? = hits.isEmpty ? nil : 0
+        if source.pane == .body, !hits.isEmpty {
+            let top = folds.topOffset
+            current = hits.firstIndex { $0.range.location >= top } ?? 0
+        } else if source.pane == .pdf, !hits.isEmpty {
+            let page = pdfFind.pageIndex
+            current = hits.firstIndex { $0.part >= page } ?? 0
+        }
+        findCurrent = current
+        paintFind(res, current: current)
     }
 
     private func copyText(_ r: StoredResponse) -> String {
@@ -1725,11 +1892,14 @@ enum AppLanguage: String, Hashable {
 /// Response headers as highlighted text. The document is built once per text, not on every redraw.
 private struct RawHeadersView: View {
     let text: String
+    /// What the find bar found in `text`, and its keys with the keyboard in the text.
+    var find: CodeFind? = nil
+    var onFind: ((FindCommand) -> Bool)? = nil
     @State private var built: (text: String, document: CodeDocument)?
 
     var body: some View {
         Group {
-            if let b = built, b.text == text { CodeBodyView(document: b.document, lineNumbers: false) }
+            if let b = built, b.text == text { CodeBodyView(document: b.document, lineNumbers: false, find: find, onFind: onFind) }
             else { Color.clear }
         }
         .task(id: text) { built = (text, CodeDocument.make(text: text, language: .httpHeaders)) }

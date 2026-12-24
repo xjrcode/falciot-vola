@@ -974,8 +974,6 @@
 "Sigue los enlaces @odata.nextLink hasta el final y junta todas las filas en una respuesta" = "Segueix els enllaços @odata.nextLink fins al final i ajunta totes les files en una resposta";
 "Buscar en el cuerpo" = "Cerca al cos";
 "Buscar con una expresión regular" = "Cerca amb una expressió regular";
-"Buscar en el cuerpo, por texto o expresión regular (⌘F)" = "Cerca al cos, per text o expressió regular (⌘F)";
-"Solo se puede buscar en un cuerpo mostrado como texto" = "Només es pot cercar en un cos mostrat com a text";
 "Expresión regular no válida" = "Expressió regular no vàlida";
 "Expresión regular" = "Expressió regular";
 "Distinguir mayúsculas y minúsculas" = "Distingeix majúscules i minúscules";
@@ -987,3 +985,13 @@
 "Coincidencia siguiente (↩ o ⌘G)" = "Coincidència següent (↩ o ⌘G)";
 "Cerrar la búsqueda" = "Tanca la cerca";
 "Cerrar la búsqueda (Esc)" = "Tanca la cerca (Esc)";
+"Buscar por texto o expresión regular (⌘F)" = "Cerca per text o expressió regular (⌘F)";
+"Aquí no hay texto en el que buscar" = "Aquí no hi ha text on cercar";
+"Buscar en las cabeceras" = "Cerca a les capçaleres";
+"Buscar en las cookies" = "Cerca a les cookies";
+"Buscar en la línea de tiempo" = "Cerca a la línia de temps";
+"Buscar en la página" = "Cerca a la pàgina";
+"Buscar en el PDF" = "Cerca al PDF";
+"Esta página no tiene texto en el que buscar" = "Aquesta pàgina no té text on cercar";
+"No se ha podido leer el texto de la página" = "No s'ha pogut llegir el text de la pàgina";
+"Este PDF no tiene texto en el que buscar" = "Aquest PDF no té text on cercar";

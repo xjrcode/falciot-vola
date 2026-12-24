@@ -132,6 +132,8 @@ struct CodeTextView: NSViewRepresentable {
     /// Where the scroll position is kept in the tab's view state (`TabViewState.scrollMemory`): the editor opens where
     /// it was left in that tab. nil: not kept.
     var scrollSlot: String? = nil
+    /// What the response's find bar found in this text (the timeline), painted behind it; the current match is scrolled to.
+    var find: CodeFind? = nil
     @Environment(\.templateVariables) private var variables
     @Environment(\.templateCompletionVariables) private var completionVariables
     @Environment(\.tabViewState) private var tabState
@@ -221,6 +223,7 @@ struct CodeTextView: NSViewRepresentable {
             context.coordinator.scrollMemory = memory
             if let o = memory.origin, o != .zero { Self.restore(o, in: scroll) }
         }
+        context.coordinator.showFind(find, in: tv, again: false)
         return scroll
     }
 
@@ -229,7 +232,9 @@ struct CodeTextView: NSViewRepresentable {
         context.coordinator.completionVariables = completionVariables
         guard let tv = scroll.documentView as? NSTextView else { return }
         tv.isEditable = editable
+        defer { context.coordinator.showFind(find, in: tv, again: false) }
         if tv.string != text {
+            context.coordinator.painted = nil      // a new text has nothing painted
             let sel = tv.selectedRanges
             tv.string = text
             if editable {
@@ -253,7 +258,31 @@ struct CodeTextView: NSViewRepresentable {
         var schemaStamp: Date?
         /// Where the scroll position goes when the view is taken down (`scrollSlot`).
         var scrollMemory: ScrollMemory?
+        /// The search and match painted now (`CodeTextView.find`).
+        var painted: (id: Int, current: Int?)?
         init(_ p: CodeTextView) { parent = p }
+
+        /// Paints `f` behind the text and scrolls to its current match when the search or that match is another.
+        /// Colours of the stored text, which is plain: nothing else of it changes, and a copy takes none of them.
+        func showFind(_ f: CodeFind?, in tv: NSTextView, again: Bool) {
+            if !again, f?.id == painted?.id, f?.current == painted?.current { return }
+            guard let storage = tv.textStorage, f != nil || painted != nil else { return }
+            let before = painted
+            painted = f.map { ($0.id, $0.current) }
+            let length = storage.length
+            storage.beginEditing()
+            storage.removeAttribute(.backgroundColor, range: NSRange(location: 0, length: length))
+            if let f {
+                for (i, r) in f.ranges.enumerated() where NSMaxRange(r) <= length {
+                    storage.addAttribute(.backgroundColor, value: i == f.current ? CodeTheme.findCurrent : CodeTheme.findMatch, range: r)
+                }
+            }
+            storage.endEditing()
+            if let f, let i = f.current, i >= 0, i < f.ranges.count, NSMaxRange(f.ranges[i]) <= length,
+               before?.id != f.id || before?.current != i {
+                tv.scrollRangeToVisible(f.ranges[i])
+            }
+        }
         func textDidChange(_ n: Notification) {
             guard let tv = n.object as? NSTextView else { return }
             parent.text = tv.string

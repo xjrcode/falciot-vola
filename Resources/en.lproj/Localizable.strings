@@ -974,8 +974,6 @@
 "Sigue los enlaces @odata.nextLink hasta el final y junta todas las filas en una respuesta" = "Follows the @odata.nextLink links to the end and joins every row into one response";
 "Buscar en el cuerpo" = "Find in body";
 "Buscar con una expresión regular" = "Find with a regular expression";
-"Buscar en el cuerpo, por texto o expresión regular (⌘F)" = "Find in the body, by text or regular expression (⌘F)";
-"Solo se puede buscar en un cuerpo mostrado como texto" = "Only a body shown as text can be searched";
 "Expresión regular no válida" = "Invalid regular expression";
 "Expresión regular" = "Regular expression";
 "Distinguir mayúsculas y minúsculas" = "Match case";
@@ -987,3 +985,13 @@
 "Coincidencia siguiente (↩ o ⌘G)" = "Next match (↩ or ⌘G)";
 "Cerrar la búsqueda" = "Close find";
 "Cerrar la búsqueda (Esc)" = "Close find (Esc)";
+"Buscar por texto o expresión regular (⌘F)" = "Find text or a regular expression (⌘F)";
+"Aquí no hay texto en el que buscar" = "There is no text to search here";
+"Buscar en las cabeceras" = "Find in the headers";
+"Buscar en las cookies" = "Find in the cookies";
+"Buscar en la línea de tiempo" = "Find in the timeline";
+"Buscar en la página" = "Find in the page";
+"Buscar en el PDF" = "Find in the PDF";
+"Esta página no tiene texto en el que buscar" = "This page has no text to search";
+"No se ha podido leer el texto de la página" = "The text of the page could not be read";
+"Este PDF no tiene texto en el que buscar" = "This PDF has no text to search";

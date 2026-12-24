@@ -1,10 +1,13 @@
 import SwiftUI
 import AppKit
+import WebKit
+import PDFKit
 
 /// The find bar of the response body (ResponseFind.swift): the matcher as data (plain text, regular expressions, case,
 /// an expression that does not compile, the cap, cancelling, a 2 MB text), then the code view with matches: where they
 /// are once rows are collapsed, the collapsed row opened for the match the bar goes to, the boxes it paints, and the
-/// keys. Views are never put on screen; no files, no network, invented text.
+/// keys; then the other sections of the response: the headers as a table and as text, the cookies, the timeline, a
+/// rendered HTML page and a PDF. Views are never put on screen; no files, no network, invented text.
 /// `VOLA_SELFTEST_ONLY=find` runs these alone; with `VOLA_FIND_SNAPSHOT=<folder>` it also writes pictures there
 /// (the bar and the code view, drawn off screen) to look at.
 enum SelfTestFind {
@@ -51,6 +54,39 @@ enum SelfTestFind {
               "exactly the limit is not more than the limit")
         check(FindMatcher.find(FindQuery(text: "a"), in: many, isCancelled: { true }) == .cancelled, "a cancelled search says so")
 
+        // Several texts (table cells, PDF pages): each is searched alone.
+        let cells = ["Content-Type", "application/json", "X-Id", "id-41"]
+        check(FindMatcher.find(FindQuery(text: "id"), inParts: cells)
+              == .hits([FindHit(part: 2, range: NSRange(location: 2, length: 2)), FindHit(part: 3, range: NSRange(location: 0, length: 2))], capped: false),
+              "a search over several texts says in which each match is")
+        check(FindMatcher.find(FindQuery(text: "^id", regex: true), inParts: cells) == .hits([FindHit(part: 3, range: NSRange(location: 0, length: 2))], capped: false)
+              && FindMatcher.find(FindQuery(text: #"json\s*X"#, regex: true), inParts: cells) == .hits([], capped: false),
+              "^ is the start of each text, and no match runs from one text into the next")
+        let four = [(0, 0), (0, 1), (1, 0), (1, 1)].map { FindHit(part: $0.0, range: NSRange(location: $0.1, length: 1)) }
+        check(FindMatcher.find(FindQuery(text: "a"), inParts: ["aa", "aa"], limit: 3) == .hits(Array(four.prefix(3)), capped: true)
+              && FindMatcher.find(FindQuery(text: "a"), inParts: ["aa", "aa"], limit: 4) == .hits(four, capped: false),
+              "the limit counts the matches of all the texts together")
+        check(FindMatcher.find(FindQuery(text: "(", regex: true), inParts: cells) == .invalid
+              && FindMatcher.find(FindQuery(text: "id"), inParts: cells, isCancelled: { true }) == .cancelled
+              && FindMatcher.find(FindQuery(text: ""), inParts: cells) == .hits([], capped: false),
+              "over several texts too: an expression that does not compile, a cancelled search, nothing typed")
+        let source = FindSourceID(pane: .headers, key: "r")
+        let several = FindResult(source: source, document: nil, query: FindQuery(text: "id"), id: 1,
+                                 hits: [FindHit(part: 0, range: NSRange(location: 0, length: 2)), FindHit(part: 0, range: NSRange(location: 6, length: 2)),
+                                        FindHit(part: 2, range: NSRange(location: 1, length: 2))], capped: false, invalid: false, note: nil)
+        check(Array(several.hits(inPart: 0).indices) == [0, 1] && Array(several.hits(inPart: 2).indices) == [2] && several.hits(inPart: 1).isEmpty && several.ranges.isEmpty,
+              "a result knows which matches are in each text, and their place among all")
+        let marked = FoundText.marked("id-41 id", hits: several.hits(inPart: 0), current: 1)
+        let painted = marked.runs.filter { $0.swiftUI.backgroundColor != nil }.map { String(marked[$0.range].characters) }
+        check(String(marked.characters) == "id-41 id" && painted == ["id", "id"]
+              && FoundText.marked("ab", hits: [FindHit(part: 0, range: NSRange(location: 1, length: 9))][...], current: nil).runs.allSatisfy { $0.swiftUI.backgroundColor == nil },
+              "a table cell paints its matches and keeps its text; a match that does not fit the text is left out")
+
+        // A PDF made here: the text of each page, and a page without any.
+        let pages = await PDFText.pages(of: pdf(["Invoice 2041 for Ada", "", "Second page: invoice total 12"]))
+        check(pages.count == 3 && pages[0].contains("Invoice 2041 for Ada") && pages[1].allSatisfy(\.isWhitespace) && pages[2].contains("invoice total 12"),
+              "the text of a PDF is read page by page, and a page without text gives none")
+
         // A 2 MB body, the most the code view shows.
         let row = #"  {"id": 12345, "name": "Ada Lovelace", "city": "València", "active": true},"# + "\n"
         let rows = 2_000_000 / row.utf16.count
@@ -91,6 +127,8 @@ enum SelfTestFind {
     private static func window() async -> [Result] {
         var results: [Result] = []
         func check(_ ok: Bool, _ what: String) { results.append(Result(ok: ok, what: "find in the window: " + what)) }
+        let timeline = ["* Preparing request to https://example.com/", "> GET / HTTP/2", "> accept: */*", "< HTTP/2 200",
+                        "< content-type: application/json", "* Received 1 kB"]
         let json = "[\n" + (0..<60).map { "  {\"id\": \($0), \"name\": \"item \($0)\"}," }.joined(separator: "\n") + "\n  {\"id\": -1}\n]"
         let (model, id, window): (AppModel, String, NSWindow) = await MainActor.run {
             let m = AppModel(readOnly: true)
@@ -104,6 +142,9 @@ enum SelfTestFind {
             var res = StoredResponse(requestID: first)
             res.statusCode = 200; res.statusMessage = "OK"; res.url = "https://example.com/"
             res.headers = [HeaderPair(name: "Content-Type", value: "application/json")]
+                + (0..<40).map { HeaderPair(name: "X-Demo-\($0)", value: "value \($0)") }
+                + [HeaderPair(name: "Set-Cookie", value: "session=abc123; Path=/; HttpOnly"), HeaderPair(name: "Set-Cookie", value: "theme=dark; Path=/")]
+            res.timeline = timeline
             res.body = Data(json.utf8); res.bytesRead = res.body.count
             m.responses[first] = [res]
             m.openTabs = []; m.selection = nil
@@ -199,8 +240,203 @@ enum SelfTestFind {
         let after = await MainActor.run { (state(), view.find) }
         check(escaped && !after.0.field && after.0.boxes == 0 && after.1 == FindQuery(text: #""item \d""#, regex: true),
               "Escape closes the bar and clears what was painted; what was typed is kept for the next time")
+        await panes(model: model, id: id, window: window, timeline: timeline, check: check)
         await MainActor.run { window.close() }
         return results
+    }
+
+    /// A PDF with one line of text per page ("" leaves the page blank, as a scan without a text layer).
+    static func pdf(_ pages: [String]) -> Data {
+        let data = NSMutableData()
+        var box = CGRect(x: 0, y: 0, width: 400, height: 300)
+        guard let consumer = CGDataConsumer(data: data as CFMutableData), let context = CGContext(consumer: consumer, mediaBox: &box, nil) else { return Data() }
+        for text in pages {
+            context.beginPDFPage(nil)
+            if !text.isEmpty {
+                let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 14)]))
+                context.textPosition = CGPoint(x: 20, y: 200)
+                CTLineDraw(line, context)
+            }
+            context.endPDFPage()
+        }
+        context.closePDF()
+        return data as Data
+    }
+
+    /// The sections that are not the body as text, in the same never-shown window: the headers as a table and as text,
+    /// the cookies, the timeline, an image (nothing to search), a rendered HTML page and a PDF. The bar starts closed.
+    private static func panes(model: AppModel, id: String, window: NSWindow, timeline: [String], check: (Bool, String) -> Void) async {
+        @MainActor func all<T: NSView>(_ type: T.Type) -> [T] {
+            func walk(_ v: NSView) -> [T] { ((v as? T).map { [$0] } ?? []) + v.subviews.flatMap(walk) }
+            guard let root = window.contentView else { return [] }
+            root.layoutSubtreeIfNeeded()
+            return walk(root)
+        }
+        @MainActor func press(_ characters: String, _ flags: NSEvent.ModifierFlags, code: UInt16) -> Bool {
+            guard let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber,
+                                           context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)
+            else { return false }
+            return window.performKeyEquivalent(with: e)
+        }
+        /// What the bar last found: where, how many, the match it is on, and its note.
+        @MainActor func found() -> (pane: FindPane?, total: Int, current: Int?, note: String?) {
+            let p = FindProbe.last
+            return (p?.pane, p?.total ?? -1, p?.current, p?.note)
+        }
+        @MainActor func hasField() -> Bool { all(NSTextField.self).contains { $0.delegate is FindField.Coordinator } }
+        /// A number asked of the rendered page, in the find bar's own script world.
+        @MainActor func page(_ script: String) async -> Int {
+            guard let web = all(WKWebView.self).first else { return -1 }
+            return ((try? await web.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: WKContentWorld.world(name: "VolaFind"))) as? Int) ?? -1
+        }
+        let paintedInPage = "let n = 0; for (const name of ['vola-find', 'vola-find-current']) { const h = CSS.highlights.get(name); if (h) n += h.size; } return n;"
+        func settle(_ ms: UInt64 = 700) async { try? await Task.sleep(nanoseconds: ms * 1_000_000) }
+        func response(_ type: String, _ body: Data) -> StoredResponse {
+            var res = StoredResponse(requestID: id)
+            res.statusCode = 200; res.statusMessage = "OK"; res.url = "https://example.com/"
+            res.headers = [HeaderPair(name: "Content-Type", value: type)]
+            res.body = body; res.bytesRead = body.count
+            return res
+        }
+        let suite = "vola-selftest-find-\(UUID().uuidString)"
+        let view = await MainActor.run { model.viewState(for: .item(id)) }
+
+        // The headers as a table: no code view is there, so ⌘F is taken by the response itself.
+        await MainActor.run { view.responseTab = .headers; view.setHeadersRaw(false, defaults: UserDefaults(suiteName: suite) ?? .standard); view.find = FindQuery(text: "demo") }
+        await settle(400)
+        let tableKey = await MainActor.run { press("f", [.command], code: 3) }
+        await settle()
+        let table = await MainActor.run { (found(), view.findOpen, hasField()) }
+        check(tableKey && table.1 && table.2 && table.0.pane == .headers && table.0.total == 40 && table.0.current == 0,
+              "the headers table: ⌘F opens the bar and the names are searched (40 X-Demo headers)")
+        await MainActor.run { view.find = FindQuery(text: #"^value 3\d?$"#, regex: true) }
+        await settle()
+        let anchored = await MainActor.run { found() }
+        check(anchored.pane == .headers && anchored.total == 11, "the values are searched too, each cell a text of its own (value 3, value 30 … 39)")
+        let round = await MainActor.run { press("G", [.command, .shift], code: 5) }
+        await settle(500)
+        let last: (Int?, CGFloat?) = await MainActor.run {
+            (found().current, all(NSTableView.self).first { $0.numberOfRows == 43 }?.enclosingScrollView?.contentView.bounds.minY)
+        }
+        check(round && last.0 == 10 && (last.1 ?? 0) > 0, "⇧⌘G from the first match goes round to the last, and the table scrolls to its row")
+
+        // The headers as text: the same bar and query, searched again over the text.
+        await MainActor.run { view.setHeadersRaw(true, defaults: UserDefaults(suiteName: suite) ?? .standard); view.find = FindQuery(text: "x-demo") }
+        await settle(900)
+        let text: ((pane: FindPane?, total: Int, current: Int?, note: String?), Int) = await MainActor.run {
+            let tv = all(FoldingTextView.self).first
+            return (found(), tv.map { $0.findRects(in: $0.bounds).count } ?? -1)
+        }
+        check(text.0.pane == .headersText && text.0.total == 40 && text.1 == 40, "the headers as text paint every match")
+
+        // The cookies, with what was typed for the headers still in the bar.
+        await MainActor.run { view.responseTab = .cookies }
+        await settle()
+        let carried = await MainActor.run { (found(), view.find, hasField()) }
+        check(carried.0.pane == .cookies && carried.0.total == 0 && carried.1 == FindQuery(text: "x-demo") && carried.2,
+              "another section keeps the bar and what was typed, and searches it there (no cookie says x-demo)")
+        await MainActor.run { view.find = FindQuery(text: "path=/") }
+        await settle()
+        let cookies = await MainActor.run { found() }
+        check(cookies.pane == .cookies && cookies.total == 2 && cookies.current == 0, "the cookies are searched (two with Path=/)")
+
+        // The timeline: painted in its text.
+        let lines = timeline.joined(separator: "\n")
+        @MainActor func paintedInTimeline() -> Int {
+            guard let storage = all(NSTextView.self).first(where: { $0.string == lines })?.textStorage else { return -1 }
+            var n = 0
+            storage.enumerateAttribute(.backgroundColor, in: NSRange(location: 0, length: storage.length)) { value, _, _ in if value != nil { n += 1 } }
+            return n
+        }
+        await MainActor.run { view.responseTab = .timeline; view.find = FindQuery(text: "http") }
+        await settle()
+        let time = await MainActor.run { (found(), paintedInTimeline()) }
+        check(time.0.pane == .timeline && time.0.total == 3 && time.1 == 3, "the timeline is searched and its three matches painted (https, HTTP/2 twice)")
+        let escape = await MainActor.run { press("\u{1b}", [], code: 53) }
+        await settle()
+        let shut = await MainActor.run { (view.findOpen, paintedInTimeline(), hasField(), FindProbe.last == nil) }
+        check(escape && !shut.0 && shut.1 == 0 && !shut.2 && shut.3, "Escape that nobody took closes the bar and clears the timeline")
+
+        // An image has no text: ⌘F is not taken, and the bar stays closed.
+        let png: Data = await MainActor.run {
+            let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 4, pixelsHigh: 4, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                       isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+            return rep?.representation(using: .png, properties: [:]) ?? Data()
+        }
+        await MainActor.run {
+            model.responses[id] = [response("image/png", png)]
+            view.responseTab = .preview; view.setPreviewMode(.visual, defaults: UserDefaults(suiteName: suite) ?? .standard)
+        }
+        await settle(900)
+        let image = await MainActor.run { (press("f", [.command], code: 3), view.findOpen) }
+        check(!png.isEmpty && !image.0 && !image.1, "an image has nothing to search: ⌘F is left alone")
+
+        // A rendered HTML page. Its own script must not run; the hidden paragraph and the script's text are not text
+        // of the page; white space is the page's (collapsed outside <pre>).
+        let html = """
+        <!doctype html><html><head><title>Shop</title><style>.gone{display:none}</style></head><body>
+        <h1>Orders   of
+           Ada</h1>
+        <p>First <b>order</b> shipped.</p><p class="gone">order hidden</p>
+        <script>document.title = 'ran'; document.body.append('order from a script');</script>
+        <pre>order   kept</pre>
+        <div style="height:4000px"></div><p>Last order here</p></body></html>
+        """
+        await MainActor.run { model.responses[id] = [response("text/html; charset=utf-8", Data(html.utf8))]; view.find = FindQuery(text: "order") }
+        await settle(2500)
+        let pageKey = await MainActor.run { press("f", [.command], code: 3) }
+        await settle(1500)
+        let shop = await MainActor.run { (found(), all(WKWebView.self).first?.title) }
+        let shopPainted = await page(paintedInPage)
+        check(pageKey && shop.1 == "Shop" && shop.0.pane == .page && shop.0.total == 4 && shopPainted == 4,
+              "a rendered page: its visible text is searched and painted (4 of order), and its own script has not run")
+        await MainActor.run { view.find = FindQuery(text: "orders of ada") }
+        await settle(900)
+        let collapsed = await MainActor.run { found() }
+        await MainActor.run { view.find = FindQuery(text: #"^First order shipped\.$"#, regex: true) }
+        await settle(900)
+        let line = await MainActor.run { found() }
+        let linePainted = await page(paintedInPage)
+        await MainActor.run { view.find = FindQuery(text: #"order\s{3}kept"#, regex: true) }
+        await settle(900)
+        let kept = await MainActor.run { found() }
+        check(collapsed.total == 1 && line.total == 1 && linePainted == 1 && kept.total == 1,
+              "the page's text is as rendered: white space collapsed (kept in <pre>), a line per block, an expression across <b>")
+        let before = await page("return Math.round(window.scrollY);")
+        await MainActor.run { view.find = FindQuery(text: "last order here") }
+        await settle(1200)
+        let far = await MainActor.run { found() }
+        let after = await page("return Math.round(window.scrollY);")
+        check(far.total == 1 && before == 0 && after > 0, "the page scrolls to a match far below (\(after) px)")
+        await MainActor.run { view.find = FindQuery(text: "zzz") }
+        await settle(900)
+        let none = await MainActor.run { found() }
+        let nonePainted = await page(paintedInPage)
+        check(none.pane == .page && none.total == 0 && none.note == nil && nonePainted == 0, "a text the page does not have finds nothing and clears what was painted")
+
+        // A PDF: matches per page, painted as highlighted selections; one without text says so.
+        await MainActor.run {
+            model.responses[id] = [response("application/pdf", pdf(["Invoice 2041 for Ada", "", "Second page: invoice total 12"]))]
+            view.find = FindQuery(text: "invoice")
+        }
+        await settle(2000)
+        let paper = await MainActor.run { (found(), all(PDFView.self).first?.highlightedSelections?.count ?? -1, all(PDFView.self).first?.currentPage?.label) }
+        check(paper.0.pane == .pdf && paper.0.total == 2 && paper.0.current == 0 && paper.0.note == nil && paper.1 == 2,
+              "a PDF: the text of its pages is searched and the two matches painted")
+        await MainActor.run { view.find = FindQuery(text: #"\d+"#, regex: true) }
+        await settle(900)
+        let numbers = await MainActor.run { found() }
+        let stepped = await MainActor.run { press("g", [.command], code: 5) }
+        await settle(400)
+        let second = await MainActor.run { (found(), all(PDFView.self).first?.highlightedSelections?.count ?? -1) }
+        check(numbers.total == 2 && stepped && second.0.current == 1 && second.1 == 2, "an expression in a PDF (2041, 12), and ⌘G to the match on another page")
+        await MainActor.run { model.responses[id] = [response("application/pdf", pdf(["", ""]))] }
+        await settle(2000)
+        let scan = await MainActor.run { (found(), all(PDFView.self).first?.highlightedSelections?.count ?? 0, hasField()) }
+        check(scan.0.pane == .pdf && scan.0.total == 0 && scan.0.note == L("Este PDF no tiene texto en el que buscar") && scan.1 == 0 && scan.2,
+              "a PDF without text says it has none, instead of \"no matches\"")
+        await MainActor.run { view.findOpen = false }
+        await settle(300)
     }
 
     @MainActor private static func views() -> [Result] {
@@ -229,8 +465,10 @@ enum SelfTestFind {
         let keys = ["Buscar en el cuerpo", "Buscar con una expresión regular", "Expresión regular no válida", "%d de %d", "%d de más de %d",
                     "Distinguir mayúsculas y minúsculas", "Expresión regular", "Coincidencia anterior", "Coincidencia siguiente",
                     "Coincidencia anterior (⇧↩ o ⇧⌘G)", "Coincidencia siguiente (↩ o ⌘G)", "Cerrar la búsqueda", "Cerrar la búsqueda (Esc)",
-                    "Buscar en el cuerpo, por texto o expresión regular (⌘F)", "Solo se puede buscar en un cuerpo mostrado como texto",
-                    "Sin coincidencias"]
+                    "Buscar por texto o expresión regular (⌘F)", "Aquí no hay texto en el que buscar",
+                    "Buscar en las cabeceras", "Buscar en las cookies", "Buscar en la línea de tiempo", "Buscar en la página", "Buscar en el PDF",
+                    "Esta página no tiene texto en el que buscar", "No se ha podido leer el texto de la página",
+                    "Este PDF no tiene texto en el que buscar", "Sin coincidencias"]
         for lang in ["ca", "en"] {
             let table = SelfTest.localizationTable(lang)
             let missing = keys.filter { (table[$0] ?? "").isEmpty }
