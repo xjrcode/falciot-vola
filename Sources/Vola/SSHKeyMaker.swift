@@ -20,8 +20,9 @@ enum SSHKeyMaker {
 
     static func publicFile(of file: URL) -> URL { URL(fileURLWithPath: file.path + ".pub") }
 
-    /// `passphrase` empty: a key without one. Nothing that exists is ever written over.
-    static func make(_ kind: Kind, comment: String, passphrase: String, at file: URL) async throws -> Pair {
+    /// `passphrase` empty: a key without one. Nothing that exists is ever written over. It reads and writes files: never
+    /// on the main actor, whoever calls.
+    @concurrent static func make(_ kind: Kind, comment: String, passphrase: String, at file: URL) async throws -> Pair {
         let publicFile = publicFile(of: file)
         let fm = FileManager.default
         for f in [file, publicFile] where fm.fileExists(atPath: f.path) {

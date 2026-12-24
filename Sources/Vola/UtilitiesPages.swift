@@ -28,7 +28,19 @@ struct HashForm: Equatable {
     var current: Digests? { done == source ? digests : nil }
 
     mutating func choose(_ url: URL) { isFile = true; file = url; chosen += 1 }
+
+    /// A text as short as those one types is hashed on the spot, so its hashes are never blank between two keys; what is
+    /// longer, and any file, waits for the page's task.
+    mutating func hashIfShort() {
+        guard !isFile, done != source, text.utf8.count <= shortText else { return }
+        digests = Digests.hashes(of: Data(text.utf8))
+        problem = nil
+        done = source
+    }
 }
+
+/// UTF-8 bytes worked out under every algorithm in less time than a frame takes.
+private let shortText = 64 * 1024
 
 struct HMACForm: Equatable {
     enum KeyEncoding: String, CaseIterable { case text = "Texto", hex = "Hexadecimal", base64 = "Base64" }
@@ -61,6 +73,13 @@ struct HMACForm: Equatable {
     }
 
     var current: Digests? { work != nil && done == work ? digests : nil }
+
+    /// As `HashForm.hashIfShort`.
+    mutating func signIfShort() {
+        guard let work, done != work, work.message.utf8.count <= shortText else { return }
+        digests = Digests.macs(of: Data(work.message.utf8), key: work.key)
+        done = work
+    }
 
     enum Check: Equatable {
         case notChecked, valid, invalid, unreadable
@@ -187,10 +206,10 @@ private struct CheckBand<Content: View>: View {
     Text(verbatim: "UTF-8 · \(text.utf8.count) bytes").font(.caption).foregroundStyle(.secondary)
 }
 
-/// `work` off the main actor, stopped when the task that waits for it is.
-private func detached<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
-    let t = Task.detached(priority: .userInitiated, operation: work)
-    return try await withTaskCancellationHandler { try await t.value } onCancel: { t.cancel() }
+/// `work` off the main actor, in the task that asks for it: when that is cancelled, so is the work.
+@concurrent private func offMain<T: Sendable>(_ work: @Sendable () throws -> T) async throws -> T {
+    try Task.checkCancellation()
+    return try work()
 }
 
 // MARK: - Hash
@@ -202,6 +221,8 @@ struct HashPage: View {
     @State private var dropping = false
 
     var body: some View {
+        // Once for every row: a whole list of checksums may have been pasted.
+        let comparison = form.current?.compare(form.expected) ?? .none
         VStack(spacing: 0) {
             OptionsBand {
                 SegmentedPicker(selection: $form.isFile, options: [(false, L("Texto")), (true, L("Archivo"))])
@@ -226,15 +247,14 @@ struct HashPage: View {
             CheckBand {
                 TextField("Comparar con un hash, solo o con su prefijo", text: $form.expected)
                     .textFieldStyle(.roundedBorder).font(MonoFont.ui(-1))
-                verdict
+                verdict(comparison)
             }
         }
+        .onChange(of: form.source, initial: true) { form.hashIfShort() }
         .task(id: form.source) { await work() }
     }
 
-    private var comparison: Digests.Comparison { form.current?.compare(form.expected) ?? .none }
-
-    @ViewBuilder private var verdict: some View {
+    @ViewBuilder private func verdict(_ comparison: Digests.Comparison) -> some View {
         switch comparison {
         case .none: EmptyView()
         case .matches(let a): VerdictLabel(symbol: "checkmark.seal.fill", text: String(format: L("Coincide con el %@"), a.rawValue), color: .green)
@@ -301,13 +321,12 @@ struct HashPage: View {
         do {
             let d: Digests
             switch source {
-            case .text(let s): d = try await detached { Digests.hashes(of: Data(s.utf8)) }
+            case .text(let s): d = try await offMain { Digests.hashes(of: Data(s.utf8)) }
             case .file(let url, _):
-                size = Int64((try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
-                let (steps, step) = AsyncStream.makeStream(of: Int64.self, bufferingPolicy: .bufferingNewest(1))
-                let shown = Task { for await n in steps { read = n } }
+                let (steps, step) = AsyncStream.makeStream(of: (read: Int64, size: Int64).self, bufferingPolicy: .bufferingNewest(1))
+                let shown = Task { for await s in steps { (read, size) = s } }
                 defer { step.finish(); shown.cancel() }
-                d = try await detached { try Digests.hashes(ofFile: url) { step.yield($0) } }
+                d = try await offMain { try Digests.hashes(ofFile: url) { step.yield((read: $0, size: $1)) } }
             }
             guard !Task.isCancelled else { return }
             form.digests = d
@@ -370,9 +389,10 @@ struct HMACPage: View {
                 verdict
             }
         }
+        .onChange(of: form.work, initial: true) { form.signIfShort() }
         .task(id: form.work) {
             guard let work = form.work, form.done != work else { return }
-            guard let d = try? await detached({ Digests.macs(of: Data(work.message.utf8), key: work.key) }), !Task.isCancelled else { return }
+            guard let d = try? await offMain({ Digests.macs(of: Data(work.message.utf8), key: work.key) }), !Task.isCancelled else { return }
             form.digests = d
             form.done = work
         }

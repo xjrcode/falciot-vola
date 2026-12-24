@@ -42,6 +42,30 @@ enum Conversion: Equatable, Sendable {
     }
 
     private static func read(_ d: Data) -> Output { ByteText.text(d).map(Output.text) ?? .bytes(d) }
+
+    /// What came out, ready to show.
+    struct Result: Sendable {
+        var output = Output.empty
+        var document: CodeDocument?
+        /// What came out is itself encoded.
+        var next: EncodedValue?
+    }
+
+    /// `run` and what is shown of it, off the main actor: a pasted text can be megabytes. nil when its task is cancelled,
+    /// so of what is typed meanwhile only the last goes to the end.
+    @concurrent func result(_ input: String) async -> Result? {
+        if Task.isCancelled { return nil }
+        var r = Result(output: run(input))
+        if Task.isCancelled { return nil }
+        switch r.output {
+        case .text(let s):
+            r.document = CodeDocument.make(text: s, language: JSONText.isContainer(s) ? .json : .plain)
+            if s.utf8.count < 1_000_000 { r.next = EncodedValue.detect(s).first }
+        case .bytes(let d): r.document = CodeDocument.make(text: ByteText.hexDump(d), language: .plain)
+        case .empty, .problem: r.document = CodeDocument.make(text: "", language: .plain)
+        }
+        return Task.isCancelled ? nil : r
+    }
 }
 
 extension EncodedValue.Kind {
@@ -340,8 +364,7 @@ struct PaneCaption<Trailing: View>: View {
 
 private struct ConversionPage: View {
     @Bindable var model: UtilitiesModel
-    @State private var output = Conversion.Output.empty
-    @State private var document: CodeDocument?
+    @State private var result = Conversion.Result()
     @State private var folds = CodeFoldController()
 
     private struct Work: Equatable { var conversion: Conversion?, input: String }
@@ -364,14 +387,14 @@ private struct ConversionPage: View {
             PaneCaption(title: L("Resultado")) {
                 status
                 Spacer()
-                if case .text(let s) = output {
+                if case .text(let s) = result.output {
                     Button { model.swap(s) } label: { Image(systemName: "arrow.up.arrow.down") }
                         .iconControl(L("Usar como entrada"), help: L("El resultado pasa a ser la entrada, en el sentido contrario"))
                     Button("Copiar") { ResponseExport.copy(s) }
                 }
-                if case .bytes(let d) = output { Button("Guardar…") { ResponseExport.saveBytes(d, ext: ByteText.format(d)?.ext ?? "bin") } }
+                if case .bytes(let d) = result.output { Button("Guardar…") { ResponseExport.saveBytes(d, ext: ByteText.format(d)?.ext ?? "bin") } }
             }
-            CodeBodyView(document: document, controller: folds)
+            CodeBodyView(document: result.document, controller: folds)
                 .frame(minHeight: 110, maxHeight: .infinity)
         }
         .task(id: Work(conversion: model.conversion, input: model.input)) { await convert() }
@@ -418,7 +441,7 @@ private struct ConversionPage: View {
     }
 
     @ViewBuilder private var status: some View {
-        switch output {
+        switch result.output {
         case .problem(let p):
             Label { Text(verbatim: p) } icon: { Image(systemName: "exclamationmark.triangle") }
                 .font(.caption).foregroundStyle(.orange).lineLimit(1).help(p)
@@ -426,30 +449,18 @@ private struct ConversionPage: View {
             let kind = ByteText.format(d)?.name ?? L("Binario")
             Text(verbatim: "\(kind) · \(formatBytes(d.count))" + (d.count > ByteText.hexLimit ? " · " + String(format: L("se ven los primeros %@"), formatBytes(ByteText.hexLimit)) : ""))
                 .font(.caption).foregroundStyle(.secondary)
-        case .text(let s):
+        case .text:
             // What came out may itself be encoded: one click goes on.
-            if let next = EncodedValue.detect(s).first, s.utf8.count < 1_000_000, !(model.tool == .json && next.kind == .json) {
+            if let next = result.next, !(model.tool == .json && next.kind == .json) {
                 Button(String(format: L("Seguir en %@"), next.kind.page)) { model.load(next) }.buttonStyle(LinkButtonStyle()).font(.caption)
             }
         case .empty: EmptyView()
         }
     }
 
-    /// Off the main actor: a pasted text can be megabytes.
     private func convert() async {
-        guard let conversion = model.conversion else { return }
-        let input = model.input
-        let (out, doc) = await Task.detached(priority: .userInitiated) { () -> (Conversion.Output, CodeDocument?) in
-            let out = conversion.run(input)
-            switch out {
-            case .text(let s): return (out, CodeDocument.make(text: s, language: JSONText.isContainer(s) ? .json : .plain))
-            case .bytes(let d): return (out, CodeDocument.make(text: ByteText.hexDump(d), language: .plain))
-            case .empty, .problem: return (out, nil)
-            }
-        }.value
-        if Task.isCancelled { return }
-        output = out
-        document = doc ?? CodeDocument.make(text: "", language: .plain)
+        guard let conversion = model.conversion, let made = await conversion.result(model.input), !Task.isCancelled else { return }
+        result = made
     }
 }
 

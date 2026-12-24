@@ -172,10 +172,10 @@ enum SelfTestUtilities {
             try Data().write(to: empty)
             try fm.createSymbolicLink(at: link, withDestinationURL: million)
             let whole = Digests.hashes(of: DigestVectors.million)
-            var steps: [Int64] = []
+            var steps: [Int64] = [], sizes = Set<Int64>()
             // 999 does not divide the size: the last piece is shorter.
-            let small = try Digests.hashes(ofFile: million, piece: 999) { steps.append($0) }
-            check(small == whole && small.count == 1_000_000 && steps.count == 1002 && steps.last == 1_000_000 && steps == steps.sorted(), "in pieces it is the same as at once, and says how far it is")
+            let small = try Digests.hashes(ofFile: million, piece: 999) { steps.append($0); sizes.insert($1) }
+            check(small == whole && small.count == 1_000_000 && steps.count == 1003 && steps.first == 0 && steps.last == 1_000_000 && steps == steps.sorted() && sizes == [1_000_000], "in pieces it is the same as at once, and says how far it is")
             check(DigestVectors.sha.filter { $0.data.count == 1_000_000 }.allSatisfy { HexText.encode(small.values[$0.algorithm]!) == $0.hash }, "the million letters of FIPS 180")
             check(try Digests.hashes(ofFile: empty) == Digests.hashes(of: Data()) && Digests.hashes(ofFile: link) == whole, "an empty file, and one through a link")
             check((try? Digests.hashes(ofFile: dir)) == nil && (try? Digests.hashes(ofFile: dir.appendingPathComponent("none"))) == nil && (try? Digests.hashes(ofFile: URL(fileURLWithPath: "/dev/zero"))) == nil,
@@ -186,6 +186,13 @@ enum SelfTestUtilities {
             }
             check(await stopped.value, "it stops when it is not wanted any more")
         } catch { check(false, "made: \(error.localizedDescription)") }
+
+        // The window's conversions: what is not wanted any more gives nothing, and what came out is looked into.
+        let nested = await Conversion.base64Decode.result("U0dWc2JHOD0")   // "SGVsbG8=", the Base64 of "Hello"
+        let long = await Conversion.base64Encode(urlSafe: false, padding: true).result(String(repeating: "a", count: 900_000))
+        let unwanted = await Task { withUnsafeCurrentTask { $0?.cancel() }; return await Conversion.base64Decode.result("SGVsbG8=") == nil }.value
+        check(nested?.output == .text("SGVsbG8=") && nested?.next?.kind == .base64 && nested?.document != nil && long?.document != nil && long?.next == nil && unwanted,
+              "a conversion says if what came out is encoded too, but for a text of megabytes, and gives nothing once cancelled")
         return results
     }
 
@@ -368,6 +375,24 @@ enum SelfTestUtilities {
         m.load(EncodedValue(kind: .jwt, text: JWTVectors.es256))
         check(base64 && swapped && json && m.tool == .jwt && m.jwt.decoded?.algorithm == "ES256" && m.jwt.check == .notChecked,
               "a value opened in Utilities is there, decoded, and a token is not said to be right")
+
+        // Short texts have their hashes at once, so nothing is blank between two keys; long ones and files wait.
+        var typed = HashForm(), signed = HMACForm()
+        typed.text = "abc"
+        typed.hashIfShort()
+        let atOnce = typed.current?.values[.md5].map { HexText.encode($0) } == "900150983cd24fb0d6963f7d28e17f72"
+        typed.text = String(repeating: "a", count: 1_000_000)
+        typed.hashIfShort()
+        let waits = typed.current == nil
+        typed.choose(URL(fileURLWithPath: "/etc/hosts"))
+        typed.hashIfShort()
+        signed.message = "what do ya want for nothing?"
+        signed.signIfShort()
+        let keyless = signed.current == nil
+        signed.key = "Jefe"
+        signed.signIfShort()
+        check(atOnce && waits && typed.current == nil && keyless && signed.current?.values[.md5].map { HexText.encode($0) } == "750c783e6ab0b503eaa86e310a5db738",
+              "short texts have their hashes and HMAC at once, long ones and files are left for later")
 
         // The Finder's service: a file on a pasteboard of its own, and one that holds none.
         let board = NSPasteboard.withUniqueName()
