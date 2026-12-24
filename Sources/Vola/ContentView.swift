@@ -100,6 +100,7 @@ enum SheetKind: Identifiable {
 
 struct ContentView: View {
     @Environment(AppModel.self) var model
+    @Environment(\.openWindow) private var openWindow
     @State private var sheet: SheetKind?
     @State private var filter = ""
     /// The List owns its own selection state. Writing the model from inside the List's selection callback
@@ -283,6 +284,7 @@ struct ContentView: View {
             if let r = model.selectedRequestID { model.send(r) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .volaImportFile)) { _ in sheet = .importer }
+        .onReceive(NotificationCenter.default.publisher(for: .volaOpenUtilities)) { _ in openWindow(id: "utilities") }
         .onReceive(NotificationCenter.default.publisher(for: .volaBulkEdit)) { _ in
             if model.sidebarItems.count > 1, !model.bulkTargets(model.sidebarItems).requestIDs.isEmpty { sheet = .bulkEdit(model.sidebarItems) }
         }

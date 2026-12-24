@@ -207,6 +207,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     break
                 }
             }
+        case "utilities":
+            // `utilities:<base64|url|json|jwt|ssh>`: the Utilities window on that page, with invented values.
+            // Through its menu item (⇧⌘U), as a person opens it; a value of a response asks with the notification.
+            UtilitiesModel.shared.loadDemo(demo.count >= 2 ? demo[1] : "jwt")
+            if let menu = NSApp.mainMenu?.items.compactMap(\.submenu).first(where: { $0.title == L("Utilidades") }),
+               let k = menu.items.firstIndex(where: { $0.keyEquivalent.lowercased() == "u" && $0.keyEquivalentModifierMask.contains(.command) }) {
+                print("utilities: opened by the menu, items \(menu.items.filter { !$0.isSeparatorItem }.map(\.title))")
+                menu.performActionForItem(at: k)
+            } else {
+                NotificationCenter.default.post(name: .volaOpenUtilities, object: nil)
+            }
         case "about":
             // `about`: the standard About window.
             Self.showAbout()
@@ -422,6 +433,19 @@ struct VolaApp: App {
         .windowStyle(.hiddenTitleBar)
         .commands { VolaCommands(model: model) }
 
+        // Conversions made on the Mac (UtilitiesView.swift); opened from its menu and from a value of a response.
+        Window("Utilidades", id: "utilities") {
+            UtilitiesView(model: .shared)
+                .environment(\.liquidGlass, model.settings.liquidGlass)
+                .id(monoFamily + "|" + monoFace + "|" + String(monoSize))
+                .appChrome()
+        }
+        .defaultSize(width: 760, height: 620)
+        // It never opens by itself, and has its own menu instead of the Window menu's item.
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
+
         Settings {
             SettingsView(onClose: nil).environment(model).appChrome()
         }
@@ -430,6 +454,7 @@ struct VolaApp: App {
 
 struct VolaCommands: Commands {
     var model: AppModel
+    @Environment(\.openWindow) private var openWindow
 
     private func post(_ n: Notification.Name) { NotificationCenter.default.post(name: n, object: nil) }
 
@@ -465,6 +490,13 @@ struct VolaCommands: Commands {
             Button("Exportar colecciones…") { post(.volaExportAll) }.keyboardShortcut("e", modifiers: [.command, .shift])
             Divider()
             Button("Abrir carpeta de datos") { if let u = model.dataFolderURL { NSWorkspace.shared.open(u) } }
+        }
+        CommandMenu("Utilidades") {
+            Button("Abrir Utilidades") { openWindow(id: "utilities") }.keyboardShortcut("u", modifiers: [.command, .shift])
+            Divider()
+            ForEach(UtilitiesModel.Tool.allCases, id: \.self) { tool in
+                Button(L(tool.rawValue)) { UtilitiesModel.shared.tool = tool; openWindow(id: "utilities") }
+            }
         }
         // View › Sidebar Density, with a tick on the current one (also Settings › Appearance › Sidebar).
         CommandGroup(after: .sidebar) {

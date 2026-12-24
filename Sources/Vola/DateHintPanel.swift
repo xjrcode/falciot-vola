@@ -1,5 +1,6 @@
 import AppKit
 import FalciotDates
+import SwiftUI
 
 typealias DateHintPanel = FalciotDates.DateHintPanel
 
@@ -62,4 +63,34 @@ final class CodeDateHover: NSObject {
     @objc(mouseMoved:) func mouseMoved(with event: NSEvent) { look(event) }
     @objc(mouseEntered:) func mouseEntered(with event: NSEvent) { look(event) }
     @objc(mouseExited:) func mouseExited(with event: NSEvent) { retire() }
+}
+
+extension View {
+    /// The date's card when the pointer rests on this view, which shows it.
+    func dateHint(_ moment: DateHint.Moment) -> some View { overlay { DateHintArea(moment: moment) } }
+}
+
+/// An area over a view that only looks at the pointer: clicks go through it.
+private struct DateHintArea: NSViewRepresentable {
+    let moment: DateHint.Moment
+
+    func makeNSView(context: Context) -> Area { Area() }
+    func updateNSView(_ v: Area, context: Context) { v.moment = moment }
+    static func dismantleNSView(_ v: Area, coordinator: ()) { DateHintPanel.shared.leave(v) }
+
+    final class Area: NSView {
+        var moment: DateHint.Moment?
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: nil))
+        }
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func isAccessibilityElement() -> Bool { false }
+        override func mouseEntered(with event: NSEvent) {
+            guard let moment, let window else { return }
+            DateHintPanel.shared.enter(self, moment, at: window.convertToScreen(convert(bounds, to: nil)))
+        }
+        override func mouseExited(with event: NSEvent) { DateHintPanel.shared.leave(self) }
+    }
 }

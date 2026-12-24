@@ -192,7 +192,7 @@ struct ResponseViewer: View {
                         List(Array(r.headers.enumerated()), id: \.offset) { i, h in
                             HStack(alignment: .top) {
                                 foundText(h.name, part: 2 * i, found).font(MonoFont.ui(bold: true)).frame(width: 180, alignment: .leading)
-                                foundText(h.value, part: 2 * i + 1, found).font(MonoFont.ui()).textSelection(.enabled)
+                                foundValue(h.value, part: 2 * i + 1, found).frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
                         .onChange(of: currentRow(found, cellsPerRow: 2), initial: true) { _, row in
@@ -224,7 +224,7 @@ struct ResponseViewer: View {
                     findBar(r)
                     ScrollViewReader { proxy in
                         List(Array(cookies.enumerated()), id: \.offset) { i, c in
-                            foundText(c, part: i, found).font(MonoFont.ui()).textSelection(.enabled)
+                            foundValue(c, part: i, found).frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .onChange(of: currentRow(found, cellsPerRow: 1), initial: true) { _, row in
                             if let row = row?.last { proxy.scrollTo(row) }
@@ -236,7 +236,7 @@ struct ResponseViewer: View {
         case .timeline:
             VStack(spacing: 0) {
                 findBar(r)
-                CodeTextView(text: .constant(r.timeline.joined(separator: "\n")), editable: false, wrap: false, scrollSlot: "timeline",
+                CodeTextView(text: .constant(r.timeline.joined(separator: "\n")), editable: false, wrap: false, hints: true, scrollSlot: "timeline",
                              find: codeFind(r))
                 findFooter(r)
             }
@@ -550,6 +550,12 @@ struct ResponseViewer: View {
         guard let found, found.source.pane == .headers || found.source.pane == .cookies else { return Text(text) }
         let hits = found.hits(inPart: part)
         return hits.isEmpty ? Text(text) : Text(FoundText.marked(text, hits: hits, current: findCurrent))
+    }
+
+    /// The same for a value, which says what is encoded in it (`HintTextView`).
+    private func foundValue(_ text: String, part: Int, _ found: FindResult?) -> ValueText {
+        guard let found, found.source.pane == .headers || found.source.pane == .cookies else { return ValueText(text: text) }
+        return ValueText(text: text, hits: found.hits(inPart: part), current: findCurrent)
     }
 
     /// The search and the table row of the match the bar is on, so the list scrolls to it when either is another.

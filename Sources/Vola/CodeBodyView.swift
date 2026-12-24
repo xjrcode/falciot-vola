@@ -578,6 +578,9 @@ final class CodeFoldController {
 
     /// Maps a position in the shown text to one in the full text. Inside a placeholder a start maps to after the
     /// opening bracket and an end to the closing one, so a selection across a collapsed row covers what it hides.
+    /// The place in the full text of the shown character `d`.
+    func originalOffset(at d: Int) -> Int { originalOffset(d, isEnd: false) }
+
     private func originalOffset(_ d: Int, isEnd: Bool) -> Int {
         guard let o = document?.outline else { return d }
         let r = rowIndex(at: d)
@@ -971,10 +974,31 @@ final class FoldingTextView: NSTextView, NSLayoutManagerDelegate {
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = super.menu(for: event) ?? NSMenu()
-        guard controller?.document?.hasFolds == true else { return menu }
-        for (i, item) in foldMenuItems().enumerated() { menu.insertItem(item, at: i) }
-        menu.insertItem(.separator(), at: 2)
+        if controller?.document?.hasFolds == true {
+            for (i, item) in foldMenuItems().enumerated() { menu.insertItem(item, at: i) }
+            menu.insertItem(.separator(), at: 2)
+        }
+        DecodeMenu.add(offers(at: convert(event.locationInWindow, from: nil)), to: menu)
         return menu
+    }
+
+    /// What is encoded at a point (the view's coordinates): in the selection when the point is on it, else in the JSON
+    /// text under it, as the text it stands for; in another language, in the run of characters under it.
+    func offers(at point: NSPoint) -> [EncodedValue] {
+        guard let c = controller, let doc = c.document, let shown = characterIndex(under: point) else { return [] }
+        if let r = selectedRanges.map(\.rangeValue).first(where: { $0.length > 0 && NSLocationInRange(shown, $0) }) {
+            return EncodedValue.detect(c.originalText(r))
+        }
+        let at = c.originalOffset(at: shown)
+        guard doc.language == .json else { return EncodedValue.offers(in: doc.text, at: at) }
+        let token = doc.color(at: at)
+        guard token.kind == .string || token.kind == .key else { return [] }
+        let literal = doc.text.substring(with: token.range) as NSString
+        guard let value = try? JSONText.unescape(literal as String) else { return [] }
+        // The whole text first; else the run under the pointer (a parameter of a URL), told in the text as written,
+        // which has the same characters unless something in it is escaped.
+        let all = EncodedValue.detect(value)
+        return all.isEmpty ? EncodedValue.offers(in: literal, at: at - token.range.location) : all
     }
 
     func foldMenuItems() -> [NSMenuItem] {

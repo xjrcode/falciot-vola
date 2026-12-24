@@ -127,8 +127,10 @@ struct CodeTextView: NSViewRepresentable {
     var highlightTemplates: Bool = false
     /// GraphQL document (needs `highlightTemplates`): colours, unknown names underlined and Control+Space from the schema.
     var graphQL: GQLEditing? = nil
-    /// JSON text (needs `highlightTemplates`): names, texts, numbers and literals in the colours of the response viewer.
+    /// JSON text (with `highlightTemplates`, around the templates): names, texts, numbers and literals in the colours of the response viewer.
     var json = false
+    /// A text of a response, not to be edited: its menu offers to open decoded what is encoded in it (`HintTextView`).
+    var hints = false
     /// Where the scroll position is kept in the tab's view state (`TabViewState.scrollMemory`): the editor opens where
     /// it was left in that tab. nil: not kept.
     var scrollSlot: String? = nil
@@ -178,7 +180,9 @@ struct CodeTextView: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = highlightTemplates ? CodeTextView.makeTemplateScrollView() : NSTextView.scrollableTextView()
+        let scroll = highlightTemplates ? CodeTextView.makeTemplateScrollView()
+            : hints ? CodeTextView.makePlainScrollView(HintTextView.make())
+            : json ? CodeTextView.makePlainScrollView(NSTextView(usingTextLayoutManager: false)) : NSTextView.scrollableTextView()
         scroll.automaticallyAdjustsContentInsets = false   // see TemplateFieldView
         let tv = scroll.documentView as! NSTextView
         tv.isRichText = false
@@ -223,7 +227,25 @@ struct CodeTextView: NSViewRepresentable {
             context.coordinator.scrollMemory = memory
             if let o = memory.origin, o != .zero { Self.restore(o, in: scroll) }
         }
+        if json, !highlightTemplates { JSONColors.repaint(tv) }
         context.coordinator.showFind(find, in: tv, again: false)
+        return scroll
+    }
+
+    /// A scroll view around a text view on TextKit 1: its layout manager takes the colours of JSON and says what is
+    /// under a point.
+    private static func makePlainScrollView(_ tv: NSTextView) -> NSScrollView {
+        let scroll = NSTextView.scrollableTextView()
+        let size = scroll.contentSize
+        tv.frame = NSRect(origin: .zero, size: size)
+        tv.minSize = NSSize(width: 0, height: size.height)
+        tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        tv.isVerticallyResizable = true
+        tv.isHorizontallyResizable = false
+        tv.autoresizingMask = [.width]
+        tv.textContainer?.containerSize = NSSize(width: size.width, height: .greatestFiniteMagnitude)
+        tv.textContainer?.widthTracksTextView = true
+        scroll.documentView = tv
         return scroll
     }
 
@@ -250,6 +272,7 @@ struct CodeTextView: NSViewRepresentable {
                 tv.selectedRanges = kept.isEmpty ? [NSValue(range: NSRange(location: length, length: 0))] : kept
             }
             if highlightTemplates { context.coordinator.highlight(tv, variables: variables) }
+            else if json { JSONColors.repaint(tv) }
         } else if highlightTemplates && (context.coordinator.variables !== variables || context.coordinator.schemaStamp != graphQL?.stamp) {
             context.coordinator.highlight(tv, variables: variables)
         }
@@ -292,6 +315,7 @@ struct CodeTextView: NSViewRepresentable {
             guard let tv = n.object as? NSTextView else { return }
             parent.text = tv.string
             if parent.highlightTemplates { highlight(tv, variables: parent.variables) }
+            else if parent.json { JSONColors.repaint(tv) }
         }
         func highlight(_ tv: NSTextView, variables: TemplateVariables?) {
             self.variables = variables
@@ -310,6 +334,13 @@ struct CodeTextView: NSViewRepresentable {
 /// colours what it recognises). Template tokens keep the colour their pill gave them.
 @MainActor
 enum JSONColors {
+    /// The colours of a text without templates, whose old ones nobody else takes away.
+    static func repaint(_ tv: NSTextView) {
+        guard let lm = tv.layoutManager, let storage = tv.textStorage else { return }
+        lm.removeTemporaryAttribute(.foregroundColor, forCharacterRange: NSRange(location: 0, length: storage.length))
+        apply(to: tv)
+    }
+
     static func apply(to tv: NSTextView) {
         guard let lm = tv.layoutManager, let storage = tv.textStorage, storage.length <= TemplateHighlighter.maxLength else { return }
         let s = storage.string as NSString, n = s.length

@@ -372,6 +372,9 @@ enum ResponseExport {
         NSPasteboard.general.setString(s, forType: .string)
     }
 
+    /// Bytes the Utilities window decoded.
+    static func saveBytes(_ d: Data, ext: String) { save(d, name: L("resultado"), ext: ext) }
+
     private static func save(_ data: Data, name: String, ext: String) {
         let p = NSSavePanel()
         p.nameFieldStringValue = name + "." + ext

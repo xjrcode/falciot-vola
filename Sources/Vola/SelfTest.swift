@@ -77,6 +77,10 @@ enum SelfTest {
             for r in await MainActor.run(body: { SelfTestDates.run() }) { check(r.ok, r.what) }
             return Int32(failures)
         }
+        if ProcessInfo.processInfo.environment["VOLA_SELFTEST_ONLY"] == "utilities" {
+            for r in await SelfTestUtilities.run(folder: folder) { check(r.ok, r.what) }
+            return Int32(failures)
+        }
         if ProcessInfo.processInfo.environment["VOLA_SELFTEST_ONLY"] == "find" {
             for r in await SelfTestFind.run() { check(r.ok, r.what) }
             return Int32(failures)
@@ -1141,6 +1145,9 @@ enum SelfTest {
 
         // A JSON body of any size shown whole (SelfTestBigBody.swift; `VOLA_SELFTEST_ONLY=big` also measures 10 and 50 MB).
         for r in await SelfTestBigBody.run(sizes: [1]) { check(r.ok, r.what) }
+
+        // The Utilities window: conversions, tokens and SSH keys (SelfTestUtilities.swift).
+        for r in await SelfTestUtilities.run(folder: folder) { check(r.ok, r.what) }
 
         // Following @odata.nextLink: the next page and every page in one answer (SelfTestODataPaging.swift).
         for r in await SelfTestODataPaging.run() { check(r.ok, r.what) }
