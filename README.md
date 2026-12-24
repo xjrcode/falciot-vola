@@ -15,7 +15,7 @@ choose, and keeps them up to date by itself: no account, no cloud, no telemetry.
 - [It keeps itself up to date](#it-keeps-itself-up-to-date)
 - [Collections](#collections) · [Environments and secrets](#environments-and-secrets) · [Requests](#requests) · [Responses](#responses)
 - [GraphQL](#graphql) · [Business Central](#business-central) · [Import and export](#import-and-export) · [AI assistants (MCP)](#ai-assistants-mcp)
-- [Look and feel](#look-and-feel) · [Install](#install) · [Build it yourself](#build-it-yourself) · [Privacy](#privacy)
+- [Utilities](#utilities) · [Look and feel](#look-and-feel) · [Install](#install) · [Build it yourself](#build-it-yourself) · [Privacy](#privacy)
 
 ## It keeps itself up to date
 
@@ -79,8 +79,12 @@ collection:
 ## Responses
 
 - Formatted and coloured JSON, XML, HTML and YAML with folding; previews for HTML, images and PDF.
-- Filter in place with jq, JSONPath or XPath.
+- JSON and plain text are shown whole, whatever their size.
+- Filter in place with jq, JSONPath or XPath, and find text in any section with ⌘F.
 - Headers, cookies, timings and a history per request.
+- **Dates explain themselves:** how long ago each one was beside it, and its moment in UTC and in your time zone when the
+  pointer rests on it, in the body, the headers, the cookies and the timeline.
+- A JWT, Base64 or percent-encoded value opens decoded from its context menu.
 - Export the body, an HTTP debug log or a HAR file.
 
 ## GraphQL
@@ -124,6 +128,17 @@ Settings › MCP.
 - It cannot delete anything, and secrets reach it as `(hidden)`.
 - It listens on your Mac only, behind a token; Settings › MCP connects Claude Code or Codex with one click, or copies
   the line to do it by hand.
+
+## Utilities
+
+A window of its own (Utilities menu, ⇧⌘U) for the small jobs around an API. Everything is worked out on your Mac and
+nothing typed there is saved.
+
+- **Convert:** Base64, URL, JSON strings, hexadecimal, HTML entities and Unix time.
+- **Sign and verify:** JWT (read, verify, edit and sign again), hashes of a text or a file (MD5, SHA-1, SHA-256, SHA-384,
+  SHA-512) compared with the one you were given, and HMAC signatures.
+- **Generate:** UUID v4 and v7, random secrets and SSH keys.
+- **From the Finder:** the "Show Hash in Vola" service on any file.
 
 ## Look and feel
 
