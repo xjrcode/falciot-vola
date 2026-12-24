@@ -108,6 +108,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
+        // The Finder's "Show Hash in Vola" (FinderService.swift).
+        if screenshotPath == nil, uiDemo == nil || uiDemo?.first == "service" {
+            NSApp.servicesProvider = FinderService.shared
+            // macOS looks for new services when it sees fit: asked now, the menu item is there without logging out.
+            NSUpdateDynamicServices()
+        }
         if let demo = uiDemo { Task { @MainActor in await Self.runUIDemo(demo) }; return }
         guard let path = screenshotPath else {
             Self.model.applyMCP()
@@ -234,6 +240,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     w.setContentSize(NSSize(width: max(size[0], w.contentMinSize.width), height: max(size[1], w.contentMinSize.height)))
                 }
             }
+        case "service":
+            // `service`: waits up to a minute for a file from the Finder's service, and shows it without taking focus.
+            for _ in 0..<300 where FinderService.shared.taken == 0 { try? await Task.sleep(for: .milliseconds(200)) }
+            print("service: taken \(FinderService.shared.taken) file=\(UtilitiesModel.shared.hash.file?.lastPathComponent ?? "-")")
         case "about":
             // `about`: the standard About window.
             Self.showAbout()

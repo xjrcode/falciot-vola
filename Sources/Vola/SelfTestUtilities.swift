@@ -369,7 +369,30 @@ enum SelfTestUtilities {
         check(base64 && swapped && json && m.tool == .jwt && m.jwt.decoded?.algorithm == "ES256" && m.jwt.check == .notChecked,
               "a value opened in Utilities is there, decoded, and a token is not said to be right")
 
-        let keys = ["Utilidades", "Abrir Utilidades", "Clave SSH", "Descodificar", "Codificar", "Dar formato", "Compactar", "Entrada", "Resultado", "Pegar", "Vaciar", "Firmar",
+        // The Finder's service: a file on a pasteboard of its own, and one that holds none.
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        m.hash.isFile = false
+        m.hash.expected = "d41d8cd98f00b204e9800998ecf8427e"
+        board.clearContents()
+        board.setString("not a file", forType: .string)
+        let refused = FinderService.shared.take(board, into: m) == L("No ha llegado ningún archivo") && m.tool == .jwt && !m.hash.isFile
+        board.clearContents()
+        board.writeObjects([URL(fileURLWithPath: "/etc/hosts") as NSURL, URL(fileURLWithPath: "/etc/shells") as NSURL])
+        check(refused && FinderService.shared.take(board, into: m) == nil && m.tool == .hash && m.hash.isFile
+              && m.hash.file?.path == "/etc/hosts" && m.hash.expected.isEmpty, "a file from the Finder's service is put on the Hash page")
+        if let services = Bundle.main.object(forInfoDictionaryKey: "NSServices") as? [[String: Any]] {
+            let title = (services.first?["NSMenuItem"] as? [String: String])?["default"] ?? ""
+            let message = services.first?["NSMessage"] as? String ?? ""
+            let titled = ["es", "ca", "en"].filter { lang in
+                guard let path = Bundle.main.path(forResource: "ServicesMenu", ofType: "strings", inDirectory: nil, forLocalization: lang) else { return false }
+                return !((NSDictionary(contentsOfFile: path)?[title] as? String) ?? "").isEmpty
+            }
+            check(services.count == 1 && FinderService.shared.responds(to: Selector((message + ":userData:error:"))) && titled.count == 3,
+                  "the service of the Info.plist is one the app answers, with its title in the three languages: \(titled)")
+        }
+
+        let keys = ["Utilidades", "Abrir Utilidades", "No ha llegado ningún archivo", "Clave SSH", "Descodificar", "Codificar", "Dar formato", "Compactar", "Entrada", "Resultado", "Pegar", "Vaciar", "Firmar",
                     "Abrir el JWT en Utilidades", "Abrir el JSON en Utilidades", "Abrir descodificado de Base64", "Abrir descodificado de URL",
                     "Firma sin comprobar (%@)", "Firma correcta (%@)", "La firma no es de esta clave, o el token se ha cambiado", "Caducado", "Todavía no vale", "Dentro de plazo",
                     "Crear y guardar…", "Ya existe «%@»: elige otro nombre. Vola no sobrescribe claves.",

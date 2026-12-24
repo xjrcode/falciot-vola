@@ -1143,3 +1143,4 @@
 "Elige al menos un tipo de carácter" = "Choose at least one kind of character";
 "El sistema no ha dado números aleatorios (%d)" = "The system gave no random numbers (%d)";
 "Sale del generador seguro del Mac y no se guarda en ningún sitio." = "It comes from the Mac’s secure generator and is not saved anywhere.";
+"No ha llegado ningún archivo" = "No file arrived";

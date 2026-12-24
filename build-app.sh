@@ -87,6 +87,13 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <key>NSHighResolutionCapable</key><true/>
 <key>NSPrincipalClass</key><string>NSApplication</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
+<key>NSServices</key><array><dict>
+<key>NSMenuItem</key><dict><key>default</key><string>Ver el hash en Vola</string></dict>
+<key>NSMessage</key><string>hashFile</string>
+<key>NSPortName</key><string>Vola</string>
+<key>NSRequiredContext</key><dict><key>NSApplicationIdentifier</key><string>com.apple.finder</string></dict>
+<key>NSSendFileTypes</key><array><string>public.data</string></array>
+</dict></array>
 <key>SUFeedURL</key><string>$FEED_URL</string>
 $UPDATE_KEY_PLIST
 <key>SUEnableSystemProfiling</key><false/>
