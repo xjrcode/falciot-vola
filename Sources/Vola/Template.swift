@@ -1,5 +1,4 @@
 import Foundation
-import CryptoKit
 
 struct RenderError: Error, LocalizedError {
     var message: String
@@ -376,14 +375,9 @@ final class Renderer {
             let algo = arg(0, "md5").lowercased()
             let enc = arg(1, "hex")
             let data = Data(try await render(arg(2)).utf8)
-            let digest: Data
-            switch algo {     // md5 by name, sha1/sha512 by name, anything else SHA-256
-            case "md5": digest = Data(Insecure.MD5.hash(data: data))
-            case "sha1": digest = Data(Insecure.SHA1.hash(data: data))
-            case "sha512": digest = Data(SHA512.hash(data: data))
-            default: digest = Data(SHA256.hash(data: data))
-            }
-            return enc == "base64" ? digest.base64EncodedString() : digest.map { String(format: "%02x", $0) }.joined()
+            // md5, sha1 and sha512 by name, anything else SHA-256
+            let digest = (["md5": .md5, "sha1": .sha1, "sha512": .sha512][algo] ?? DigestAlgorithm.sha256).hash(data)
+            return (enc == "base64" ? ByteEncoding.base64 : .hex).encode(digest)
         case "file":
             let path = try await render(arg(0))
             guard !path.isEmpty else { throw RenderError(message: L("file: no se ha elegido ningún archivo")) }

@@ -87,7 +87,7 @@ struct JWT: Equatable, Sendable {
         guard let mac = Self.mac(algorithm, Data(signingInput.utf8), secret) else {
             return .problem(String(format: L("La firma %@ no se comprueba con un secreto"), algorithm))
         }
-        return Self.same(mac, signature) ? .valid : .invalid
+        return Digests.same(mac, signature) ? .valid : .invalid
     }
 
     /// With the public key of who signed it (RS, PS, ES and EdDSA): PEM, a certificate, a JWK or a JWKS.
@@ -100,18 +100,8 @@ struct JWT: Equatable, Sendable {
     }
 
     private static func mac(_ algorithm: String, _ data: Data, _ secret: Data) -> Data? {
-        let key = SymmetricKey(data: secret)
-        switch algorithm {
-        case "HS256": return Data(HMAC<SHA256>.authenticationCode(for: data, using: key))
-        case "HS384": return Data(HMAC<SHA384>.authenticationCode(for: data, using: key))
-        case "HS512": return Data(HMAC<SHA512>.authenticationCode(for: data, using: key))
-        default: return nil
-        }
-    }
-
-    /// Compared in full, whatever differs first.
-    private static func same(_ a: Data, _ b: Data) -> Bool {
-        a.count == b.count && zip(a, b).reduce(UInt8(0)) { $0 | ($1.0 ^ $1.1) } == 0
+        let kinds: [String: DigestAlgorithm] = ["HS256": .sha256, "HS384": .sha384, "HS512": .sha512]
+        return kinds[algorithm]?.mac(data, key: secret)
     }
 
     /// A new token with this header and payload (JSON, written with any spacing) and `algorithm`, which the header is

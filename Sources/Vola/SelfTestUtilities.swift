@@ -7,8 +7,19 @@ enum SelfTestUtilities {
     typealias Result = SelfTestSidebar.Result
 
     static func run(folder: URL) async -> [Result] {
-        var results = conversions() + tokens()
-        results += await MainActor.run { views() }
+        var results = conversions() + tokens() + digests()
+        results += await files(folder)
+        // The templates' `hash` tag goes through the same code; a name it does not know is SHA-256, as before.
+        let renderer = Renderer(context: .object([]), provider: nil)
+        let tags = [("md5", "hex", "900150983cd24fb0d6963f7d28e17f72"), ("sha1", "hex", "a9993e364706816aba3e25717850c26c9cd0d89d"), ("sha512", "base64", "3a81oZNherrMQXNJriBBMRLm+k6JqX6iCp7u5ktV05ohkpkqJ0/BqDa6PCOj/uu9RU1EI2Q86A4qmslPpUyknw=="),
+                    ("other", "hex", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")]
+        var same = true
+        for t in tags {
+            let made = try? await renderer.render("{% hash '\(t.0)', '\(t.1)', 'abc' %}")
+            same = same && made == t.2
+        }
+        results.append(Result(ok: same, what: "utilities, hash: the hash tag of the templates gives what it gave"))
+        results += await MainActor.run { views() + generators() }
         results += await keys(folder)
         return results
     }
@@ -76,6 +87,173 @@ enum SelfTestUtilities {
               && offered(address, "eyJhIjox") == [.base64] && offered(address, "id_token") == [.jwt] && offered(address, "GET").isEmpty
               && EncodedValue.offers(in: address, at: 0, selected: "SGVsbG8=").map(\.kind) == [.base64],
               "in a cookie and in an address, the value under the pointer is the one offered")
+        return results
+    }
+
+    private static func digests() -> [Result] {
+        var results: [Result] = []
+        func check(_ ok: Bool, _ what: String) { results.append(Result(ok: ok, what: "utilities, hash: " + what)) }
+        typealias V = DigestVectors
+        func hex(_ d: Data?) -> String { d.map { HexText.encode($0) } ?? "" }
+
+        check(V.md5.count == 7 && V.md5.allSatisfy { hex(Digests.hashes(of: Data($0.text.utf8)).values[.md5]) == $0.hash }, "MD5: the seven texts of RFC 1321")
+        for a in DigestAlgorithm.allCases where a != .md5 {
+            let of = V.sha.filter { $0.algorithm == a }
+            check(of.count == 3 && of.allSatisfy { hex(Digests.hashes(of: $0.data).values[a]) == $0.hash && $0.hash.count == a.size * 2 }, "\(a.rawValue): those of FIPS 180, a million letters included")
+        }
+        for a in DigestAlgorithm.allCases {
+            let of = V.hmac.filter { $0.algorithm == a }
+            check(of.count >= 6 && of.allSatisfy { hex(Digests.macs(of: $0.data, key: $0.key).values[a]) == $0.mac },
+                  "HMAC with \(a.rawValue): the \(of.count) of RFC \(a == .md5 || a == .sha1 ? "2202" : "4231"), keys longer than a block included")
+        }
+
+        // Compared with what was given, however it is written.
+        let abc = Digests.hashes(of: Data("abc".utf8))
+        let sha = V.sha.first { $0.algorithm == .sha256 }!.hash, md5 = V.md5[2].hash
+        let bytes = abc.values[.sha256]!
+        let given = [sha, sha.uppercased(), "  \(sha)\n", "sha256=\(sha)", "sha256:\(sha)", "v1=\(sha)", "SHA2-256(stdin)= \(sha)", "\(sha)  file name.txt", "\(sha) *file.bin",
+                     "X-Hub-Signature-256: sha256=\(sha)", ByteEncoding.base64.encode(bytes), "sha256-" + ByteEncoding.base64.encode(bytes), "sha256=" + ByteEncoding.base64.encode(bytes),
+                     ByteEncoding.base64URL.encode(bytes), "SHA256:" + ByteEncoding.base64URL.encode(bytes), "t=1700000000,v1=\(sha)", "\"\(sha)\"", String(sha.enumerated().flatMap { $0 > 0 && $0 % 2 == 0 ? [":", $1] : [$1] })]
+        let wrong = given.filter { abc.compare($0) != .matches(.sha256) }
+        check(wrong.isEmpty, "one is recognised in hexadecimal, Base64 and Base64URL, with a prefix, a file's name or a header's\(wrong.isEmpty ? "" : ": " + wrong.joined(separator: " | "))")
+        let every = DigestAlgorithm.allCases.allSatisfy { a in ByteEncoding.allCases.allSatisfy { abc.compare($0.encode(abc.values[a]!)) == .matches(a) && abc.compare("x=" + $0.encode(abc.values[a]!)) == .matches(a) } }
+        check(every && abc.compare("MD5 (\"abc\") = " + md5) == .matches(.md5), "each algorithm in each of the three")
+        let last = String(sha.dropLast()) + (sha.hasSuffix("0") ? "1" : "0"), first = (sha.hasPrefix("0") ? "1" : "0") + sha.dropFirst()
+        check(abc.compare(last) == .differs(.sha256) && abc.compare(first) == .differs(.sha256) && abc.compare(V.md5[0].hash) == .differs(.md5)
+              && abc.compare(" \n") == .none && abc.compare("hello") == .unreadable && abc.compare(String(sha.dropLast(2))) == .unreadable && abc.compare("sha256=") == .unreadable,
+              "one that differs in its first or last digit does not match, and a cut one or a word is not a hash")
+        check(Digests.same(bytes, bytes) && !Digests.same(bytes, bytes.dropLast()) && !Digests.same(Data(), bytes) && Digests.same(bytes.dropFirst(), Data(bytes.dropFirst())), "two are compared whole")
+
+        // The HMAC page: what was signed elsewhere, with its key written in each way.
+        let v = V.hmac.first { $0.algorithm == .sha256 && $0.key == Data("Jefe".utf8) }!
+        func form(_ key: String, _ e: HMACForm.KeyEncoding, _ signature: String, _ a: DigestAlgorithm = .sha256) -> HMACForm {
+            var f = HMACForm()
+            f.algorithm = a; f.message = String(decoding: v.data, as: UTF8.self); f.key = key; f.keyEncoding = e; f.signature = signature
+            if let w = f.work { f.digests = Digests.macs(of: Data(w.message.utf8), key: w.key); f.done = w }
+            return f
+        }
+        check(form("Jefe", .text, "sha256=" + v.mac).check == .valid && form("4a 65:66 65", .hex, v.mac.uppercased()).check == .valid
+              && form("SmVmZQ==", .base64, ByteEncoding.base64URL.encode((try? HexText.decode(v.mac)) ?? Data())).check == .valid, "a signature is right with the key as text, hexadecimal or Base64")
+        check(form("jefe", .text, v.mac).check == .invalid && form("Jefe", .text, v.mac, .sha512).check == .other(.sha256) && form("Jefe", .text, "").check == .notChecked
+              && form("Jefe", .text, "abc").check == .unreadable && form("", .text, v.mac).check == .notChecked && form("4g", .hex, v.mac).check == .notChecked
+              && form("4g", .hex, v.mac).keyProblem != nil && form("", .hex, "").keyProblem == nil,
+              "wrong with another key; with another algorithm it says which; without a key, nothing is said")
+        var late = form("Jefe", .text, v.mac)
+        late.message += "\n"
+        check(late.check == .notChecked && late.current == nil, "while the message has changed and its signature is not worked out yet, the old one says nothing")
+
+        // Hexadecimal and HTML.
+        func fails<T>(_ f: () throws -> T) -> Bool { (try? f()) == nil }
+        let cafe = Data("Café".utf8)
+        check(HexText.encode(cafe) == "436166c3a9" && HexText.encode(cafe, spaced: true) == "43 61 66 c3 a9"
+              && ["436166c3a9", "43 61 66 C3 A9", "0x43, 0x61, 0x66, 0xC3, 0xA9", "43:61:66\n:c3-a9", #"\x43\x61\x66\xc3\xa9"#, "0x436166c3a9"].allSatisfy { (try? HexText.decode($0)) == cafe }
+              && (try? HexText.decode("00 0a")) == Data([0, 10]) && ["436", "4 3", "zz", "0x4", "4x"].allSatisfy { t in fails { try HexText.decode(t) } }
+              && Conversion.hexDecode.run("43 61 66 c3 a9") == .text("Café") && Conversion.hexDecode.run("ff00") == .bytes(Data([255, 0])) && Conversion.hexEncode(spaced: false).run("Café") == .text("436166c3a9"),
+              "hexadecimal is written and read, together or apart; half a byte is refused")
+        check(HTMLText.encode("<a href=\"x\">é & 'y'</a>", all: false) == "&lt;a href=&quot;x&quot;&gt;é &amp; &#39;y&#39;&lt;/a&gt;" && HTMLText.encode("é€😀", all: true) == "&#233;&#8364;&#128512;"
+              && HTMLText.decode("&lt;b&gt; &eacute;&#233;&#xE9;&#XE9; &euro;&mdash;&#150; &apos;&quot; &nbsp;&yuml;&thetasym;&#128512;") == "<b> éééé €—– '\" \u{A0}ÿϑ😀"
+              && HTMLText.decode("a & b &amp;amp; &nope; &eacute &#0; &#xD800; &#99999999; &; &") == "a & b &amp; &nope; &eacute &#0; &#xD800; &#99999999; &; &"
+              && ["&<>\"'é€😀\n", "&amp;", "&&;"].allSatisfy { HTMLText.decode(HTMLText.encode($0, all: true)) == $0 },
+              "HTML entities by name and by number, and what is not one stays as it was")
+        return results
+    }
+
+    /// Files read in pieces: the published million letters, an empty one, one that is not there, a folder, a stop.
+    private static func files(_ folder: URL) async -> [Result] {
+        var results: [Result] = []
+        func check(_ ok: Bool, _ what: String) { results.append(Result(ok: ok, what: "utilities, hash of a file: " + what)) }
+        let fm = FileManager.default
+        let dir = folder.appendingPathComponent("hash-\(UUID().uuidString)")
+        do {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            defer { try? fm.removeItem(at: dir) }
+            let million = dir.appendingPathComponent("a million"), empty = dir.appendingPathComponent("empty"), link = dir.appendingPathComponent("link")
+            try DigestVectors.million.write(to: million)
+            try Data().write(to: empty)
+            try fm.createSymbolicLink(at: link, withDestinationURL: million)
+            let whole = Digests.hashes(of: DigestVectors.million)
+            var steps: [Int64] = []
+            // 999 does not divide the size: the last piece is shorter.
+            let small = try Digests.hashes(ofFile: million, piece: 999) { steps.append($0) }
+            check(small == whole && small.count == 1_000_000 && steps.count == 1002 && steps.last == 1_000_000 && steps == steps.sorted(), "in pieces it is the same as at once, and says how far it is")
+            check(DigestVectors.sha.filter { $0.data.count == 1_000_000 }.allSatisfy { HexText.encode(small.values[$0.algorithm]!) == $0.hash }, "the million letters of FIPS 180")
+            check(try Digests.hashes(ofFile: empty) == Digests.hashes(of: Data()) && Digests.hashes(ofFile: link) == whole, "an empty file, and one through a link")
+            check((try? Digests.hashes(ofFile: dir)) == nil && (try? Digests.hashes(ofFile: dir.appendingPathComponent("none"))) == nil && (try? Digests.hashes(ofFile: URL(fileURLWithPath: "/dev/zero"))) == nil,
+                  "a folder, a file that is not there and a device are errors")
+            let stopped = Task.detached { () -> Bool in
+                withUnsafeCurrentTask { $0?.cancel() }
+                do { _ = try Digests.hashes(ofFile: million, piece: 1); return false } catch { return error is CancellationError }
+            }
+            check(await stopped.value, "it stops when it is not wanted any more")
+        } catch { check(false, "made: \(error.localizedDescription)") }
+        return results
+    }
+
+    @MainActor private static func generators() -> [Result] {
+        var results: [Result] = []
+        func check(_ ok: Bool, _ what: String) { results.append(Result(ok: ok, what: "utilities: " + what)) }
+
+        // UUID.
+        let form = /[0-9a-f]{8}-[0-9a-f]{4}-([0-9a-f])[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/
+        let four = (0..<200).compactMap { _ in try? UUIDText.v4() }, now = Date(timeIntervalSince1970: 1_645_557_742)
+        let seven = (try? UUIDText.v7(100, now: now)) ?? []
+        check(Set(four).count == 200 && four.allSatisfy { $0.wholeMatch(of: form)?.1 == "4" } && Set(seven).count == 100 && seven.allSatisfy { $0.wholeMatch(of: form)?.1 == "7" && $0.hasPrefix("017f22e2-79b0-7") },
+              "UUID v4 and v7 as RFC 9562 lays them out, with the time of its example")
+        check((0..<20).allSatisfy { _ in (try? UUIDText.v7(100, now: now)).map { $0 == $0.sorted() } == true }, "a hundred v7 made at once sort as they are listed")
+        let ms: Int64 = 1_645_557_742_000
+        check(UUIDText.read("017F22E2-79B0-7CC3-98C4-DC0C0C07398F") == .init(version: 7, ms: ms) && UUIDText.read("C232AB00-9414-11EC-B3C8-9F6BDECED846") == .init(version: 1, ms: ms)
+              && UUIDText.read(" {919108f7-52d1-4320-9bac-f847db4148a8}\n") == .init(version: 4) && UUIDText.read("urn:uuid:919108f752d143209bacf847db4148a8") == .init(version: 4)
+              && UUIDText.read("00000000-0000-0000-0000-000000000000")?.version == 0 && ["", "x", "919108f7-52d1-4320-9bac-f847db4148a", "919108f752d1-4320-9bac-f847db4148a8", "zz9108f7-52d1-4320-9bac-f847db4148a8"].allSatisfy { UUIDText.read($0) == nil },
+              "a UUID is read: its version, and the date of the examples of RFC 9562")
+
+        // Random secret.
+        var r = SecretRecipe()
+        r.symbols = true
+        let all = Set(r.alphabet)
+        let long = (0..<40).compactMap { _ in try? { var l = r; l.length = 1024; return try l.make() }() }
+        check(long.count == 40 && long.allSatisfy { $0.count == 1024 && Set($0).isSubset(of: all) } && Set(long.joined()) == all && Set(long).count == 40, "a secret has its length and only its characters, all of them")
+        r.noLookalikes = true
+        let clear = Set(r.alphabet)
+        r.lowercase = false; r.uppercase = false; r.symbols = false; r.length = 300
+        let digits = try? r.make()
+        r.digits = false
+        check(clear.isDisjoint(with: "0Oo1lI") && digits?.count == 300 && digits?.allSatisfy { "23456789".contains($0) } == true && (try? r.make()) == nil && r.bits == 0, "without lookalikes, with digits alone, and none without characters")
+        // Bytes past the last whole turn of the alphabet are not used: 62 characters fit four times in 248.
+        var fed: [[UInt8]] = [[248, 255, 0, 61, 62, 247], [1, 1, 1]]
+        var four62 = SecretRecipe(); four62.length = 5
+        check((try? four62.make { _ in fed.removeFirst() }) == "a9a9b", "every character is as likely as the others")
+        var b = SecretRecipe(); b.isBytes = true
+        let sizes = ByteEncoding.allCases.allSatisfy { e in b.encoding = e; b.byteCount = 48; return (try? b.make()).flatMap { e == .hex ? try? HexText.decode($0) : try? Base64Text.decode($0) }?.count == 48 }
+        check(sizes && b.bits == 384 && SecretRecipe().bits == 190 && (try? b.make { _ in throw ConversionError("x") }) == nil, "bytes in the three ways, the bits said, and no secret when the system gives no random numbers")
+
+        // Unix time.
+        let madrid = TimeZone(identifier: "Europe/Madrid")!
+        func read(_ s: String, _ u: MomentText.Unit? = nil, _ z: TimeZone = .gmt) -> MomentText.Reading { MomentText.read(s, unit: u, zone: z) }
+        check(read("1792567680") == .number(ms: 1_792_567_680_000, .seconds) && read(" 1792567680123\n") == .number(ms: 1_792_567_680_123, .milliseconds)
+              && read("1792567680123456") == .number(ms: 1_792_567_680_123, .microseconds) && read("1792567680123456789") == .number(ms: 1_792_567_680_123, .nanoseconds)
+              && read("1792567680.5") == .number(ms: 1_792_567_680_500, .seconds) && read("0") == .number(ms: 0, .seconds) && read("-1.5") == .number(ms: -1500, .seconds)
+              && read("5000", .milliseconds) == .number(ms: 5000, .milliseconds) && read("") == .empty, "a number is seconds, milliseconds, microseconds or nanoseconds by its length, or as it is told")
+        check(read("2026-10-21T07:28:00Z").ms == 1_792_567_680_000 && read("Wed, 21 Oct 2026 07:28:00 GMT").ms == 1_792_567_680_000 && read("2026-10-21 09:28", nil, madrid).ms == 1_792_567_680_000
+              && read("2026-10-21 07:28").ms == 1_792_567_680_000 && read("2026-10-21T09:28:00+02:00", nil, madrid).ms == 1_792_567_680_000 && read("2026-01-21", nil, madrid).ms == 1_768_950_000_000,
+              "a date is read in its zone, in UTC or in the Mac's hour")
+        // Spain: from +01 to +02 on 29 March 2026 at 01:00 UTC, and back on 25 October.
+        check(read("2026-03-29 01:59", nil, madrid).ms == 1_774_745_940_000 && read("2026-03-29 03:00", nil, madrid).ms == 1_774_746_000_000 && read("2026-10-25 04:00", nil, madrid).ms == 1_792_897_200_000,
+              "also around a change of hour")
+        func problem(_ s: String, _ u: MomentText.Unit? = nil) -> Bool { if case .problem = read(s, u) { true } else { false } }
+        check(["x", "12:30", "2026-13-01", "2026-10-21 and more", "1e9", "99999999999999999999999", "1.2.3"].allSatisfy { problem($0) } && problem("999999999999999", .seconds), "what is no moment is said")
+        check(MomentText.iso(1_792_567_680_000, zone: .gmt) == "2026-10-21T07:28:00Z" && MomentText.iso(1_792_567_680_045, zone: madrid) == "2026-10-21T09:28:00.045+02:00"
+              && MomentText.http(1_792_567_680_999) == "Wed, 21 Oct 2026 07:28:00 GMT" && MomentText.iso(-1, zone: .gmt) == "1969-12-31T23:59:59.999Z" && MomentText.http(-1) == "Wed, 31 Dec 1969 23:59:59 GMT",
+              "a moment is written as ISO 8601 and as HTTP")
+        let old = ["0001-01-01T00:00:00Z", "1000-02-28T12:00:00Z", "1582-10-10T00:00:00Z", "9999-12-31T23:59:59Z"].filter { read($0).ms.map { MomentText.iso($0, zone: .gmt) } != $0 }
+        check(old.isEmpty, "and comes back the same from year 1 to 9999\(old.isEmpty ? "" : ": " + old.joined(separator: " "))")
+        check(Set(UtilitiesModel.Tool.groups.flatMap(\.tools)) == Set(UtilitiesModel.Tool.allCases) && UtilitiesModel.Tool.groups.flatMap(\.tools).count == UtilitiesModel.Tool.allCases.count, "every page is in the sidebar once")
+        let m = UtilitiesModel()
+        m.tool = .hex; m.input = "4869"
+        let hex = m.conversion?.run(m.input) == .text("Hi")
+        m.swap("Hi")
+        m.tool = .html; m.input = "&lt;"
+        check(hex && m.hexInput == "Hi" && m.hexEncodes && m.conversion?.run(m.input) == .text("<") && UtilitiesModel.Tool.allCases.allSatisfy { NSImage(systemSymbolName: $0.symbol, accessibilityDescription: nil) != nil },
+              "hexadecimal and HTML are pages as the other conversions, and every page has its symbol")
         return results
     }
 
@@ -194,7 +372,24 @@ enum SelfTestUtilities {
         let keys = ["Utilidades", "Abrir Utilidades", "Clave SSH", "Descodificar", "Codificar", "Dar formato", "Compactar", "Entrada", "Resultado", "Pegar", "Vaciar", "Firmar",
                     "Abrir el JWT en Utilidades", "Abrir el JSON en Utilidades", "Abrir descodificado de Base64", "Abrir descodificado de URL",
                     "Firma sin comprobar (%@)", "Firma correcta (%@)", "La firma no es de esta clave, o el token se ha cambiado", "Caducado", "Todavía no vale", "Dentro de plazo",
-                    "Crear y guardar…", "Ya existe «%@»: elige otro nombre. Vola no sobrescribe claves."]
+                    "Crear y guardar…", "Ya existe «%@»: elige otro nombre. Vola no sobrescribe claves.",
+                    "Convertir", "Firmar y comprobar", "Generar", "Hexadecimal", "Entidades HTML", "Fecha Unix", "Hash", "HMAC", "UUID", "Secreto aleatorio", "Base64URL",
+                    "Mensaje", "Caracteres", "Longitud", "Mayúsculas", "Ahora", "Microsegundos", "Nanosegundos", "hora del Mac", "Copiar %@", "Usar %@",
+                    "Un espacio entre bytes", "Con espacios, dos puntos o 0x, o sin nada", "También los acentos y símbolos", "El carácter %d no es una cifra hexadecimal",
+                    "Falta una cifra: cada byte son dos", "Elige un archivo, no una carpeta", "Arrastra aquí un archivo o elígelo",
+                    "MD5 y SHA-1 sirven para comprobar que algo llegó entero, no para seguridad: se pueden fabricar dos contenidos con el mismo hash.",
+                    "Comparar con un hash, solo o con su prefijo", "Coincide con el %@",
+                    "No coincide: tiene el tamaño de un %@, pero es otro", "No parece un hash: ni en hexadecimal ni en Base64 tiene el tamaño de uno",
+                    "Solo para servicios que aún lo piden", "Escribe la clave",
+                    "Comprobar una firma, sola o con su prefijo (sha256=)",
+                    "Un HMAC no se puede descodificar: se comprueba volviéndolo a calcular con la misma clave.", "Es correcta con %@, no con %@",
+                    "La firma no es de este mensaje con esta clave. El mensaje tiene que ser el original, byte a byte",
+                    "No parece una firma: ni en hexadecimal ni en Base64 tiene el tamaño de una",
+                    "Un número o una fecha: 1792567680, 2026-10-21 09:28", "Leído como", "Sin zona: se lee como",
+                    "Fuera de los años 1 a 9999", "No es un número ni una fecha que Vola entienda", "Empieza por la hora: se ordenan por cuándo se crearon",
+                    "Todo al azar", "Leer un UUID: su versión y, si la lleva, su fecha", "Un UUID sin versión", "Versión %d", "No es un UUID",
+                    "Sin los que se confunden (0 O 1 l I)", "%d bits al azar", "Corto para una clave", "Elige al menos un tipo de carácter",
+                    "El sistema no ha dado números aleatorios (%d)", "Sale del generador seguro del Mac y no se guarda en ningún sitio."]
         for lang in ["ca", "en"] {
             let table = SelfTest.localizationTable(lang)
             let missing = keys.filter { (table[$0] ?? "").isEmpty }

@@ -216,7 +216,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         case "utilities":
-            // `utilities:<base64|url|json|jwt|ssh>`: the Utilities window on that page, with invented values.
+            // `utilities:<page>` (`UtilitiesModel.loadDemo`): the Utilities window on that page, with invented values.
             // Through its menu item (⇧⌘U), as a person opens it; a value of a response asks with the notification.
             UtilitiesModel.shared.loadDemo(demo.count >= 2 ? demo[1] : "jwt")
             if let menu = NSApp.mainMenu?.items.compactMap(\.submenu).first(where: { $0.title == L("Utilidades") }),
@@ -225,6 +225,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 menu.performActionForItem(at: k)
             } else {
                 NotificationCenter.default.post(name: .volaOpenUtilities, object: nil)
+            }
+            // `utilities:<page>:<width>x<height>`: at another size, as if a person had resized it (never under its smallest).
+            let size = demo.count >= 3 ? demo[2].split(separator: "x").compactMap { Double($0) } : []
+            if size.count == 2 {
+                try? await Task.sleep(for: .milliseconds(600))
+                if let w = NSApp.windows.first(where: { $0.isVisible && $0.title == L("Utilidades") }) {
+                    w.setContentSize(NSSize(width: max(size[0], w.contentMinSize.width), height: max(size[1], w.contentMinSize.height)))
+                }
             }
         case "about":
             // `about`: the standard About window.
@@ -448,7 +456,7 @@ struct VolaApp: App {
                 .id(monoFamily + "|" + monoFace + "|" + String(monoSize))
                 .appChrome()
         }
-        .defaultSize(width: 760, height: 620)
+        .defaultSize(width: 920, height: 640)
         // It never opens by itself, and has its own menu instead of the Window menu's item.
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
@@ -502,8 +510,12 @@ struct VolaCommands: Commands {
         CommandMenu("Utilidades") {
             Button("Abrir Utilidades") { openWindow(id: "utilities") }.keyboardShortcut("u", modifiers: [.command, .shift])
             Divider()
-            ForEach(UtilitiesModel.Tool.allCases, id: \.self) { tool in
-                Button(L(tool.rawValue)) { UtilitiesModel.shared.tool = tool; openWindow(id: "utilities") }
+            ForEach(UtilitiesModel.Tool.groups, id: \.title) { group in
+                Section(L(group.title)) {
+                    ForEach(group.tools, id: \.self) { tool in
+                        Button(L(tool.rawValue)) { UtilitiesModel.shared.tool = tool; openWindow(id: "utilities") }
+                    }
+                }
             }
         }
         // View › Sidebar Density, with a tick on the current one (also Settings › Appearance › Sidebar).

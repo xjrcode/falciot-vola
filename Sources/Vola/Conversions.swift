@@ -201,6 +201,136 @@ enum JSONText {
     }
 }
 
+// MARK: - Hexadecimal
+
+enum HexText {
+    static func encode(_ data: Data, spaced: Bool = false) -> String {
+        let digits = Array("0123456789abcdef".utf8)
+        var out: [UInt8] = []
+        out.reserveCapacity(data.count * 3)
+        for b in data {
+            if spaced, !out.isEmpty { out.append(0x20) }
+            out.append(digits[Int(b >> 4)])
+            out.append(digits[Int(b & 15)])
+        }
+        return String(decoding: out, as: UTF8.self)
+    }
+
+    /// The bytes of pairs of digits, together or apart: spaces, line breaks, `:`, `-` and `,` between them, and `0x` or
+    /// `\x` before them, are skipped.
+    static func decode(_ text: String) throws(ConversionError) -> Data {
+        let u = Array(text.utf8), between = Set(" \t\r\n:-,".utf8)
+        var out = Data(capacity: u.count / 2)
+        var high: UInt8?
+        var i = 0
+        while i < u.count {
+            let c = u[i]
+            i += 1
+            if high == nil {
+                if between.contains(c) { continue }
+                if c == 0x5C || c == 0x30, i < u.count, u[i] == 0x78 || (u[i] == 0x58 && c == 0x30) { i += 1; continue }     // \x 0x 0X
+            }
+            let digit: UInt8
+            switch c {
+            case 0x30...0x39: digit = c - 0x30
+            case 0x41...0x46: digit = c - 0x37
+            case 0x61...0x66: digit = c - 0x57
+            default: throw ConversionError(String(format: L("El carácter %d no es una cifra hexadecimal"), i))
+            }
+            if let h = high { out.append(h << 4 | digit); high = nil } else { high = digit }
+        }
+        guard high == nil else { throw ConversionError(L("Falta una cifra: cada byte son dos")) }
+        return out
+    }
+}
+
+// MARK: - HTML entities
+
+enum HTMLText {
+    /// `& < > " '` as entities, which is what a text needs to be written in HTML or in one of its attributes; `all`:
+    /// what is not ASCII too, by its number.
+    static func encode(_ text: String, all: Bool) -> String {
+        var out = String.UnicodeScalarView()
+        for u in text.unicodeScalars {
+            switch u {
+            case "&": out.append(contentsOf: "&amp;".unicodeScalars)
+            case "<": out.append(contentsOf: "&lt;".unicodeScalars)
+            case ">": out.append(contentsOf: "&gt;".unicodeScalars)
+            case "\"": out.append(contentsOf: "&quot;".unicodeScalars)
+            case "'": out.append(contentsOf: "&#39;".unicodeScalars)
+            default: if all, !u.isASCII { out.append(contentsOf: "&#\(u.value);".unicodeScalars) } else { out.append(u) }
+            }
+        }
+        return String(out)
+    }
+
+    /// The names of HTML 4 and `&apos;`, and any number. What is not one of them, or has no `;`, stays as it is.
+    static func decode(_ text: String) -> String {
+        var out = String.UnicodeScalarView()
+        var rest = text.unicodeScalars[...]
+        while let and = rest.firstIndex(of: "&") {
+            out.append(contentsOf: rest[..<and])
+            let after = rest[rest.index(after: and)...]
+            if let end = after.prefix(12).firstIndex(of: ";"), let s = character(String(after[..<end])) {
+                out.append(s)
+                rest = after[after.index(after: end)...]
+            } else {
+                out.append("&")
+                rest = after
+            }
+        }
+        out.append(contentsOf: rest)
+        return String(out)
+    }
+
+    private static func character(_ name: String) -> Unicode.Scalar? {
+        guard name.first == "#" else { return named[name] }
+        let hex = name.dropFirst().first.map { $0 == "x" || $0 == "X" } ?? false
+        let digits = name.dropFirst(hex ? 2 : 1)
+        guard digits.first?.isHexDigit == true, let n = UInt32(digits, radix: hex ? 16 : 10), n > 0 else { return nil }
+        // 128 to 159 are controls nobody means: browsers read them as Windows wrote them (&#150; is a dash).
+        if (0x80...0x9F).contains(n) { return String(bytes: [UInt8(n)], encoding: .windowsCP1252)?.unicodeScalars.first }
+        return Unicode.Scalar(n)
+    }
+
+    private static let named: [String: Unicode.Scalar] = {
+        var t: [String: Unicode.Scalar] = [:]
+        for (i, name) in latin.split(whereSeparator: \.isWhitespace).enumerated() { t[String(name)] = Unicode.Scalar(UInt32(160 + i)) }
+        for pair in others.split(whereSeparator: \.isWhitespace) {
+            let p = pair.split(separator: "=")
+            t[String(p[0])] = UInt32(p[1]).flatMap(Unicode.Scalar.init)
+        }
+        return t
+    }()
+
+    /// Those of 160 to 255, in order.
+    private static let latin = """
+        nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute
+        micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig
+        Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash
+        Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute
+        ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc
+        uuml yacute thorn yuml
+        """
+    private static let others = """
+        quot=34 amp=38 apos=39 lt=60 gt=62 OElig=338 oelig=339 Scaron=352 scaron=353 Yuml=376 fnof=402 circ=710
+        tilde=732 Alpha=913 Beta=914 Gamma=915 Delta=916 Epsilon=917 Zeta=918 Eta=919 Theta=920 Iota=921 Kappa=922
+        Lambda=923 Mu=924 Nu=925 Xi=926 Omicron=927 Pi=928 Rho=929 Sigma=931 Tau=932 Upsilon=933 Phi=934 Chi=935 Psi=936
+        Omega=937 alpha=945 beta=946 gamma=947 delta=948 epsilon=949 zeta=950 eta=951 theta=952 iota=953 kappa=954
+        lambda=955 mu=956 nu=957 xi=958 omicron=959 pi=960 rho=961 sigmaf=962 sigma=963 tau=964 upsilon=965 phi=966
+        chi=967 psi=968 omega=969 thetasym=977 upsih=978 piv=982 ensp=8194 emsp=8195 thinsp=8201 zwnj=8204 zwj=8205
+        lrm=8206 rlm=8207 ndash=8211 mdash=8212 lsquo=8216 rsquo=8217 sbquo=8218 ldquo=8220 rdquo=8221 bdquo=8222
+        dagger=8224 Dagger=8225 bull=8226 hellip=8230 permil=8240 prime=8242 Prime=8243 lsaquo=8249 rsaquo=8250
+        oline=8254 frasl=8260 euro=8364 image=8465 weierp=8472 real=8476 trade=8482 alefsym=8501 larr=8592 uarr=8593
+        rarr=8594 darr=8595 harr=8596 crarr=8629 lArr=8656 uArr=8657 rArr=8658 dArr=8659 hArr=8660 forall=8704 part=8706
+        exist=8707 empty=8709 nabla=8711 isin=8712 notin=8713 ni=8715 prod=8719 sum=8721 minus=8722 lowast=8727
+        radic=8730 prop=8733 infin=8734 ang=8736 and=8743 or=8744 cap=8745 cup=8746 int=8747 there4=8756 sim=8764
+        cong=8773 asymp=8776 ne=8800 equiv=8801 le=8804 ge=8805 sub=8834 sup=8835 nsub=8836 sube=8838 supe=8839
+        oplus=8853 otimes=8855 perp=8869 sdot=8901 lceil=8968 rceil=8969 lfloor=8970 rfloor=8971 lang=9001 rang=9002
+        loz=9674 spades=9824 clubs=9827 hearts=9829 diams=9830
+        """
+}
+
 // MARK: - What a value holds
 
 /// What a value of a response looks like it holds, encoded: offered to be opened decoded in the Utilities window.

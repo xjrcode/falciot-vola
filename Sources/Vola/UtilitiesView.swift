@@ -6,6 +6,8 @@ enum Conversion: Equatable, Sendable {
     case base64Encode(urlSafe: Bool, padding: Bool), base64Decode
     case urlEncode(whole: Bool), urlDecode(plusIsSpace: Bool)
     case jsonUnescape(format: Bool), jsonEscape, jsonFormat, jsonMinify
+    case hexEncode(spaced: Bool), hexDecode
+    case htmlEncode(all: Bool), htmlDecode
 
     enum Output: Equatable, Sendable {
         case empty
@@ -21,8 +23,7 @@ enum Conversion: Equatable, Sendable {
             switch self {
             case .base64Encode(let urlSafe, let padding): return .text(Base64Text.encode(Data(input.utf8), urlSafe: urlSafe, padding: padding))
             case .base64Decode:
-                let d = try Base64Text.decode(input)
-                return ByteText.text(d).map(Output.text) ?? .bytes(d)
+                return Self.read(try Base64Text.decode(input))
             case .urlEncode(let whole): return .text(URLText.encode(input, whole: whole))
             case .urlDecode(let plus): return .text(try URLText.decode(input, plusIsSpace: plus))
             case .jsonUnescape(let format):
@@ -32,9 +33,15 @@ enum Conversion: Equatable, Sendable {
             case .jsonEscape: return .text(JSONText.escape(input))
             case .jsonFormat: return .text(try JSONText.format(input))
             case .jsonMinify: return .text(try JSONText.minify(input))
+            case .hexEncode(let spaced): return .text(HexText.encode(Data(input.utf8), spaced: spaced))
+            case .hexDecode: return Self.read(try HexText.decode(input))
+            case .htmlEncode(let all): return .text(HTMLText.encode(input, all: all))
+            case .htmlDecode: return .text(HTMLText.decode(input))
             }
         } catch { return .problem(error.message) }
     }
+
+    private static func read(_ d: Data) -> Output { ByteText.text(d).map(Output.text) ?? .bytes(d) }
 }
 
 extension EncodedValue.Kind {
@@ -48,7 +55,33 @@ final class UtilitiesModel {
     static let shared = UtilitiesModel()
 
     enum Tool: String, CaseIterable {
-        case base64 = "Base64", url = "URL", json = "JSON", jwt = "JWT", ssh = "Clave SSH"
+        case base64 = "Base64", url = "URL", json = "JSON", hex = "Hexadecimal", html = "Entidades HTML", time = "Fecha Unix"
+        case jwt = "JWT", hash = "Hash", hmac = "HMAC"
+        case uuid = "UUID", secret = "Secreto aleatorio", ssh = "Clave SSH"
+
+        /// The groups of the sidebar and of the menu.
+        static let groups: [(title: String, tools: [Tool])] = [
+            ("Convertir", [.base64, .url, .json, .hex, .html, .time]),
+            ("Firmar y comprobar", [.jwt, .hash, .hmac]),
+            ("Generar", [.uuid, .secret, .ssh]),
+        ]
+
+        var symbol: String {
+            switch self {
+            case .base64: "textformat"
+            case .url: "link"
+            case .json: "curlybraces"
+            case .hex: "number"
+            case .html: "chevron.left.forwardslash.chevron.right"
+            case .time: "clock"
+            case .jwt: "person.text.rectangle"
+            case .hash: "checkmark.seal"
+            case .hmac: "signature"
+            case .uuid: "tag"
+            case .secret: "dice"
+            case .ssh: "key"
+            }
+        }
     }
     enum JSONAction: String, CaseIterable {
         case unescape = "Descodificar", escape = "Codificar", format = "Dar formato", minify = "Compactar"
@@ -70,8 +103,21 @@ final class UtilitiesModel {
     var jsonAction = JSONAction.unescape
     var jsonFormatsInside = true
 
+    var hexInput = ""
+    var hexEncodes = false
+    var hexSpaced = true
+
+    var htmlInput = ""
+    var htmlEncodes = false
+    var htmlAll = false
+
     var jwt = JWTEditing()
     var ssh = SSHKeyForm()
+    var hash = HashForm()
+    var hmac = HMACForm()
+    var time = TimeForm()
+    var uuid = UUIDForm()
+    var secret = SecretForm()
 
     /// The operation of a page and the text it reads; nil for the pages that are not one text into another.
     var conversion: Conversion? {
@@ -85,7 +131,9 @@ final class UtilitiesModel {
             case .format: .jsonFormat
             case .minify: .jsonMinify
             }
-        case .jwt, .ssh: nil
+        case .hex: hexEncodes ? .hexEncode(spaced: hexSpaced) : .hexDecode
+        case .html: htmlEncodes ? .htmlEncode(all: htmlAll) : .htmlDecode
+        case .time, .jwt, .hash, .hmac, .uuid, .secret, .ssh: nil
         }
     }
 
@@ -95,7 +143,9 @@ final class UtilitiesModel {
             case .base64: base64Input
             case .url: urlInput
             case .json: jsonInput
-            case .jwt, .ssh: ""
+            case .hex: hexInput
+            case .html: htmlInput
+            case .time, .jwt, .hash, .hmac, .uuid, .secret, .ssh: ""
             }
         }
         set {
@@ -103,7 +153,9 @@ final class UtilitiesModel {
             case .base64: base64Input = newValue
             case .url: urlInput = newValue
             case .json: jsonInput = newValue
-            case .jwt, .ssh: break
+            case .hex: hexInput = newValue
+            case .html: htmlInput = newValue
+            case .time, .jwt, .hash, .hmac, .uuid, .secret, .ssh: break
             }
         }
     }
@@ -115,7 +167,9 @@ final class UtilitiesModel {
         case .base64: base64Encodes.toggle()
         case .url: urlEncodes.toggle()
         case .json: jsonAction = [.unescape: .escape, .escape: .unescape, .format: .minify, .minify: .format][jsonAction] ?? jsonAction
-        case .jwt, .ssh: break
+        case .hex: hexEncodes.toggle()
+        case .html: htmlEncodes.toggle()
+        case .time, .jwt, .hash, .hmac, .uuid, .secret, .ssh: break
         }
     }
 
@@ -223,27 +277,51 @@ struct SSHKeyForm: Equatable {
 
 struct UtilitiesView: View {
     @Bindable var model: UtilitiesModel
+    @Environment(\.liquidGlass) private var glass
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollingSegments(selection: $model.tool, options: UtilitiesModel.Tool.allCases.map { ($0, L($0.rawValue)) })
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .chromeSurface()
+        HStack(spacing: 0) {
+            sidebar
             Divider().bandDivider()
-            switch model.tool {
-            case .base64, .url, .json: ConversionPage(model: model).id(model.tool)
-            case .jwt: JWTPage(jwt: $model.jwt)
-            case .ssh: SSHKeyPage(form: $model.ssh)
+            Group {
+                switch model.tool {
+                case .base64, .url, .json, .hex, .html: ConversionPage(model: model).id(model.tool)
+                case .jwt: JWTPage(jwt: $model.jwt)
+                case .ssh: SSHKeyPage(form: $model.ssh)
+                case .hash: HashPage(form: $model.hash)
+                case .hmac: HMACPage(form: $model.hmac)
+                case .time: TimePage(form: $model.time)
+                case .uuid: UUIDPage(form: $model.uuid)
+                case .secret: SecretPage(form: $model.secret)
+                }
+            }
+            .frame(minWidth: 580, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(Color(nsColor: .controlBackgroundColor), ignoresSafeAreaEdges: [])
+        }
+        .frame(minHeight: 480)
+        // One surface up to the top of the window, over the sidebar and the page alike.
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+    }
+
+    private var sidebar: some View {
+        List(selection: Binding(get: { model.tool }, set: { if let t = $0 { model.tool = t } })) {
+            ForEach(UtilitiesModel.Tool.groups, id: \.title) { group in
+                Section(L(group.title)) {
+                    ForEach(group.tools, id: \.self) { tool in
+                        Label { Text(verbatim: L(tool.rawValue)).lineLimit(1) } icon: { Image(systemName: tool.symbol).foregroundStyle(Color.paletteIcon) }
+                            .neutralRow(selected: model.tool == tool).tag(tool)
+                    }
+                }
             }
         }
-        .background(Color(nsColor: .controlBackgroundColor))
-        .frame(minWidth: 560, minHeight: 460)
+        .listStyle(.sidebar)
+        .frame(width: 188)
+        .glassPanel(padding: 0).padding(glass ? 8 : 0)
     }
 }
 
 /// The caption over an editor, with what can be done to it at its right.
-private struct PaneCaption<Trailing: View>: View {
+struct PaneCaption<Trailing: View>: View {
     let title: String
     @ViewBuilder var trailing: () -> Trailing
 
@@ -258,7 +336,7 @@ private struct PaneCaption<Trailing: View>: View {
     }
 }
 
-// MARK: Base64, URL, JSON
+// MARK: Base64, URL, JSON, hexadecimal, HTML
 
 private struct ConversionPage: View {
     @Bindable var model: UtilitiesModel
@@ -320,7 +398,17 @@ private struct ConversionPage: View {
             case .json:
                 SegmentedPicker(selection: $model.jsonAction, options: UtilitiesModel.JSONAction.allCases.map { ($0, L($0.rawValue)) })
                 if model.jsonAction == .unescape { Toggle("Dar formato al JSON de dentro", isOn: $model.jsonFormatsInside) }
-            case .jwt, .ssh: EmptyView()
+            case .hex:
+                direction($model.hexEncodes)
+                if model.hexEncodes {
+                    Toggle("Un espacio entre bytes", isOn: $model.hexSpaced)
+                } else {
+                    Text("Con espacios, dos puntos o 0x, o sin nada").foregroundStyle(.secondary).font(.caption)
+                }
+            case .html:
+                direction($model.htmlEncodes)
+                if model.htmlEncodes { Toggle("También los acentos y símbolos", isOn: $model.htmlAll) }
+            case .time, .jwt, .hash, .hmac, .uuid, .secret, .ssh: EmptyView()
             }
         }
     }
@@ -367,9 +455,36 @@ private struct ConversionPage: View {
 
 // MARK: JWT
 
+/// A secret being typed, hidden until it is asked for.
+struct SecretField: View {
+    let title: String
+    @Binding var text: String
+    @State private var shown = false
+
+    var body: some View {
+        Group {
+            if shown { TextField(title, text: $text) } else { SecureField(title, text: $text) }
+        }
+        .textFieldStyle(.roundedBorder).font(MonoFont.ui(-1))
+        Button { shown.toggle() } label: { Image(systemName: shown ? "eye.slash" : "eye") }
+            .iconControl(shown ? L("Ocultar el secreto") : L("Mostrar el secreto"))
+    }
+}
+
+/// What was found out about a signature or a hash, in a line.
+struct VerdictLabel: View {
+    let symbol: String
+    let text: String
+    let color: Color
+
+    var body: some View {
+        Label { Text(verbatim: text) } icon: { Image(systemName: symbol).foregroundStyle(color) }
+            .font(.caption).lineLimit(1).help(text)
+    }
+}
+
 private struct JWTPage: View {
     @Binding var jwt: JWTEditing
-    @State private var secretShown = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -381,16 +496,18 @@ private struct JWTPage: View {
             }
             CodeTextView(text: $jwt.token).frame(height: 92)
             Divider()
-            HStack(spacing: 0) {
-                VStack(spacing: 0) {
-                    PaneCaption(title: L("Cabecera")) { Spacer() }
-                    CodeTextView(text: $jwt.header, json: true)
-                }
-                .containerRelativeFrame(.horizontal) { w, _ in w * 0.38 }
-                Divider()
-                VStack(spacing: 0) {
-                    PaneCaption(title: L("Contenido")) { Spacer() }
-                    CodeTextView(text: $jwt.payload, json: true)
+            GeometryReader { page in
+                HStack(spacing: 0) {
+                    VStack(spacing: 0) {
+                        PaneCaption(title: L("Cabecera")) { Spacer() }
+                        CodeTextView(text: $jwt.header, json: true)
+                    }
+                    .frame(width: page.size.width * 0.38)
+                    Divider()
+                    VStack(spacing: 0) {
+                        PaneCaption(title: L("Contenido")) { Spacer() }
+                        CodeTextView(text: $jwt.payload, json: true)
+                    }
                 }
             }
             .frame(minHeight: 130, maxHeight: .infinity)
@@ -419,10 +536,7 @@ private struct JWTPage: View {
         }
     }
 
-    private func mark(_ symbol: String, _ text: String, _ color: Color) -> some View {
-        Label { Text(verbatim: text) } icon: { Image(systemName: symbol).foregroundStyle(color) }
-            .font(.caption).lineLimit(1).help(text)
-    }
+    private func mark(_ symbol: String, _ text: String, _ color: Color) -> some View { VerdictLabel(symbol: symbol, text: text, color: color) }
 
     /// The dates of the payload being edited, and whether they have passed.
     @ViewBuilder private var dates: some View {
@@ -469,12 +583,7 @@ private struct JWTPage: View {
                     .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color(nsColor: .separatorColor)))
             }
             HStack(spacing: 8) {
-                Group {
-                    if secretShown { TextField("Secreto", text: $jwt.secret) } else { SecureField("Secreto", text: $jwt.secret) }
-                }
-                .textFieldStyle(.roundedBorder).font(MonoFont.ui(-1))
-                Button { secretShown.toggle() } label: { Image(systemName: secretShown ? "eye.slash" : "eye") }
-                    .iconControl(secretShown ? L("Ocultar el secreto") : L("Mostrar el secreto"))
+                SecretField(title: L("Secreto"), text: $jwt.secret)
                 Toggle("Está en Base64", isOn: $jwt.secretIsBase64)
                 SurfacePicker(selection: $jwt.algorithm) {
                     ForEach(JWT.secretAlgorithms, id: \.self) { Text(verbatim: $0).tag($0) }
@@ -592,6 +701,25 @@ extension UtilitiesModel {
         case "binary": load(EncodedValue(kind: .base64, text: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="))
         case "url": load(EncodedValue(kind: .url, text: "https%3A%2F%2Fexample.com%2Fsearch%3Fq%3Dcaf%C3%A9%20con%20leche%26page%3D2"))
         case "json": load(EncodedValue(kind: .json, text: JSONText.escape(person)))
+        case "hex": tool = .hex; hexInput = "43 61 66 c3 a9 20 63 6f 6e 20 6c 65 63 68 65"
+        case "html": tool = .html; htmlInput = "&lt;p class=&quot;note&quot;&gt;Caf&eacute; &amp; t&#233; &mdash; 3&nbsp;&euro;&lt;/p&gt;"
+        case "time": tool = .time; time.text = "1792567680"
+        case "time-date": tool = .time; time.text = "2026-10-21 09:28"
+        case "hash", "hash-match", "hash-wrong":
+            tool = .hash
+            hash.text = person
+            if page == "hash-match" { hash.expected = "sha256:" + ByteEncoding.hex.encode(DigestAlgorithm.sha256.hash(Data(person.utf8))) }
+            if page == "hash-wrong" { hash.expected = "d41d8cd98f00b204e9800998ecf8427e" }
+        case "hash-file": tool = .hash; hash.isFile = true; hash.file = Bundle.main.executableURL
+        case "hmac", "hmac-valid", "hmac-wrong", "hmac-other":
+            tool = .hmac
+            hmac.message = person
+            hmac.key = "demo-secret"
+            let other: DigestAlgorithm = page == "hmac-other" ? .sha1 : .sha256
+            if page != "hmac" { hmac.signature = "sha256=" + ByteEncoding.hex.encode(other.mac(Data(person.utf8), key: Data((page == "hmac-wrong" ? "x" : "demo-secret").utf8))) }
+        case "uuid": tool = .uuid; uuid.version = 7; uuid.count = 10; uuid.reading = "017f22e2-79b0-7cc3-98c4-dc0c0c07398f"
+        case "secret": tool = .secret
+        case "secret-bytes": tool = .secret; secret.recipe.isBytes = true
         case "ssh":
             tool = .ssh
             ssh.comment = "demo-laptop"
