@@ -995,3 +995,6 @@
 "Esta página no tiene texto en el que buscar" = "Aquesta pàgina no té text on cercar";
 "No se ha podido leer el texto de la página" = "No s'ha pogut llegir el text de la pàgina";
 "Este PDF no tiene texto en el que buscar" = "Aquest PDF no té text on cercar";
+"La página se está cargando…" = "La pàgina s'està carregant…";
+"La expresión tarda demasiado y se ha detenido" = "L'expressió triga massa i s'ha aturat";
+"La expresión no se ha podido evaluar" = "L'expressió no s'ha pogut avaluar";

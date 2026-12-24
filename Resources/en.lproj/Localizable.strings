@@ -995,3 +995,6 @@
 "Esta página no tiene texto en el que buscar" = "This page has no text to search";
 "No se ha podido leer el texto de la página" = "The text of the page could not be read";
 "Este PDF no tiene texto en el que buscar" = "This PDF has no text to search";
+"La página se está cargando…" = "The page is loading…";
+"La expresión tarda demasiado y se ha detenido" = "The expression takes too long and was stopped";
+"La expresión no se ha podido evaluar" = "The expression could not be evaluated";

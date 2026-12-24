@@ -392,6 +392,7 @@ struct HTMLPreview: NSViewRepresentable {
         context.coordinator.finder = finder
         context.coordinator.loaded = html
         context.coordinator.expectsLoad = true
+        finder?.began(web)
         web.loadHTMLString(html, baseURL: baseURL)
         return web
     }
@@ -401,6 +402,7 @@ struct HTMLPreview: NSViewRepresentable {
         guard context.coordinator.loaded != html else { return }
         context.coordinator.loaded = html
         context.coordinator.expectsLoad = true
+        finder?.began(web)
         web.loadHTMLString(html, baseURL: baseURL)
     }
 
@@ -411,7 +413,12 @@ struct HTMLPreview: NSViewRepresentable {
         var expectsLoad = false
         var finder: PageFindController?
 
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { finder?.loaded(webView) }
+        // The find bar reads the page once its document is parsed, without waiting for its images; a load that
+        // ends or fails is told too.
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { finder?.committed(webView) }
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { finder?.finished(webView) }
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { finder?.failed(webView) }
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { finder?.failed(webView) }
 
         /// The response is content from a server, so the preview only shows it: a clicked link opens in the
         /// browser if it is a web or mail address (never `file:` or another app's scheme), and the page cannot

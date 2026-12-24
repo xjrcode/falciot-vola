@@ -73,7 +73,7 @@ enum SelfTestFind {
         let source = FindSourceID(pane: .headers, key: "r")
         let several = FindResult(source: source, document: nil, query: FindQuery(text: "id"), id: 1,
                                  hits: [FindHit(part: 0, range: NSRange(location: 0, length: 2)), FindHit(part: 0, range: NSRange(location: 6, length: 2)),
-                                        FindHit(part: 2, range: NSRange(location: 1, length: 2))], capped: false, invalid: false, note: nil)
+                                        FindHit(part: 2, range: NSRange(location: 1, length: 2))], capped: false, problem: nil, note: nil)
         check(Array(several.hits(inPart: 0).indices) == [0, 1] && Array(several.hits(inPart: 2).indices) == [2] && several.hits(inPart: 1).isEmpty && several.ranges.isEmpty,
               "a result knows which matches are in each text, and their place among all")
         let marked = FoundText.marked("id-41 id", hits: several.hits(inPart: 0), current: 1)
@@ -116,7 +116,19 @@ enum SelfTestFind {
         check(ticks == 10 && waited < 1, "the main actor is free while a search runs (\(Int(waited * 1000)) ms for ten 10 ms waits)")
         check(stopped == .cancelled && total < 3, "a slow expression stops when the search is cancelled (\(Int(total * 1000)) ms in all)")
 
+        // The time limit: the same expression, left to run, is stopped and said so.
+        start = Date()
+        let limited = FindMatcher.find(FindQuery(text: "(a+)+$", regex: true), in: String(repeating: "a", count: 4000) + "b", timeLimit: 0.2)
+        let limitedMs = Int(Date().timeIntervalSince(start) * 1000)
+        check(limited == .tooSlow && limitedMs < 2000, "an expression that does not end is stopped at the time limit (\(limitedMs) ms for a limit of 200)")
+        check(FindMatcher.find(FindQuery(text: "(a+)+$", regex: true), inParts: ["ab", String(repeating: "a", count: 4000) + "b"], timeLimit: 0.2) == .tooSlow
+              && FindMatcher.find(FindQuery(text: "a"), in: "banana", timeLimit: 0.2) == .matches([1, 3, 5].map { NSRange(location: $0, length: 1) }, capped: false)
+              && ResponseFindBar.Status.problem(.tooSlow).text == L("La expresión tarda demasiado y se ha detenido")
+              && ResponseFindBar.Status.problem(.tooSlow).isProblem && !ResponseFindBar.Status.count(current: 0, total: 1, capped: false).isProblem,
+              "the time limit is for all the texts together, a quick search is not touched by it, and the bar says it in words")
+
         for r in await MainActor.run(body: { views() }) { results.append(r) }
+        for r in await released() { results.append(r) }
         for r in await window() { results.append(r) }
         return results
     }
@@ -243,6 +255,45 @@ enum SelfTestFind {
         await panes(model: model, id: id, window: window, timeline: timeline, check: check)
         await MainActor.run { window.close() }
         return results
+    }
+
+    /// A view that keeps its code view's controller in its state and gives the code view a find handler that uses that
+    /// state, as the response viewer does: taken down, nothing may keep the controller alive (a handler stored in the
+    /// controller would: controller, handler, the view's state, controller).
+    private struct Keeper: View {
+        @State private var folds = CodeFoldController()
+        let seen: @MainActor (CodeFoldController) -> Void
+
+        var body: some View {
+            let _ = seen(folds)
+            CodeBodyView(document: CodeDocument.make(text: "{\n  \"a\": 1\n}", language: .json), controller: folds, onFind: { handle($0) })
+        }
+
+        private func handle(_ command: FindCommand) -> Bool { folds.hasFind }
+    }
+
+    @MainActor private final class Seen { weak var controller: CodeFoldController?; var count = 0 }
+
+    private static func released() async -> [Result] {
+        var alive = 0, made = 0
+        for _ in 0..<5 {
+            let seen: Seen = await MainActor.run {
+                let seen = Seen()
+                let host = NSHostingView(rootView: Keeper(seen: { seen.controller = $0; seen.count += 1 }))
+                let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+                window.isReleasedWhenClosed = false
+                window.contentView = host
+                host.layoutSubtreeIfNeeded()
+                window.contentView = NSView()
+                window.close()
+                return seen
+            }
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            let state = await MainActor.run { (seen.controller != nil, seen.count) }
+            if state.0 { alive += 1 }
+            if state.1 > 0 { made += 1 }
+        }
+        return [Result(ok: made == 5 && alive == 0, what: "find: a viewer taken down leaves no code view controller behind (\(alive) of \(made) still alive)")]
     }
 
     /// A PDF with one line of text per page ("" leaves the page blank, as a scan without a text layer).
@@ -386,6 +437,26 @@ enum SelfTestFind {
         await settle(2500)
         let pageKey = await MainActor.run { press("f", [.command], code: 3) }
         await settle(1500)
+
+        // The keyboard: the field takes it when asked (⌘F), and a bar that comes back by itself (a section without
+        // text and back to one with) does not take it from wherever it is by then.
+        @MainActor func fieldHasKeyboard() -> Bool {
+            guard let editor = window.firstResponder as? NSTextView, let field = editor.delegate as? NSTextField else { return false }
+            return field.delegate is FindField.Coordinator
+        }
+        let asked = await MainActor.run { fieldHasKeyboard() }
+        await MainActor.run { _ = window.makeFirstResponder(nil); model.responses[id] = [response("image/png", png)] }
+        await settle(900)
+        let away = await MainActor.run { (hasField(), view.findOpen) }
+        await MainActor.run { model.responses[id] = [response("text/html; charset=utf-8", Data(html.utf8))] }
+        await settle(2500)
+        let returned = await MainActor.run { (hasField(), fieldHasKeyboard()) }
+        let again = await MainActor.run { press("f", [.command], code: 3) }
+        await settle(500)
+        let regained = await MainActor.run { fieldHasKeyboard() }
+        check(asked && !away.0 && away.1 && returned.0 && !returned.1 && again && regained,
+              "⌘F gives the field the keyboard; a bar that comes back by itself does not take it; ⌘F again does")
+        await settle(1000)
         let shop = await MainActor.run { (found(), all(WKWebView.self).first?.title) }
         let shopPainted = await page(paintedInPage)
         check(pageKey && shop.1 == "Shop" && shop.0.pane == .page && shop.0.total == 4 && shopPainted == 4,
@@ -413,6 +484,20 @@ enum SelfTestFind {
         let none = await MainActor.run { found() }
         let nonePainted = await page(paintedInPage)
         check(none.pane == .page && none.total == 0 && none.note == nil && nonePainted == 0, "a text the page does not have finds nothing and clears what was painted")
+
+        // Another page in the same view: the search is made over the new page, never over the one it replaced.
+        await MainActor.run {
+            model.responses[id] = [response("text/html; charset=utf-8", Data("<!doctype html><html><body><p>beta only</p></body></html>".utf8))]
+            view.find = FindQuery(text: "order")
+        }
+        await settle(2500)
+        let replaced = await MainActor.run { found() }
+        let replacedPainted = await page(paintedInPage)
+        await MainActor.run { view.find = FindQuery(text: "beta") }
+        await settle(900)
+        let beta = await MainActor.run { found() }
+        check(replaced.pane == .page && replaced.total == 0 && replaced.note == nil && replacedPainted == 0 && beta.total == 1,
+              "a page that replaces another is the one searched (no order left, one beta)")
 
         // A PDF: matches per page, painted as highlighted selections; one without text says so.
         await MainActor.run {
@@ -468,12 +553,42 @@ enum SelfTestFind {
                     "Buscar por texto o expresión regular (⌘F)", "Aquí no hay texto en el que buscar",
                     "Buscar en las cabeceras", "Buscar en las cookies", "Buscar en la línea de tiempo", "Buscar en la página", "Buscar en el PDF",
                     "Esta página no tiene texto en el que buscar", "No se ha podido leer el texto de la página",
-                    "Este PDF no tiene texto en el que buscar", "Sin coincidencias"]
+                    "Este PDF no tiene texto en el que buscar", "Sin coincidencias", "La página se está cargando…",
+                    "La expresión tarda demasiado y se ha detenido", "La expresión no se ha podido evaluar"]
         for lang in ["ca", "en"] {
             let table = SelfTest.localizationTable(lang)
             let missing = keys.filter { (table[$0] ?? "").isEmpty }
             check(missing.isEmpty, "every text of the bar is translated (\(lang))" + (missing.isEmpty ? "" : ": \(missing.count) missing"))
         }
+
+        // The rendered page's phases, as data: a load asked for makes the page in the view unreadable at once, and
+        // only that view's answers count.
+        let finder = PageFindController()
+        let web = WKWebView(frame: .zero), other = WKWebView(frame: .zero)
+        var phases: [PageFindController.Phase] = [finder.phase]
+        finder.began(web); phases.append(finder.phase)
+        finder.finished(other); phases.append(finder.phase)
+        finder.failed(web); phases.append(finder.phase)
+        finder.began(web); finder.finished(web); phases.append(finder.phase)
+        finder.failed(web); phases.append(finder.phase)
+        finder.began(web); phases.append(finder.phase)
+        check(phases == [.none, .loading, .loading, .failed, .ready, .ready, .loading],
+              "a page is searched only once loaded: a new load, or a failed one, and another view's answers are told apart")
+
+        // Many collapsed rows hiding one long match are opened together.
+        let nested = "{\n" + (0..<30).map { "  \"g\($0)\": {\n    \"in\": {\n      \"v\": \($0)\n    }\n  }," }.joined(separator: "\n") + "\n  \"z\": 0\n}"
+        let nc = CodeFoldController()
+        let nscroll = nc.makeScrollView(lineNumbers: true)
+        nscroll.frame = NSRect(x: 0, y: 0, width: 420, height: 200)
+        nc.show(CodeDocument.make(text: nested, language: .json))
+        nc.collapseAll()
+        let folded = nc.collapsed.count
+        let span = (nested as NSString).range(of: "\"g2\"")
+        let until = (nested as NSString).range(of: "\"g27\"")
+        let wide = NSRange(location: span.location, length: NSMaxRange(until) - span.location)
+        nc.showFind(CodeFind(id: 1, ranges: [wide], current: 0))
+        check(folded >= 60 && nc.displayRange(wide) != nil && nc.collapsed.count <= folded - 50 && nc.collapsed.count >= 4,
+              "a match over many collapsed rows opens all that hide it, and leaves the others (\(folded) collapsed, \(nc.collapsed.count) left)")
 
         // The code view. Line 1 opens a fold that ends on line 5; "k" is on lines 2-4 (hidden when it is collapsed),
         // "list" on line 1 before the bracket (always shown), "end" after the fold.
@@ -546,7 +661,7 @@ enum SelfTestFind {
         // The keys in the window: a key equivalent reaches the code view wherever the keyboard is.
         var commands: [FindCommand] = []
         var open = false
-        c.onFind = { command in
+        tv.onFind = { command in
             commands.append(command)
             switch command {
             case .open: open = true; return true
@@ -576,7 +691,7 @@ enum SelfTestFind {
 
         // The field's own keys.
         var steps: [Bool] = [], closed = 0, typed = ""
-        let field = FindField(text: Binding(get: { typed }, set: { typed = $0 }), placeholder: "", focus: 0,
+        let field = FindField(text: Binding(get: { typed }, set: { typed = $0 }), placeholder: "", focus: 0, ledger: FindFocusLedger(),
                               step: { steps.append($0) }, close: { closed += 1 })
         let coordinator = field.makeCoordinator()
         let probe = NSTextField(string: "abc")

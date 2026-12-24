@@ -36,7 +36,10 @@ struct ResponseViewer: View {
     /// The find bar's hold on the rendered page and on the PDF, and the text of the PDF's pages once read.
     @State private var pageFind = PageFindController()
     @State private var pdfFind = PDFFindController()
-    @State private var pdfPages: (id: String, pages: [String])?
+    /// The reading of the PDF's pages: one per response, which typing in the bar does not start again.
+    @State private var pdfReading: (id: String, pages: Task<[String], Never>)?
+    @State private var findLedger = FindFocusLedger()
+    @State private var decodedPage = DecodedPage()
 
     private var view: TabViewState { tabState ?? .detached }
     private var mode: PreviewMode { view.previewMode }
@@ -377,7 +380,7 @@ struct ResponseViewer: View {
     private func visual(_ r: StoredResponse, _ kind: BodyKind) -> some View {
         switch kind {
         case .html:
-            HTMLPreview(html: r.decodedText(limit: BodyFormatter.displayLimit), baseURL: URL(string: r.url), finder: pageFind)
+            HTMLPreview(html: decodedPage.html(r), baseURL: URL(string: r.url), finder: pageFind)
         case .image:
             if let img = NSImage(data: r.body) {
                 ScrollView([.horizontal, .vertical]) { Image(nsImage: img).padding() }
@@ -473,7 +476,7 @@ struct ResponseViewer: View {
         guard let pane = findPane(r) else { return nil }
         switch pane {
         case .body: return doc.map { FindSourceID(pane: pane, key: shownKey, document: ObjectIdentifier($0)) }
-        case .page: return pageFind.loads > 0 ? FindSourceID(pane: pane, key: "\(r.id)|\(pageFind.loads)") : nil
+        case .page: return FindSourceID(pane: pane, key: "\(r.id)|\(pageFind.epoch)")
         case .pdf: return pdfFind.views > 0 ? FindSourceID(pane: pane, key: "\(r.id)|\(pdfFind.views)") : nil
         case .headers, .headersText, .cookies, .timeline: return FindSourceID(pane: pane, key: r.id)
         }
@@ -503,14 +506,15 @@ struct ResponseViewer: View {
         if let note = res.note { return .note(note) }
         // Nothing is said while a search for what is typed now has not finished.
         guard res.query == view.find, !res.query.text.isEmpty else { return .none }
-        return res.invalid ? .invalid : .count(current: findCurrent, total: res.hits.count, capped: res.capped)
+        if let problem = res.problem { return .problem(problem) }
+        return .count(current: findCurrent, total: res.hits.count, capped: res.capped)
     }
 
     /// The bar, above what it searches, while it is open and the section in view has text.
     @ViewBuilder
     private func findBar(_ r: StoredResponse) -> some View {
         if view.findOpen, let pane = findPane(r) {
-            ResponseFindBar(query: Bindable(view).find, placeholder: pane.placeholder, focus: findFocus, status: findStatus(r),
+            ResponseFindBar(query: Bindable(view).find, placeholder: pane.placeholder, focus: findFocus, ledger: findLedger, status: findStatus(r),
                             step: { stepFind(forward: $0, r) }, close: { view.findOpen = false })
                 .chromeSurface()
             Divider().bandDivider()
@@ -574,7 +578,8 @@ struct ResponseViewer: View {
 
     /// The next or the previous match, going round at the ends.
     private func stepFind(forward: Bool, _ r: StoredResponse) {
-        guard let res = findShown(r), !res.hits.isEmpty else { return }
+        // Not while what is typed now is still being searched: the matches on screen are the previous query's.
+        guard let res = findShown(r), res.query == view.find, !res.hits.isEmpty else { return }
         let n = res.hits.count
         let from = findCurrent ?? (forward ? -1 : 0)
         let current = (from + (forward ? 1 : -1) + n) % n
@@ -585,7 +590,7 @@ struct ResponseViewer: View {
     /// The page and the PDF are painted by hand; the text views and the tables read the result as they are drawn.
     private func paintFind(_ res: FindResult?, current: Int?) {
         FindProbe.last = res.map { ($0.source.pane, $0.hits.count, current, $0.note) }
-        if let res, res.source.pane == .page { pageFind.paint(res.ranges, current: current) } else { pageFind.clear() }
+        if let res, res.source.pane == .page { pageFind.paint(id: res.id, ranges: res.ranges, current: current) } else { pageFind.clear() }
         if let res, res.source.pane == .pdf { pdfFind.paint(id: res.id, hits: res.hits, current: current) } else { pdfFind.clear() }
     }
 
@@ -615,33 +620,44 @@ struct ResponseViewer: View {
         case .cookies: texts = Self.cookies(r)
         case .timeline: texts = [r.timeline.joined(separator: "\n")]
         case .page:
-            guard pageFind.hasPage else { return }       // a view made again: its page has not loaded yet
-            if let text = await pageFind.text() {
-                texts = [text]
-                if text.allSatisfy(\.isWhitespace) { note = L("Esta página no tiene texto en el que buscar") }
-            } else {
-                note = L("No se ha podido leer el texto de la página")
+            switch pageFind.phase {
+            case .none, .loading: note = L("La página se está cargando…")      // searched when it is there (`epoch`)
+            case .failed: note = L("No se ha podido leer el texto de la página")
+            case .ready:
+                if let text = await pageFind.text() {
+                    texts = [text]
+                    if text.allSatisfy(\.isWhitespace) { note = L("Esta página no tiene texto en el que buscar") }
+                } else {
+                    note = L("No se ha podido leer el texto de la página")
+                }
             }
         case .pdf:
-            if pdfPages?.id != r.id {
-                let pages = await PDFText.pages(of: r.body)
-                if Task.isCancelled { return }
-                pdfPages = (r.id, pages)
+            let reading: Task<[String], Never>
+            if let kept = pdfReading, kept.id == r.id {
+                reading = kept.pages
+            } else {
+                pdfReading?.pages.cancel()
+                let data = r.body
+                reading = Task { await PDFText.pages(of: data) }
+                pdfReading = (r.id, reading)
             }
-            texts = pdfPages?.pages ?? []
+            texts = await reading.value
             // A scan has pages and no text: said as it is, not as a search that found nothing.
             if texts.allSatisfy({ $0.allSatisfy(\.isWhitespace) }) { note = L("Este PDF no tiene texto en el que buscar") }
         }
         if Task.isCancelled { return }
-        var hits: [FindHit] = [], capped = false, invalid = false
+        var hits: [FindHit] = [], capped = false
+        var problem: FindProblem?               // said beside the field; what was painted before goes
         switch await FindMatcher.search(query, inParts: texts) {
         case .cancelled: return
-        case .invalid: invalid = true          // said beside the field; what was painted before goes
+        case .invalid: problem = .invalid
+        case .tooSlow: problem = .tooSlow
+        case .failed: problem = .failed
         case .hits(let found, let more): hits = found; capped = more
         }
         if Task.isCancelled { return }
         findSerial += 1
-        let res = FindResult(source: source, document: held, query: query, id: findSerial, hits: hits, capped: capped, invalid: invalid, note: note)
+        let res = FindResult(source: source, document: held, query: query, id: findSerial, hits: hits, capped: capped, problem: problem, note: note)
         findResult = res
         // In the body, the first match from the top of what is in view, so typing does not jump back to the start; in
         // a PDF, the first from the page in view.
@@ -1888,6 +1904,20 @@ enum AppLanguage: String, Hashable {
     }
 }
 
+
+/// The HTML of the response in view as text, decoded once per response: the viewer is drawn again at every key typed in
+/// the find bar, and decoding up to 2 MB each time is not free.
+@MainActor
+private final class DecodedPage {
+    private var kept: (id: String, html: String)?
+
+    func html(_ r: StoredResponse) -> String {
+        if let kept, kept.id == r.id { return kept.html }
+        let html = r.decodedText(limit: BodyFormatter.displayLimit)
+        kept = (r.id, html)
+        return html
+    }
+}
 
 /// Response headers as highlighted text. The document is built once per text, not on every redraw.
 private struct RawHeadersView: View {

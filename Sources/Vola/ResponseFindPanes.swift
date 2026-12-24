@@ -65,46 +65,102 @@ enum FoundText {
 /// same; what was found is painted with CSS highlights, which do not change the page's elements.
 @MainActor @Observable
 final class PageFindController {
-    /// Counts the pages that finished loading: another load is another text.
-    private(set) var loads = 0
+    enum Phase: Equatable {
+        /// No page yet; a load asked for; its document parsed and readable; the load failed.
+        case none, loading, ready, failed
+    }
+
+    /// Changes whenever the page or its phase does: what there is to search is another.
+    private(set) var epoch = 0
+    @ObservationIgnored private(set) var phase: Phase = .none
     @ObservationIgnored private weak var web: WKWebView?
-    @ObservationIgnored private var painted = false
+    /// Which load the answers that come later belong to.
+    @ObservationIgnored private var load = 0
+    /// What the page has painted: for which search and from which match on.
+    @ObservationIgnored private var painted: (id: Int, from: Int)?
+    /// Whether the page shows any match (which a search that finds nothing has to take away).
+    @ObservationIgnored private var showing = false
 
     /// Matches painted at most, around the one the bar is on; the count is of all of them.
     static let paintLimit = 5000
     private static let world = WKContentWorld.world(name: "VolaFind")
 
-    func loaded(_ web: WKWebView) {
+    /// A load was asked for: from now on the page in the view is not the one to search. Called while the view is
+    /// updated, so what is observed changes after that.
+    func began(_ web: WKWebView) {
         self.web = web
-        painted = false
-        loads += 1
+        load += 1
+        phase = .loading
+        painted = nil
+        showing = false
+        DispatchQueue.main.async { [weak self] in self?.epoch += 1 }
     }
 
-    /// Whether the page that last loaded is still there to read.
-    var hasPage: Bool { web != nil }
+    /// The new document is in the view: readable as soon as it is parsed, without waiting for its images and other
+    /// resources (a slow one would keep the bar waiting).
+    func committed(_ web: WKWebView) {
+        guard web === self.web, phase == .loading else { return }
+        let load = self.load
+        Task {
+            let parsed = (try? await web.callAsyncJavaScript(Self.parsed, arguments: [:], in: nil, contentWorld: Self.world)) as? Bool
+            guard parsed == true, load == self.load, phase == .loading else { return }
+            phase = .ready
+            epoch += 1
+        }
+    }
+
+    func finished(_ web: WKWebView) {
+        guard web === self.web, phase == .loading else { return }
+        phase = .ready
+        epoch += 1
+    }
+
+    func failed(_ web: WKWebView) {
+        guard web === self.web, phase == .loading else { return }
+        phase = .failed
+        epoch += 1
+    }
 
     /// The text of the page in view; nil when it cannot be read.
     func text() async -> String? {
-        guard let web else { return nil }
+        guard let web, phase == .ready else { return nil }
+        painted = nil       // the script starts its bookkeeping again
         return (try? await web.callAsyncJavaScript(Self.collect, arguments: [:], in: nil, contentWorld: Self.world)) as? String
     }
 
-    /// Paints `ranges` of the text `text()` gave and brings the current one into view.
-    func paint(_ ranges: [NSRange], current: Int?) {
-        guard let web, painted || !ranges.isEmpty else { return }
-        painted = !ranges.isEmpty
+    /// Paints the matches of search `id` (ranges of the text `text()` gave) and brings the current one into view.
+    /// Going to another match of what is painted sends no ranges: the page only moves its mark.
+    func paint(id: Int, ranges: [NSRange], current: Int?) {
+        guard let web, phase == .ready else { return }
+        guard !ranges.isEmpty else { clear(); return }
         let count = min(ranges.count, Self.paintLimit)
-        let from = max(0, min((current ?? 0) - count / 2, ranges.count - count))
-        let flat = ranges[from..<(from + count)].flatMap { [$0.location, NSMaxRange($0)] }
-        let arguments: [String: Any] = ["ranges": flat, "current": current.map { $0 - from } ?? -1]
+        var from = max(0, min((current ?? 0) - count / 2, ranges.count - count))
+        var fresh = true
+        if let p = painted, p.id == id, (current ?? p.from) >= p.from, (current ?? p.from) < p.from + count { from = p.from; fresh = false }
+        painted = (id, from)
+        showing = true
+        let flat = fresh ? ranges[from..<(from + count)].flatMap { [$0.location, NSMaxRange($0)] } : []
+        let arguments: [String: Any] = ["key": "\(id)|\(from)", "ranges": flat, "current": current.map { $0 - from } ?? -1]
         Task { _ = try? await web.callAsyncJavaScript(Self.paintScript, arguments: arguments, in: nil, contentWorld: Self.world) }
     }
 
-    func clear() { paint([], current: nil) }
+    func clear() {
+        guard let web, showing else { return }
+        painted = nil
+        showing = false
+        let arguments: [String: Any] = ["key": "", "ranges": [Int](), "current": -1]
+        Task { _ = try? await web.callAsyncJavaScript(Self.paintScript, arguments: arguments, in: nil, contentWorld: Self.world) }
+    }
+
+    /// Waits for the document to be parsed.
+    private static let parsed = """
+    if (document.readyState === 'loading') await new Promise(done => document.addEventListener('DOMContentLoaded', done, { once: true }));
+    return true;
+    """
 
     /// Walks the text nodes that are rendered and keeps, for each, where its text starts in the whole.
     private static let collect = """
-    const st = { nodes: [], starts: [], lens: [], pre: [], lead: [] };
+    const st = { nodes: [], starts: [], lens: [], pre: [], lead: [], maps: [], made: [], key: null, now: -1, all: null };
     globalThis.__volaFind = st;
     const body = document.body;
     if (!body) return '';
@@ -152,35 +208,45 @@ final class PageFindController {
     return out.join('');
     """
 
-    /// `ranges`: start and end of each match in the collected text, one after the other; `current`: which of them.
+    /// `key`: names what is to be painted (a search and the first of its matches sent); `ranges`: start and end of each
+    /// match in the collected text, one after the other, sent only with a new key; `current`: which of them.
     private static let paintScript = """
     const st = globalThis.__volaFind;
     if (!st || typeof CSS === 'undefined' || !CSS.highlights) return false;
-    if (!st.sheet) {
+    if (!globalThis.__volaFindSheet) {
       const sheet = new CSSStyleSheet();
       sheet.replaceSync('::highlight(vola-find){background-color:#FFF0A8;color:#000}::highlight(vola-find-current){background-color:#FFD400;color:#000}');
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-      st.sheet = sheet;
+      globalThis.__volaFindSheet = sheet;
     }
     function locate(offset) {
       let lo = 0, hi = st.starts.length - 1;
       while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (st.starts[mid] <= offset) lo = mid; else hi = mid - 1; }
       return lo;
     }
-    function rawIndex(i, k) {
+    // Where each character of a node's collapsed text is in the node's own text, and one past the last: made once per
+    // node, so a match costs a look-up however long the node is.
+    function map(i) {
+      let m = st.maps[i];
+      if (m) return m;
       const data = st.nodes[i].data;
-      if (st.pre[i]) return Math.min(k, data.length);
-      const target = k + st.lead[i];
-      let seen = 0, space = false;
+      m = [];
+      let space = false;
       for (let j = 0; j < data.length; j++) {
         const c = data.charCodeAt(j);
         const w = c === 32 || c === 9 || c === 10 || c === 13 || c === 12;
         if (w && space) continue;
-        if (seen === target) return j;
-        seen += 1;
+        m.push(j);
         space = w;
       }
-      return data.length;
+      m.push(data.length);
+      st.maps[i] = m;
+      return m;
+    }
+    function rawIndex(i, k) {
+      if (st.pre[i]) return Math.min(k, st.nodes[i].data.length);
+      const m = map(i);
+      return m[Math.min(k + st.lead[i], m.length - 1)];
     }
     function make(a, b) {
       if (!st.nodes.length || b <= a) return null;
@@ -194,25 +260,37 @@ final class PageFindController {
         return r.collapsed ? null : r;
       } catch (e) { return null; }
     }
-    const all = new Highlight();
-    let now = null;
-    for (let x = 0; x + 1 < ranges.length; x += 2) {
-      const r = make(ranges[x], ranges[x + 1]);
-      if (!r) continue;
-      if (x / 2 === current) now = r; else all.add(r);
-    }
-    CSS.highlights.set('vola-find', all);
-    if (now) {
-      const h = new Highlight(now);
-      h.priority = 1;
-      CSS.highlights.set('vola-find-current', h);
-      const box = now.getBoundingClientRect();
-      if (box.top < 0 || box.bottom > innerHeight || box.left < 0 || box.right > innerWidth) {
-        const el = now.startContainer.parentElement;
-        if (el) el.scrollIntoView({ block: 'center', inline: 'nearest' });
+    if (st.key !== key) {
+      st.key = key;
+      st.made = [];
+      st.all = new Highlight();
+      for (let x = 0; x + 1 < ranges.length; x += 2) {
+        const r = make(ranges[x], ranges[x + 1]);
+        st.made.push(r);
+        if (r) st.all.add(r);
       }
-    } else {
+      CSS.highlights.set('vola-find', st.all);
       CSS.highlights.delete('vola-find-current');
+      st.now = -1;
+    }
+    if (st.now !== current) {
+      const before = st.now >= 0 ? st.made[st.now] : null;
+      if (before) st.all.add(before);
+      const now = current >= 0 ? st.made[current] : null;
+      st.now = current;
+      if (now) {
+        st.all.delete(now);
+        const h = new Highlight(now);
+        h.priority = 1;
+        CSS.highlights.set('vola-find-current', h);
+        const box = now.getBoundingClientRect();
+        if (box.top < 0 || box.bottom > innerHeight || box.left < 0 || box.right > innerWidth) {
+          const el = now.startContainer.parentElement;
+          if (el) el.scrollIntoView({ block: 'center', inline: 'nearest' });
+        }
+      } else {
+        CSS.highlights.delete('vola-find-current');
+      }
     }
     return true;
     """

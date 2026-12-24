@@ -132,7 +132,7 @@ struct CodeBodyView: NSViewRepresentable {
         let c = context.coordinator
         let scroll = c.makeScrollView(lineNumbers: lineNumbers)
         c.memory = memory; c.memoryKey = memoryKey
-        c.onFind = onFind
+        (scroll.documentView as? FoldingTextView)?.onFind = onFind
         c.show(document)
         c.showFind(find)
         return scroll
@@ -141,13 +141,14 @@ struct CodeBodyView: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let c = context.coordinator
         c.memory = memory; c.memoryKey = memoryKey
-        c.onFind = onFind
+        (scroll.documentView as? FoldingTextView)?.onFind = onFind
         c.show(document)
         c.showFind(find)
     }
 
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: CodeFoldController) {
         coordinator.remember(scrolledTo: scroll.contentView.bounds.minY)
+        (scroll.documentView as? FoldingTextView)?.onFind = nil
         (scroll.documentView as? FoldingTextView)?.dates?.retire()
     }
 }
@@ -532,12 +533,8 @@ final class CodeFoldController {
     private var find: CodeFind?
     /// The search and match last scrolled to: a view made again for the same ones stays where it was.
     private var revealed: (id: Int, current: Int)?
-    /// See `CodeBodyView.onFind`.
-    var onFind: ((FindCommand) -> Bool)?
 
     var hasFind: Bool { find?.ranges.isEmpty == false }
-
-    func handleFind(_ command: FindCommand) -> Bool { onFind?(command) ?? false }
 
     /// Paints `f` and, when its search or its current match is new, brings that match into view.
     func showFind(_ f: CodeFind?) {
@@ -551,10 +548,15 @@ final class CodeFoldController {
         }
     }
 
-    /// Offset in the full text of the first line in view (0 without one): a search starts on the first match from there.
+    /// Offset in the full text of the first character in view (0 at the top): a search starts on the first match from
+    /// there. The character, not its line: a body of one long wrapped line is scrolled through too.
     var topOffset: Int {
-        guard let line = topLine(), let o = document?.outline, line < o.lineCount else { return 0 }
-        return o.lineStarts[line]
+        guard let tv = textView, let lm = tv.layoutManager, let tc = tv.textContainer, document != nil,
+              (tv.textStorage?.length ?? 0) > 0 else { return 0 }
+        let y = tv.visibleRect.minY - tv.textContainerOrigin.y
+        guard y > 0 else { return 0 }
+        let glyph = lm.glyphIndex(for: NSPoint(x: 0, y: y + 1), in: tc)
+        return originalOffset(lm.characterIndexForGlyph(at: glyph), isEnd: false)
     }
 
     /// The row that shows `line`, or the collapsed row that hides it.
@@ -618,15 +620,19 @@ final class CodeFoldController {
         guard let tv = textView, let doc = document, range.length > 0, NSMaxRange(range) <= doc.text.length else { return }
         let o = doc.outline
         let top = topLine()
-        var opened = false
-        for _ in 0...collapsed.count where displayRange(range) == nil {
-            let rows = row(forLine: o.line(at: range.location))...row(forLine: o.line(at: NSMaxRange(range) - 1))
-            guard let hidden = rows.first(where: { rowFolded[$0] }) else { break }
-            collapsed.remove(rowLine[hidden])
-            rebuildRows()
-            opened = true
+        if displayRange(range) == nil {
+            // Every collapsed row that hides part of the range, opened in one go: the rows are rebuilt once however
+            // many there are (a match over many lines, rows collapsed inside collapsed rows).
+            let hiding = collapsed.filter { line in
+                guard line < o.folds.count, let f = o.folds[line] else { return false }
+                let from = o.lineStarts[line] + prefixLength(line, f), to = suffixRange(f).location
+                return range.location < to && NSMaxRange(range) > from
+            }
+            if !hiding.isEmpty {
+                collapsed.subtract(hiding)
+                renderAll(keepingTopLine: top)
+            }
         }
-        if opened { renderAll(keepingTopLine: top) }
         guard let lm = tv.layoutManager, let tc = tv.textContainer,
               let shown = displayRange(range) ?? displayOffset(range.location).map({ NSRange(location: $0, length: 1) }),
               NSMaxRange(shown) <= (tv.textStorage?.length ?? 0) else { return }
@@ -653,6 +659,10 @@ final class FoldingTextView: NSTextView {
     weak var controller: CodeFoldController?
     /// The card of the date under the pointer.
     var dates: CodeDateHover?
+    /// The find keys pressed in the window (⌘F, ⌘G, ⇧⌘G) and Escape in the text; true when they were used. Kept here and
+    /// not in the controller: the controller lives in the state of the view that gives this handler, which uses that
+    /// state, so the two would keep each other alive.
+    var onFind: ((FindCommand) -> Bool)?
 
     // MARK: How long ago, beside a date
 
@@ -725,13 +735,13 @@ final class FoldingTextView: NSTextView {
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if window != nil, !isHiddenOrHasHiddenAncestor,
            let command = FindCommand.from(characters: event.charactersIgnoringModifiers, modifiers: event.modifierFlags),
-           controller?.handleFind(command) == true { return true }
+           onFind?(command) == true { return true }
         return super.performKeyEquivalent(with: event)
     }
 
     /// Escape with the keyboard in the text closes the find bar when it is open.
     override func doCommand(by selector: Selector) {
-        if selector == #selector(cancelOperation(_:)), controller?.handleFind(.close) == true { return }
+        if selector == #selector(cancelOperation(_:)), onFind?(.close) == true { return }
         super.doCommand(by: selector)
     }
 

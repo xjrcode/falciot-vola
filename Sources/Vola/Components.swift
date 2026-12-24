@@ -234,7 +234,12 @@ struct CodeTextView: NSViewRepresentable {
         tv.isEditable = editable
         defer { context.coordinator.showFind(find, in: tv, again: false) }
         if tv.string != text {
-            context.coordinator.painted = nil      // a new text has nothing painted
+            // A new text has nothing painted. Cleared first: the text that replaces another takes the colours of its
+            // first character, so a match painted at the very start would colour all of it.
+            if context.coordinator.painted != nil, let storage = tv.textStorage {
+                storage.removeAttribute(.backgroundColor, range: NSRange(location: 0, length: storage.length))
+            }
+            context.coordinator.painted = nil
             let sel = tv.selectedRanges
             tv.string = text
             if editable {
