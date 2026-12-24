@@ -2,6 +2,14 @@
 
 What changed in each version of Vola. The section of the version being built is published as the notes of its release.
 
+## 1.7.0
+
+- **Find in the response.** ⌘F, or the magnifying glass in the bottom bar, opens a find bar over what the response shows. It looks for plain text or a regular expression, with or without telling capitals apart, paints every match, counts them ("3 of 41") and goes from one to the next with Return or ⌘G and back with Shift-Return or ⇧⌘G. Escape closes it.
+- It is apart from the jq, JSONPath and XPath filter: it searches the text on screen, the filter's result when there is one, and changes neither the filter nor the response.
+- It works in the body as text, in a rendered HTML page, in a PDF and in the Headers, Cookies and Timeline sections. Going to another section keeps what was typed and searches there. An image or a binary body has no text to search, and the button says so.
+- A rendered page keeps its scripts off and loads nothing more to be searched. A PDF without text, such as a scan, says that it has none instead of "No matches".
+- An expression that is not valid is said beside the field, and one that takes more than 5 seconds is stopped and said too. The find bar and what it looks for are remembered for each open tab.
+
 ## 1.6.8
 
 - **New tabs.** Horizontal tabs share the width equally until they need to scroll, with the method before each title, the close button on hover and a "+" for a Quick Request that never scrolls away. Falciot Niu has the same tabs.
