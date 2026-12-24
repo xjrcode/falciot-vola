@@ -175,6 +175,8 @@ struct CodeBodyView: NSViewRepresentable {
     var find: CodeFind? = nil
     /// The find keys pressed in the window of the view (⌘F, ⌘G, ⇧⌘G, Escape); true when they were used.
     var onFind: ((FindCommand) -> Bool)? = nil
+    /// When the response arrived, for its headers as text: what a cookie's `Max-Age` counts from.
+    var arrived: Date? = nil
 
     func makeCoordinator() -> CodeFoldController { controller ?? CodeFoldController() }
 
@@ -183,6 +185,7 @@ struct CodeBodyView: NSViewRepresentable {
         let scroll = c.makeScrollView(lineNumbers: lineNumbers)
         c.memory = memory; c.memoryKey = memoryKey
         (scroll.documentView as? FoldingTextView)?.onFind = onFind
+        (scroll.documentView as? FoldingTextView)?.dates?.arrived = arrived
         c.show(document)
         c.showFind(find)
         return scroll
@@ -192,6 +195,7 @@ struct CodeBodyView: NSViewRepresentable {
         let c = context.coordinator
         c.memory = memory; c.memoryKey = memoryKey
         (scroll.documentView as? FoldingTextView)?.onFind = onFind
+        (scroll.documentView as? FoldingTextView)?.dates?.arrived = arrived
         c.show(document)
         c.showFind(find)
     }
@@ -833,15 +837,8 @@ final class FoldingTextView: NSTextView, NSLayoutManagerDelegate {
     // MARK: How long ago, beside a date
 
     /// One note: "3 weeks ago", and where it goes (the view's coordinates; `baseline` is its line's).
-    struct DateNote: Equatable { var text: String; var x: CGFloat; var baseline: CGFloat }
-
-    private static var noteAttributes: [NSAttributedString.Key: Any] {
-        [.font: NSFont.systemFont(ofSize: max(9, CodeTheme.font.pointSize - 1)), .foregroundColor: NSColor.secondaryLabelColor]
-    }
-
-    /// The notes of the lines that touch `rect`: after the end of a line with one or two dates as values, "how long ago"
-    /// each is. They are drawn, not part of the text, so they cannot be selected, copied or found. A collapsed row has
-    /// none, nor a line without room for it.
+    /// The notes of the lines that touch `rect` (`DateNote`): after the end of a line with one or two dates as values,
+    /// "how long ago" each is. A collapsed row has none, nor a line without room for it.
     func dateNotes(in rect: NSRect) -> [DateNote] {
         guard let c = controller, let doc = c.document, doc.language != .plain, let lm = layoutManager, let tc = textContainer,
               let text = textStorage?.mutableString, text.length > 0 else { return [] }
@@ -853,15 +850,13 @@ final class FoldingTextView: NSTextView, NSLayoutManagerDelegate {
         for r in c.rowIndex(at: chars.location)...c.rowIndex(at: NSMaxRange(chars) - 1) where !c.isRowFolded(r) {
             let row = c.rowRange(r)
             guard row.length > 0, row.length <= 4096 else { continue }
-            let dates = DateHint.values(in: text.substring(with: row) as NSString, language: doc.language)
-            guard (1...2).contains(dates.count) else { continue }
-            let note = dates.map { DateHint.ago($0) }.joined(separator: " · ")
-            let last = lm.glyphIndexForCharacter(at: NSMaxRange(row) - 1)
-            let end = lm.boundingRect(forGlyphRange: NSRange(location: last, length: 1), in: tc)
-            let x = end.maxX + o.x + 14
-            guard x + (note as NSString).size(withAttributes: Self.noteAttributes).width <= bounds.width - 6 else { continue }
-            let line = lm.lineFragmentRect(forGlyphAt: last, effectiveRange: nil)
-            out.append(DateNote(text: note, x: x, baseline: line.minY + lm.location(forGlyphAt: last).y + o.y))
+            let line = text.substring(with: row)
+            let note: String?
+            if doc.language == .httpHeaders { note = DateHint.note(line: line, timeline: false, arrived: self.dates?.arrived) } else {
+                let dates = DateHint.values(in: line as NSString, language: doc.language)
+                note = (1...2).contains(dates.count) ? dates.map { DateHint.ago($0) }.joined(separator: " · ") : nil
+            }
+            if let n = note.flatMap({ dateNote($0, afterCharacter: NSMaxRange(row) - 1) }) { out.append(n) }
         }
         return out
     }
@@ -916,11 +911,7 @@ final class FoldingTextView: NSTextView, NSLayoutManagerDelegate {
         // the whole text: seconds and gigabytes for a big body, for a drawing nobody sees.
         guard superview != nil else { return }
         super.draw(dirtyRect)
-        let attributes = Self.noteAttributes
-        let ascender = (attributes[.font] as? NSFont)?.ascender ?? 0
-        for n in dateNotes(in: dirtyRect) {
-            (n.text as NSString).draw(at: NSPoint(x: n.x, y: n.baseline - ascender), withAttributes: attributes)
-        }
+        draw(dateNotes(in: dirtyRect))
     }
 
     override func setFrameSize(_ size: NSSize) {

@@ -185,14 +185,14 @@ struct ResponseViewer: View {
             VStack(spacing: 0) {
                 findBar(r)
                 if headersRaw {
-                    RawHeadersView(text: ResponseExport.rawHeaders(r), find: codeFind(r), onFind: { handleFind($0, r) })
+                    RawHeadersView(text: ResponseExport.rawHeaders(r), arrived: r.arrived, find: codeFind(r), onFind: { handleFind($0, r) })
                 } else {
                     // The same header can come twice with the same value, so the position is the identity.
                     ScrollViewReader { proxy in
                         List(Array(r.headers.enumerated()), id: \.offset) { i, h in
                             HStack(alignment: .top) {
                                 foundText(h.name, part: 2 * i, found).font(MonoFont.ui(bold: true)).frame(width: 180, alignment: .leading)
-                                foundValue(h.value, part: 2 * i + 1, found).frame(maxWidth: .infinity, alignment: .leading)
+                                foundValue(h.value, of: h.name, r, part: 2 * i + 1, found).frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
                         .onChange(of: currentRow(found, cellsPerRow: 2), initial: true) { _, row in
@@ -224,7 +224,7 @@ struct ResponseViewer: View {
                     findBar(r)
                     ScrollViewReader { proxy in
                         List(Array(cookies.enumerated()), id: \.offset) { i, c in
-                            foundValue(c, part: i, found).frame(maxWidth: .infinity, alignment: .leading)
+                            foundValue(c, of: "Set-Cookie", r, part: i, found).frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .onChange(of: currentRow(found, cellsPerRow: 1), initial: true) { _, row in
                             if let row = row?.last { proxy.scrollTo(row) }
@@ -236,7 +236,7 @@ struct ResponseViewer: View {
         case .timeline:
             VStack(spacing: 0) {
                 findBar(r)
-                CodeTextView(text: .constant(r.timeline.joined(separator: "\n")), editable: false, wrap: false, hints: true, scrollSlot: "timeline",
+                CodeTextView(text: .constant(r.timeline.joined(separator: "\n")), editable: false, wrap: false, timelineOf: r.arrived, scrollSlot: "timeline",
                              find: codeFind(r))
                 findFooter(r)
             }
@@ -552,10 +552,10 @@ struct ResponseViewer: View {
         return hits.isEmpty ? Text(text) : Text(FoundText.marked(text, hits: hits, current: findCurrent))
     }
 
-    /// The same for a value, which says what is encoded in it (`HintTextView`).
-    private func foundValue(_ text: String, part: Int, _ found: FindResult?) -> ValueText {
-        guard let found, found.source.pane == .headers || found.source.pane == .cookies else { return ValueText(text: text) }
-        return ValueText(text: text, hits: found.hits(inPart: part), current: findCurrent)
+    /// The same for the value of a header, which says what is encoded in it and explains its dates (`HintTextView`).
+    private func foundValue(_ text: String, of header: String, _ r: StoredResponse, part: Int, _ found: FindResult?) -> ValueText {
+        guard let found, found.source.pane == .headers || found.source.pane == .cookies else { return ValueText(header: header, text: text, arrived: r.arrived) }
+        return ValueText(header: header, text: text, arrived: r.arrived, hits: found.hits(inPart: part), current: findCurrent)
     }
 
     /// The search and the table row of the match the bar is on, so the list scrolls to it when either is another.
@@ -1929,6 +1929,7 @@ private final class DecodedPage {
 /// Response headers as highlighted text. The document is built once per text, not on every redraw.
 private struct RawHeadersView: View {
     let text: String
+    let arrived: Date
     /// What the find bar found in `text`, and its keys with the keyboard in the text.
     var find: CodeFind? = nil
     var onFind: ((FindCommand) -> Bool)? = nil
@@ -1936,7 +1937,7 @@ private struct RawHeadersView: View {
 
     var body: some View {
         Group {
-            if let b = built, b.text == text { CodeBodyView(document: b.document, lineNumbers: false, find: find, onFind: onFind) }
+            if let b = built, b.text == text { CodeBodyView(document: b.document, lineNumbers: false, find: find, onFind: onFind, arrived: arrived) }
             else { Color.clear }
         }
         .task(id: text) { built = (text, CodeDocument.make(text: text, language: .httpHeaders)) }

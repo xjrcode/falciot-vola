@@ -195,16 +195,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             await SidebarScrollScene.run(main)
             return
         case "date-card":
-            // `date-card`: the card of the first date in the response's body, as the pointer resting on it shows it.
-            func code(_ v: NSView) -> FoldingTextView? { (v as? FoldingTextView) ?? v.subviews.lazy.compactMap { code($0) }.first }
-            if let w = main, let root = w.contentView, let tv = code(root), let lm = tv.layoutManager, let tc = tv.textContainer {
-                let text = tv.string as NSString
-                for k in 0..<min(text.length, 20_000) {
-                    guard let d = DateHint.date(in: text, at: k) else { continue }
-                    let r = lm.boundingRect(forGlyphRange: lm.glyphRange(forCharacterRange: d.range, actualCharacterRange: nil), in: tc)
-                        .offsetBy(dx: tv.textContainerOrigin.x, dy: tv.textContainerOrigin.y)
-                    DateHintPanel.shared.showForPicture(d.moment, at: w.convertToScreen(tv.convert(r, to: nil)), in: w)
-                    break
+            // `date-card[:headers|headers-text|cookies|timeline[:max-age]]`: that section of the response (the body without
+            // one) and the card of its first date, or of its first `Max-Age`, as the pointer resting on it shows it.
+            let section = demo.count >= 2 ? demo[1] : "", maxAge = demo.count >= 3
+            if !section.isEmpty, let s = model.selection {
+                let view = model.viewState(for: s)
+                if section.hasPrefix("headers") { view.setHeadersRaw(section == "headers-text") }
+                view.responseTab = section == "cookies" ? .cookies : section == "timeline" ? .timeline : .headers
+                try? await Task.sleep(for: .milliseconds(700))
+            }
+            func texts(_ v: NSView) -> [NSTextView] { (v is FoldingTextView || v is HintTextView ? [v as! NSTextView] : []) + v.subviews.flatMap(texts) }
+            func hover(_ v: NSTextView) -> CodeDateHover? { (v as? FoldingTextView)?.dates ?? (v as? HintTextView)?.dates }
+            if let w = main, let root = w.contentView {
+                find: for tv in texts(root) {
+                    for k in 0..<min((tv.string as NSString).length, 20_000) {
+                        guard let d = hover(tv)?.date(atCharacter: k), d.isMaxAge == maxAge else { continue }
+                        (maxAge ? DateHintPanel.maxAge : .shared).showForPicture(d.moment, at: w.convertToScreen(tv.convert(d.rect, to: nil)), in: w)
+                        break find
+                    }
                 }
             }
         case "utilities":

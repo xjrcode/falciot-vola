@@ -2,10 +2,13 @@ import AppKit
 import SwiftUI
 
 /// A read-only text of a response that is not in the code view (a header, a cookie, the timeline): selectable, and its
-/// context menu offers to open decoded what is encoded in it.
-class HintTextView: NSTextView {
+/// context menu offers to open decoded what is encoded in it, and its dates have their card and their note.
+final class HintTextView: NSTextView {
+    /// The name of the header whose value the text is; nil: the lines of the timeline.
+    var header: String? { didSet { dates?.isCookie = header?.lowercased() == "set-cookie" } }
     /// The text is one value (a header's), and not lines of them.
-    var isOneValue = false
+    var isOneValue: Bool { header != nil }
+    private(set) var dates: CodeDateHover?
 
     /// With TextKit 1, whose layout manager says what is under a point.
     static func make() -> HintTextView {
@@ -20,6 +23,7 @@ class HintTextView: NSTextView {
         tv.isRichText = false
         tv.allowsUndo = false
         tv.usesFindBar = false
+        tv.dates = CodeDateHover(view: tv)
         return tv
     }
 
@@ -38,6 +42,38 @@ class HintTextView: NSTextView {
         let text = string as NSString
         let selected = selectedRanges.map(\.rangeValue).first { $0.length > 0 && NSLocationInRange(i, $0) }
         return EncodedValue.offers(in: text, at: i, selected: selected.map { text.substring(with: $0) }, whole: isOneValue)
+    }
+
+    /// The notes of the lines that touch `rect`: of the value, or of each header of the timeline.
+    func dateNotes(in rect: NSRect) -> [DateNote] {
+        guard let lm = layoutManager, let tc = textContainer, let text = textStorage?.mutableString, text.length > 0 else { return [] }
+        if let header {
+            return DateHint.note(header: header, value: text as String, arrived: dates?.arrived).flatMap { dateNote($0, afterCharacter: text.length - 1) }.map { [$0] } ?? []
+        }
+        let glyphs = lm.glyphRange(forBoundingRect: rect.offsetBy(dx: -textContainerOrigin.x, dy: -textContainerOrigin.y), in: tc)
+        let chars = lm.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        var out: [DateNote] = [], at = chars.location
+        while at < NSMaxRange(chars) {
+            var start = 0, next = 0, end = 0
+            text.getLineStart(&start, end: &next, contentsEnd: &end, for: NSRange(location: at, length: 0))
+            at = max(next, at + 1)
+            guard end > start, end - start <= 4096,
+                  let note = DateHint.note(line: text.substring(with: NSRange(location: start, length: end - start)), timeline: true, arrived: dates?.arrived),
+                  let n = dateNote(note, afterCharacter: end - 1) else { continue }
+            out.append(n)
+        }
+        return out
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        draw(dateNotes(in: dirtyRect))
+    }
+
+    override func setFrameSize(_ size: NSSize) {
+        let wider = size.width != frame.width
+        super.setFrameSize(size)
+        if wider { needsDisplay = true }   // a note may now have room, or no longer
     }
 }
 
@@ -94,14 +130,16 @@ enum DecodeMenu {
 /// One value of a response in a row of a list (a header's, a cookie): it wraps at the row's width and is as tall as it
 /// needs. An AppKit text because a SwiftUI one cannot say what is under the pointer.
 struct ValueText: NSViewRepresentable {
+    let header: String
     let text: String
+    /// When the response arrived: what a cookie's `Max-Age` counts from.
+    let arrived: Date
     /// What the find bar found in it, and the match the bar is on (a place among all the matches: `FoundText.marked`).
     var hits: ArraySlice<FindHit> = []
     var current: Int?
 
     func makeNSView(context: Context) -> HintTextView {
         let tv = HintTextView.make()
-        tv.isOneValue = true
         tv.drawsBackground = false
         tv.textContainerInset = .zero
         tv.textContainer?.lineFragmentPadding = 0
@@ -115,9 +153,18 @@ struct ValueText: NSViewRepresentable {
         for i in hits.indices where NSMaxRange(hits[i].range) <= s.length {
             s.addAttribute(.backgroundColor, value: i == current ? CodeTheme.findCurrent : CodeTheme.findMatch, range: hits[i].range)
         }
+        tv.header = header
+        tv.dates?.arrived = arrived
         // Left alone when it is the same: what is selected stays selected.
-        if tv.textStorage?.isEqual(to: s) != true { tv.textStorage?.setAttributedString(s) }
+        if tv.textStorage?.isEqual(to: s) != true {
+            tv.dates?.retire()
+            tv.textStorage?.setAttributedString(s)
+            tv.needsDisplay = true   // the note beside a date is not text
+        }
     }
+
+    /// The row goes: no exit event will come.
+    static func dismantleNSView(_ tv: HintTextView, coordinator: ()) { tv.dates?.retire() }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView tv: HintTextView, context: Context) -> CGSize? {
         // Measured apart from the view, whose container follows its own width.
@@ -125,6 +172,7 @@ struct ValueText: NSViewRepresentable {
         guard let s = tv.textStorage else { return nil }
         let box = s.boundingRect(with: NSSize(width: wide, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading])
         let line = tv.layoutManager.map { $0.defaultLineHeight(for: MonoFont.ns()) } ?? 16
-        return CGSize(width: min(wide, ceil(box.width) + 1), height: max(line, ceil(box.height)))
+        // All the width there is: a date's note goes after the text.
+        return CGSize(width: wide.isFinite && wide < .greatestFiniteMagnitude ? wide : ceil(box.width) + 1, height: max(line, ceil(box.height)))
     }
 }

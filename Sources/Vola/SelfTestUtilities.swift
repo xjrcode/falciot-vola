@@ -167,7 +167,7 @@ enum SelfTestUtilities {
         check(selected.isEmpty == EncodedValue.detect("SGVsbG8gd29y").isEmpty, "a selection is taken as it is")
 
         let h = HintTextView.make()
-        h.isOneValue = true
+        h.header = "Cookie"
         h.setFrameSize(NSSize(width: 4000, height: 60)); h.textContainer?.containerSize = NSSize(width: 4000, height: 1000)
         h.string = "Bearer " + JWTVectors.hs256
         let whole = h.offers(at: point(h, "Bearer"))

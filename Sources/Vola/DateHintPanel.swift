@@ -5,13 +5,19 @@ import SwiftUI
 typealias DateHintPanel = FalciotDates.DateHintPanel
 
 extension DateHintPanel {
-    static let shared = DateHintPanel { moment in
-        .init(relative: DateHint.ago(moment), seconds: L("Segundos"), milliseconds: L("Milisegundos"),
-              noZone: L("El valor no tiene zona horaria: se lee como UTC."), copy: L("Copiar"))
+    static let shared = card { DateHint.ago($0) }
+    /// The card of a `Max-Age`, which says what it is counted from.
+    static let maxAge = card { DateHint.ago($0) + "\n" + L("Contado desde que llegó la respuesta") }
+
+    private static func card(_ relative: @escaping @MainActor (DateHint.Moment) -> String) -> DateHintPanel {
+        DateHintPanel { moment in
+            .init(relative: relative(moment), seconds: L("Segundos"), milliseconds: L("Milisegundos"),
+                  noZone: L("El valor no tiene zona horaria: se lee como UTC."), copy: L("Copiar"))
+        }
     }
 }
 
-/// The dates of a code view (`FoldingTextView`): the pointer resting on one shows its card. One tracking area for the
+/// The dates of a text of a response (`FoldingTextView`, `HintTextView`): the pointer resting on one shows its card. One tracking area for the
 /// whole view, put there once; the date is looked for under the pointer as it moves.
 @MainActor
 final class CodeDateHover: NSObject {
@@ -20,6 +26,10 @@ final class CodeDateHover: NSObject {
 
     private weak var view: NSTextView?
     private var spot: Spot?
+    /// When the response arrived, where a cookie's `Max-Age` may be; nil: none is looked for.
+    var arrived: Date?
+    /// The whole text is a `Set-Cookie` value.
+    var isCookie = false
 
     init(view: NSTextView) {
         self.view = view
@@ -29,21 +39,23 @@ final class CodeDateHover: NSObject {
     }
 
     /// The date drawn under `point` (the view's coordinates), with its place in the view.
-    func date(at point: NSPoint) -> (moment: DateHint.Moment, range: NSRange, rect: NSRect)? {
-        guard let view, let lm = view.layoutManager, let tc = view.textContainer, let text = view.textStorage?.mutableString, text.length > 0 else { return nil }
-        let o = view.textContainerOrigin
-        let p = NSPoint(x: point.x - o.x, y: point.y - o.y)
-        let g = lm.glyphIndex(for: p, in: tc)
-        // Past the end of a line the nearest glyph is its last one. A point wider: the line between two glyphs is in neither.
-        guard g < lm.numberOfGlyphs, lm.boundingRect(forGlyphRange: NSRange(location: g, length: 1), in: tc).insetBy(dx: -1, dy: 0).contains(p),
-              let found = DateHint.date(in: text, at: lm.characterIndexForGlyph(at: g)) else { return nil }
+    func date(at point: NSPoint) -> (moment: DateHint.Moment, range: NSRange, rect: NSRect, isMaxAge: Bool)? {
+        view?.characterIndex(under: point).flatMap(date(atCharacter:))
+    }
+
+    /// The date with the character at `i` of the view's text.
+    func date(atCharacter i: Int) -> (moment: DateHint.Moment, range: NSRange, rect: NSRect, isMaxAge: Bool)? {
+        guard let view, let lm = view.layoutManager, let tc = view.textContainer, let text = view.textStorage?.mutableString else { return nil }
+        let date = DateHint.date(in: text, at: i)
+        guard let found = date ?? arrived.flatMap({ DateHint.maxAge(in: text, at: i, cookie: isCookie, arrived: $0) }) else { return nil }
         let glyphs = lm.glyphRange(forCharacterRange: found.range, actualCharacterRange: nil)
-        return (found.moment, found.range, lm.boundingRect(forGlyphRange: glyphs, in: tc).offsetBy(dx: o.x, dy: o.y))
+        let o = view.textContainerOrigin
+        return (found.moment, found.range, lm.boundingRect(forGlyphRange: glyphs, in: tc).offsetBy(dx: o.x, dy: o.y), date == nil)
     }
 
     /// The text changes or the view goes: no exit event will come.
     func retire() {
-        if let spot { DateHintPanel.shared.leave(spot) }
+        if let spot { DateHintPanel.shared.leave(spot); DateHintPanel.maxAge.leave(spot) }
         spot = nil
     }
 
@@ -55,7 +67,9 @@ final class CodeDateHover: NSObject {
         retire()
         let s = Spot(d.range)
         spot = s
-        DateHintPanel.shared.enter(s, d.moment, at: window.convertToScreen(view.convert(d.rect, to: nil)))
+        // One card at a time: the other one would stay a moment more.
+        (d.isMaxAge ? DateHintPanel.shared : .maxAge).hide()
+        (d.isMaxAge ? DateHintPanel.maxAge : .shared).enter(s, d.moment, at: window.convertToScreen(view.convert(d.rect, to: nil)))
     }
 
     // A tracking area sends its owner these messages by their Objective-C names, given here since on a class that is
@@ -63,6 +77,32 @@ final class CodeDateHover: NSObject {
     @objc(mouseMoved:) func mouseMoved(with event: NSEvent) { look(event) }
     @objc(mouseEntered:) func mouseEntered(with event: NSEvent) { look(event) }
     @objc(mouseExited:) func mouseExited(with event: NSEvent) { retire() }
+}
+
+/// "How long ago" beside a date: drawn after the text of its line, never part of it, so it cannot be selected, copied or found.
+struct DateNote: Equatable { var text: String; var x: CGFloat; var baseline: CGFloat }
+
+extension NSTextView {
+    private static var noteAttributes: [NSAttributedString.Key: Any] {
+        [.font: NSFont.systemFont(ofSize: max(9, CodeTheme.font.pointSize - 1)), .foregroundColor: NSColor.secondaryLabelColor]
+    }
+
+    /// Where `note` goes after the character that ends its line; nil without room for it.
+    func dateNote(_ note: String, afterCharacter last: Int) -> DateNote? {
+        guard let lm = layoutManager, let tc = textContainer else { return nil }
+        let o = textContainerOrigin, glyph = lm.glyphIndexForCharacter(at: last)
+        let x = lm.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: tc).maxX + o.x + 14
+        guard x + (note as NSString).size(withAttributes: Self.noteAttributes).width <= bounds.width - 6 else { return nil }
+        let line = lm.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+        return DateNote(text: note, x: x, baseline: line.minY + lm.location(forGlyphAt: glyph).y + o.y)
+    }
+
+    func draw(_ notes: [DateNote]) {
+        guard !notes.isEmpty else { return }
+        let attributes = Self.noteAttributes
+        let ascender = (attributes[.font] as? NSFont)?.ascender ?? 0
+        for n in notes { (n.text as NSString).draw(at: NSPoint(x: n.x, y: n.baseline - ascender), withAttributes: attributes) }
+    }
 }
 
 extension View {

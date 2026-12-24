@@ -27,6 +27,8 @@ struct StoredResponse: Codable, Identifiable, Equatable {
 
     /// Body as text in the charset the server declared (see ResponseBody.swift).
     var bodyText: String { decodedText() }
+    /// When it had arrived whole: `date` is when it was sent. (That of several pages in one is when they were put together.)
+    var arrived: Date { date.addingTimeInterval(elapsedMs / 1000) }
     var contentType: String { headers.first { $0.name.lowercased() == "content-type" }?.value ?? "" }
 }
 

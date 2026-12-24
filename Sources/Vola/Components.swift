@@ -129,8 +129,9 @@ struct CodeTextView: NSViewRepresentable {
     var graphQL: GQLEditing? = nil
     /// JSON text (with `highlightTemplates`, around the templates): names, texts, numbers and literals in the colours of the response viewer.
     var json = false
-    /// A text of a response, not to be edited: its menu offers to open decoded what is encoded in it (`HintTextView`).
-    var hints = false
+    /// The timeline of the response that arrived then: its menu offers to open decoded what is encoded in it, and its
+    /// dates explain themselves (`HintTextView`).
+    var timelineOf: Date? = nil
     /// Where the scroll position is kept in the tab's view state (`TabViewState.scrollMemory`): the editor opens where
     /// it was left in that tab. nil: not kept.
     var scrollSlot: String? = nil
@@ -144,6 +145,7 @@ struct CodeTextView: NSViewRepresentable {
 
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
         coordinator.scrollMemory?.origin = scroll.contentView.bounds.origin
+        (scroll.documentView as? HintTextView)?.dates?.retire()
     }
 
     /// Back to where the editor was left, once its text has been laid out (after this update pass).
@@ -181,7 +183,7 @@ struct CodeTextView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = highlightTemplates ? CodeTextView.makeTemplateScrollView()
-            : hints ? CodeTextView.makePlainScrollView(HintTextView.make())
+            : timelineOf != nil ? CodeTextView.makePlainScrollView(HintTextView.make())
             : json ? CodeTextView.makePlainScrollView(NSTextView(usingTextLayoutManager: false)) : NSTextView.scrollableTextView()
         scroll.automaticallyAdjustsContentInsets = false   // see TemplateFieldView
         let tv = scroll.documentView as! NSTextView
@@ -210,6 +212,7 @@ struct CodeTextView: NSViewRepresentable {
             scroll.hasHorizontalScroller = true
         }
         tv.string = text
+        (tv as? HintTextView)?.dates?.arrived = timelineOf
         if highlightTemplates {
             tv.typingAttributes = [.font: tv.font as Any, .foregroundColor: NSColor.textColor]
             context.coordinator.highlight(tv, variables: variables)
@@ -254,6 +257,7 @@ struct CodeTextView: NSViewRepresentable {
         context.coordinator.completionVariables = completionVariables
         guard let tv = scroll.documentView as? NSTextView else { return }
         tv.isEditable = editable
+        (tv as? HintTextView)?.dates?.arrived = timelineOf
         defer { context.coordinator.showFind(find, in: tv, again: false) }
         if tv.string != text {
             // A new text has nothing painted. Cleared first: the text that replaces another takes the colours of its
@@ -262,6 +266,7 @@ struct CodeTextView: NSViewRepresentable {
                 storage.removeAttribute(.backgroundColor, range: NSRange(location: 0, length: storage.length))
             }
             context.coordinator.painted = nil
+            (tv as? HintTextView)?.dates?.retire()
             let sel = tv.selectedRanges
             tv.string = text
             if editable {
